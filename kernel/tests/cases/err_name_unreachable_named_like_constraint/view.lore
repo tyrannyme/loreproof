@@ -1,0 +1,3 @@
+pred p(int).
+constraint c() :- p(1).
+unreachable c() :- p(2).

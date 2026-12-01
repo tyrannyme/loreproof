@@ -1,0 +1,6 @@
+% Each value of the only choice is ruled out: the view says nothing.
+pred ferry(int).
+choice ?ferry : int in [0, 1].
+ferry(?ferry).
+unreachable stay() :- ferry(0).
+unreachable go() :- ferry(1).

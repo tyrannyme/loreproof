@@ -1,0 +1,3 @@
+pred p(int).
+p(1).
+unreachable u(N) :- p(N).

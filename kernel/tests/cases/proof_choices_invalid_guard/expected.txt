@@ -1,0 +1,3 @@
+choices ?t=2,?who=bo
+proof late invalid step 3: x
+proof late_written_out invalid step 1: x

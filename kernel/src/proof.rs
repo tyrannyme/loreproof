@@ -1,5 +1,6 @@
 //! Proof certificate checking (spec 4). It depends only on parsing, the static checks and this module, never on the
-//! evaluator (`eval`, `justify`): that is the whole trusted base for anything called proved (spec 6).
+//! evaluator (`eval`, `justify`): that is the whole trusted base for anything called proved (spec 6). Under one choice
+//! assignment (spec 4.4), `witness` also validates the choices file and replaces each choice by its value beforehand.
 //! A choice is treated exactly as an unknown here (spec 2.3): both are `T::Sym`, so "unknown" below covers both.
 use crate::check::{sum, Dom, RAtom, RLit, Rule, Ty, Val, View, T};
 use crate::syntax::{Atom, Op, Proof, Step, Term};
@@ -56,7 +57,9 @@ fn term(view: &View, t: &Term, ty: Ty, pattern: bool) -> R<T> {
 /// An atom of a predicate (or, with `constraint`, a constraint) of the view, with well-typed terms; `_` only in a `pattern`.
 fn resolve(view: &View, a: &Atom, constraint: bool, pattern: bool) -> R<RAtom> {
     let kind = if constraint { "constraint" } else { "predicate" };
-    let p = view.pred(&a.pred).filter(|&p| view.preds[p].constraint == constraint).ok_or(format!("{} is not a {kind}", a.pred))?;
+    // An `unreachable` statement is neither a predicate nor a constraint here: no proof concludes or uses it.
+    let ok = |p: &usize| view.preds[*p].constraint == constraint && !view.preds[*p].unreachable;
+    let p = view.pred(&a.pred).filter(ok).ok_or(format!("{} is not a {kind}", a.pred))?;
     let cols = &view.preds[p].cols;
     if cols.len() != a.args.len() {
         return Err(format!("{} takes {} arguments", a.pred, cols.len()));

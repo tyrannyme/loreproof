@@ -1,0 +1,9 @@
+% Whether the player takes the ferry, and the hour they leave. The night ferry does not run.
+pred ferry(int).
+pred leave(time).
+choice ?ferry : int in [0, 1].
+choice ?hour : time in [1, 3].
+ferry(?ferry).
+leave(?hour).
+constraint curfew(H) :- ferry(1), leave(H), H >= 4.
+unreachable dawn_ferry() :- ferry(1), leave(0).

@@ -1,0 +1,5 @@
+% Without choices an unreachable statement has no effect, and its head is not a fact.
+pred p(int).
+p(1).
+unreachable u(N) :- p(N).
+constraint c(N) :- p(N).

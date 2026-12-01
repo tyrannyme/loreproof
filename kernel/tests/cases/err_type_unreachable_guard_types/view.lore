@@ -1,0 +1,5 @@
+sort s.
+entity a : s.
+pred p(s).
+choice ?c : int in [1, 2].
+unreachable u(X) :- p(X), X > ?c.

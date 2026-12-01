@@ -1,6 +1,6 @@
 //! Choices through the library (spec 3.5): the check over every assignment against a brute force over choices files,
 //! the shared work budget, the assignment limit, and flags and justifications under a reported assignment.
-use loreproof_kernel::{check, load, Checked, Justifier, Node, View, DEFAULT_MAX_WORK};
+use loreproof_kernel::{check, check_with, load, verify_under, Checked, Justifier, Node, Strategy, View, DEFAULT_MAX_WORK};
 
 fn view(src: &str) -> View {
     load(&[("v.lore".into(), src.as_bytes().to_vec())]).unwrap()
@@ -81,7 +81,7 @@ fn flags_and_justifications_under_the_reported_assignment() {
          constraint under(L) :- lim(L), L < ?d.\n\
          constraint at(N) :- n(N), N = 4.",
     );
-    let Checked { model, violations, all } = check(&v, Some(("w", b"?u = 4.")), None, DEFAULT_MAX_WORK).unwrap();
+    let Checked { model, violations, all, .. } = check(&v, Some(("w", b"?u = 4.")), None, DEFAULT_MAX_WORK).unwrap();
     // (?c, ?d) = (a, 3) gives at(4) through n(?u) alone: a violation that needs an unknown, not a choice.
     assert!(!all);
     assert_eq!(model.choices(), [("?c".to_string(), "a".to_string()), ("?d".to_string(), "3".to_string())]);
@@ -116,4 +116,30 @@ fn flags_and_justifications_under_the_reported_assignment() {
     ];
     let got: Vec<(&str, bool, bool, &str)> = seen.iter().map(|s| (s.0.as_str(), s.1, s.2, s.3.as_str())).collect();
     assert_eq!(got, want);
+}
+
+/// Reachable assignments (spec 3.5) and proofs under one assignment (spec 4.4) through the library.
+#[test]
+fn reachable_assignments_and_proofs_under_one() {
+    let v = view(
+        "pred ferry(int). pred leave(time). choice ?ferry : int in [0, 1]. choice ?hour : time in [1, 3].\n\
+         ferry(?ferry). leave(?hour). constraint curfew(H) :- ferry(1), leave(H), H >= 3.\n\
+         unreachable night_ferry() :- ferry(1), leave(3). unreachable late(H) :- leave(H), H > 2.",
+    );
+    for s in [Strategy::Reuse, Strategy::Afresh] {
+        let c = check_with(&v, None, None, DEFAULT_MAX_WORK, s).unwrap();
+        // (0,3) and (1,3) are unreachable; the other four are reachable and consistent.
+        assert_eq!((c.all, c.reachable, c.assignments, c.unreachable.len()), (true, 4, 6, 0));
+        let one = check_with(&v, None, Some(("c", b"?ferry = 1. ?hour = 3.")), DEFAULT_MAX_WORK, s).unwrap();
+        let heads: Vec<&str> = one.unreachable.iter().map(|u| u.atom.as_str()).collect();
+        assert_eq!((heads, one.violations.len(), one.reachable, one.assignments), (vec!["late(3)", "night_ferry()"], 0, 0, 1));
+    }
+    let proof = "proof p: violation curfew(?hour).\n 1: fact ferry(?ferry).\n 2: fact leave(?hour).\n\
+                 3: derive violation curfew(?hour) with H = ?hour from 1, 2.\nqed.";
+    let (a, verdicts) = verify_under(&v, ("c", b"?ferry = 1. ?hour = 3."), "p", proof.as_bytes()).unwrap();
+    assert_eq!(a, [("?ferry".to_string(), "1".to_string()), ("?hour".to_string(), "3".to_string())]);
+    assert_eq!(verdicts, [("p".to_string(), Ok(()))]);
+    let (_, verdicts) = verify_under(&v, ("c", b"?ferry = 0. ?hour = 3."), "p", proof.as_bytes()).unwrap();
+    assert_eq!(verdicts[0].1.as_ref().unwrap_err().0, 3, "ferry(1) is not a fact under ?ferry = 0");
+    assert_eq!(verify_under(&v, ("c", b"?ferry = 2. ?hour = 3."), "p", proof.as_bytes()).unwrap_err().code, "witness");
 }

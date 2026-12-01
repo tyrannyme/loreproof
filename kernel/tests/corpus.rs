@@ -1,7 +1,8 @@
 //! Runs every case in `tests/cases` through `lpk` and compares its output with `expected.txt`.
 //!
 //! A case is a directory with `.lore` files (passed in name order), an optional `witness`, an optional `choices`
-//! file, an optional `proof` (then `verify-proof` runs instead of `check`), optional extra `args` and `expected.txt`. `check`
+//! file, an optional `proof` (then `verify-proof` runs instead of `check`, with the `choices` file if there is one),
+//! optional extra `args` and `expected.txt`. `check`
 //! runs with `--dump` when the expected output lists facts or has a JSON `facts` key, and with `--json` when
 //! it starts with `{` (then the whole output must match). Messages are free text (spec 5.2, 5.4), so `error` lines compare by code and `invalid step`
 //! lines up to the step number. The exit status must follow from the output.
@@ -37,6 +38,9 @@ fn corpus() {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_lpk"));
         if case.join("proof").exists() {
             cmd.arg("verify-proof").arg("--proof").arg(case.join("proof"));
+            if case.join("choices").exists() {
+                cmd.arg("--choices").arg(case.join("choices"));
+            }
         } else {
             cmd.arg("check");
             for opt in ["witness", "choices"] {
@@ -81,7 +85,7 @@ fn usage_errors() {
     let (cv, cf) = (chosen.join("view.lore"), chosen.join("choices"));
     let (cv, cf) = (cv.to_str().unwrap(), cf.to_str().unwrap());
     // `--dump` on a view with choices needs `--choices` (spec 5.2); with it, the case passes in `corpus`.
-    let bad: [&[&str]; 11] = [
+    let bad: [&[&str]; 13] = [
         &[],
         &["check"],
         &["frob", v],
@@ -93,6 +97,8 @@ fn usage_errors() {
         &["check", v, "--choices"],
         &["check", "--dump", cv],
         &["check", "--dump", "--json", "--witness", cf, cv],
+        &["verify-proof", "--proof", v, "--witness", cf, v],
+        &["verify-proof", "--proof", v, v, "--choices"],
     ];
     for args in bad {
         let out = Command::new(env!("CARGO_BIN_EXE_lpk")).args(args).output().unwrap();

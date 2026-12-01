@@ -1,10 +1,10 @@
 //! `lpk`, the kernel's command line (spec 5).
 #![forbid(unsafe_code)]
-use loreproof_kernel::{check, load, output, verify, Error, DEFAULT_MAX_WORK};
+use loreproof_kernel::{check, load, output, verify, verify_under, Error, DEFAULT_MAX_WORK};
 use std::io::Write;
 
 const USAGE: &str =
-    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...\n       lpk verify-proof --proof FILE FILE...";
+    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...\n       lpk verify-proof --proof FILE [--choices FILE] FILE...";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -32,7 +32,7 @@ fn main() {
     while let Some(a) = it.next() {
         match (cmd, a.as_str()) {
             ("check", "--witness") => witness = Some(it.next().unwrap_or_else(|| usage()).clone()),
-            ("check", "--choices") => choices = Some(it.next().unwrap_or_else(|| usage()).clone()),
+            ("check" | "verify-proof", "--choices") => choices = Some(it.next().unwrap_or_else(|| usage()).clone()),
             ("check", "--dump") => dump = true,
             ("check", "--json") => json = true,
             ("check", "--max-work") => max_work = it.next().and_then(|n| n.parse().ok()).unwrap_or_else(|| usage()),
@@ -58,8 +58,12 @@ fn main() {
     } else {
         let r = (|| {
             let view = load(&read_all(&files)?)?;
+            let c = choices.as_deref().map(read).transpose()?;
             let (name, src) = read(proof.as_deref().unwrap_or_default())?;
-            verify(&view, &name, &src)
+            match borrow(&c) {
+                Some(c) => verify_under(&view, c, &name, &src),
+                None => Ok((vec![], verify(&view, &name, &src)?)),
+            }
         })();
         (output::proofs_text(&r), output::proofs_exit(&r))
     };

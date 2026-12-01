@@ -1,0 +1,12 @@
+% With the choices opaque, home(ann) may match home(?who) and at(bo,4) is not a fact: neither proof holds.
+% Under ?who = bo and ?t = 4, both do.
+proof late: violation away_late(?who, ?t).
+  1: fact at(?who, ?t).
+  2: absent home(?who).
+  3: derive violation away_late(?who, ?t) with P = ?who, T = ?t from 1, 2.
+qed.
+proof late_written_out: violation away_late(bo, 4).
+  1: fact at(bo, 4).
+  2: absent home(bo).
+  3: derive violation away_late(bo, 4) with P = bo, T = 4 from 1, 2.
+qed.

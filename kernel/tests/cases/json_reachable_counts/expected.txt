@@ -1,0 +1,1 @@
+{"status": "consistent", "choices": "all", "reachable": "5", "assignments": "6", "errors": [], "violations": []}

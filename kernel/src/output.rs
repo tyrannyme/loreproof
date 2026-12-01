@@ -1,13 +1,14 @@
 //! Text and JSON output of `check` and `verify-proof`, and exit statuses (spec 5).
 use crate::justify::{Justifier, Node, Tree};
 use crate::proof::Verdict;
-use crate::{one_line, Checked, Error, View};
+use crate::{one_line, Checked, Error, Proved, View};
 
 type R<'v> = Result<Checked<'v>, Error>;
 
 fn status(r: &R) -> &'static str {
     match r {
         Err(_) => "error",
+        Ok(c) if !c.unreachable.is_empty() => "unreachable",
         Ok(c) if c.violations.is_empty() => "consistent",
         Ok(_) => "violations",
     }
@@ -19,10 +20,18 @@ fn choices(c: &Checked) -> Option<Vec<(String, String)>> {
     (!a.is_empty()).then(|| if c.all { vec![] } else { a })
 }
 
-/// Exit status of `check`: 0 consistent, 1 violations, 2 error.
+/// The reachable and total assignment counts of the `reachable` line (spec 5.2): after `choices all`, in a view with
+/// an `unreachable` statement.
+fn reachable(c: &Checked) -> Option<(u64, u64)> {
+    let any = c.model.view.preds.iter().any(|p| p.unreachable);
+    (any && choices(c).is_some_and(|a| a.is_empty())).then_some((c.reachable, c.assignments))
+}
+
+/// Exit status of `check`: 0 consistent or unreachable (a single assignment that cannot occur violates nothing),
+/// 1 violations, 2 error.
 pub fn check_exit(r: &R) -> i32 {
     match status(r) {
-        "consistent" => 0,
+        "consistent" | "unreachable" => 0,
         "violations" => 1,
         _ => 2,
     }
@@ -38,6 +47,12 @@ pub fn check_text(r: &R, dump: bool) -> String {
                 Some(a) if a.is_empty() => out += "choices all\n",
                 Some(a) => out += &format!("choices {}\n", a.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")),
                 None => {}
+            }
+            if let Some((n, m)) = reachable(c) {
+                out += &format!("reachable {n} of {m}\n");
+            }
+            for u in &c.unreachable {
+                out += &format!("unreachable {}\n", u.atom);
             }
             for v in &c.violations {
                 out += &format!("violation {}\n", v.atom);
@@ -116,6 +131,12 @@ pub fn check_json(r: &R, dump: bool) -> String {
         }
         None => {}
     }
+    if let Some((n, m)) = r.as_ref().ok().and_then(reachable) {
+        out += &format!("\"reachable\": \"{n}\", \"assignments\": \"{m}\", ");
+    }
+    if let Some(c) = r.as_ref().ok().filter(|c| !c.unreachable.is_empty()) {
+        out += &format!("\"unreachable\": {}, ", list(c.unreachable.iter().map(|u| q(&u.atom))));
+    }
     out += "\"errors\": ";
     match r {
         Err(e) => out += &format!("[{{\"code\": {}, \"message\": {}}}], \"violations\": []", q(e.code), q(&e.msg)),
@@ -147,24 +168,26 @@ pub fn check_json(r: &R, dump: bool) -> String {
     out + "}\n"
 }
 
-/// The output of `verify-proof` (spec 5.4).
-pub fn proofs_text(r: &Result<Vec<(String, Verdict)>, Error>) -> String {
+/// The output of `verify-proof` (spec 5.4): a `choices` line when an assignment was given for a view with choices.
+pub fn proofs_text(r: &Result<Proved, Error>) -> String {
     match r {
         Err(e) => format!("status error\nerror {} {}\n", e.code, e.msg),
-        Ok(ps) => ps
-            .iter()
-            .map(|(name, v)| match v {
+        Ok((a, ps)) => {
+            let line = a.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",");
+            let head = if a.is_empty() { String::new() } else { format!("choices {line}\n") };
+            let proofs = ps.iter().map(|(name, v): &(String, Verdict)| match v {
                 Ok(()) => format!("proof {name} ok\n"),
                 Err((n, why)) => format!("proof {name} invalid step {n}: {}\n", one_line(why)),
-            })
-            .collect(),
+            });
+            head + &proofs.collect::<String>()
+        }
     }
 }
 
 /// Exit status of `verify-proof`: 0 all valid, 1 some invalid, 2 error.
-pub fn proofs_exit(r: &Result<Vec<(String, Verdict)>, Error>) -> i32 {
+pub fn proofs_exit(r: &Result<Proved, Error>) -> i32 {
     match r {
         Err(_) => 2,
-        Ok(ps) => ps.iter().any(|p| p.1.is_err()) as i32,
+        Ok((_, ps)) => ps.iter().any(|p| p.1.is_err()) as i32,
     }
 }

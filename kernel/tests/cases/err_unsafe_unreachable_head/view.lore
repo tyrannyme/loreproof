@@ -1,0 +1,3 @@
+pred p(int).
+choice ?c : int in [1, 2].
+unreachable u(X) :- p(Y), ?c > 1.

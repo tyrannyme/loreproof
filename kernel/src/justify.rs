@@ -62,9 +62,19 @@ pub struct Flags {
 
 /// Every violation of the model, sorted by its canonical atom. No justification is built.
 pub fn violations(m: &Model) -> Vec<Violation> {
+    heads(m, false)
+}
+
+/// The satisfied `unreachable` heads of the model (spec 3.5), as violations are, sorted by canonical atom.
+pub fn unreachable(m: &Model) -> Vec<Violation> {
+    heads(m, true)
+}
+
+/// The rows of every constraint (`unreachable` false) or every `unreachable` statement (true), sorted by atom.
+fn heads(m: &Model, unreachable: bool) -> Vec<Violation> {
     let view = m.view;
     let mut out = vec![];
-    for (c, p) in view.preds.iter().enumerate().filter(|(_, p)| p.constraint) {
+    for (c, p) in view.preds.iter().enumerate().filter(|(_, p)| p.constraint && p.unreachable == unreachable) {
         for row in 0..m.rels[c].count() {
             let args: Vec<String> = m.rels[c].row(row).iter().zip(&p.cols).map(|(v, ty)| view.val(*ty, *v)).collect();
             let atom = view.show(c, args.iter().cloned());
@@ -111,7 +121,7 @@ impl<'a, 'v> Justifier<'a, 'v> {
 
     fn fact(&self, pred: usize, row: u32) -> Node {
         let (m, view) = (self.m, self.m.view);
-        let mut sources: Vec<RAtom> = m.sources.get(&(pred, row)).into_iter().flatten().map(|&i| view.facts[i].clone()).collect();
+        let mut sources: Vec<RAtom> = m.sources(pred, row).iter().map(|&i| view.facts[i].clone()).collect();
         if m.literal(pred, row) {
             sources.push(m.atom(pred, row));
         }
@@ -211,7 +221,7 @@ impl<'a, 'v> Justifier<'a, 'v> {
             let Some((ri, _, parts)) = self.instance(p, r) else {
                 // A base fact depends on unknowns (choices) when none of its sources is free of them.
                 let (m, view) = (self.m, self.m.view);
-                let sources = m.sources.get(&(p, r)).into_iter().flatten();
+                let sources = m.sources(p, r).iter();
                 let all = sources.fold(ON_UNKNOWN | ON_CHOICE, |b, &f| b & view.bits(&view.facts[f].args));
                 self.bits.insert((p, r), if m.literal(p, r) { 0 } else { all });
                 continue;

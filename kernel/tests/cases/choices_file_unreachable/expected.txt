@@ -1,0 +1,4 @@
+status unreachable
+choices ?ferry=1,?hour=3
+unreachable late_hour(3)
+unreachable night_ferry()
