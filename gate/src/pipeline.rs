@@ -589,8 +589,6 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let c = input.contrib;
     // With adopted statements as its own (spec 13).
     let cx = &world.canon.expand_adoptions(c);
-    // Every unknown's marking before this contribution: what it changes from (spec 5, item 4).
-    let prior = authority::marks(&world.canon);
     let mut cand = world.canon.clone();
     let pre_reasons = authority::classify(&world.canon, c, me, input.author, false);
     let mut out = rejected(head, authority::class_of(&pre_reasons), pre_reasons);
@@ -609,6 +607,18 @@ pub fn run(world: &World, input: Input) -> Outcome {
         return out;
     }
     cand.entries[me as usize - 1].date = if c.date.is_empty() { input.date.to_string() } else { c.date.clone() };
+    // For each continuity, the one whose view it had before this contribution (itself, or for a continuity this
+    // contribution creates, the nearest existing ancestor), and every unknown's marking in that view: what the
+    // contribution changes from (spec 5, item 4). A marking follows its unknown into every continuity that inherits it.
+    let bases: BTreeMap<String, String> = cand
+        .cont_names()
+        .into_iter()
+        .filter_map(|k| cand.chain(&k).into_iter().find(|x| world.canon.cont(x).is_some()).map(|b| (k, b)))
+        .collect();
+    let priors: BTreeMap<&str, BTreeMap<String, Marking>> =
+        bases.iter().map(|(k, b)| (k.as_str(), authority::marks_in(&world.canon, b))).collect();
+    let no_marks = BTreeMap::new();
+    let prior_in = |cont: &str| priors.get(cont).unwrap_or(&no_marks);
     if !input.texts.is_empty() {
         cand.texts.insert(me, input.texts.clone());
     }
@@ -686,6 +696,11 @@ pub fn run(world: &World, input: Input) -> Outcome {
     // searches inside the loop; the witnesses it ends on are checked once more below. Anything else searches once,
     // below, and keeps the check its search ended on (spec 5: one universal check per continuity is the norm).
     let mut ended: Option<Vec<Ended>> = None;
+    // Entries the revision cannot quarantine because its own statements use their declarations, and the state before
+    // the last quarantine the loop chose (the entry, every status, how many were quarantined), until the views load
+    // again without it: if this contribution's statements no longer load, that quarantine is undone and the entry kept.
+    let mut kept: BTreeSet<u32> = BTreeSet::new();
+    let mut undo: Option<(u32, Vec<Status>, usize)> = None;
     let evals: Vec<ContEval> = 'outer: loop {
         let mut evals: Vec<ContEval> = vec![];
         for cont in cand.cont_names() {
@@ -703,6 +718,15 @@ pub fn run(world: &World, input: Input) -> Outcome {
                         reason: format!("its statements no longer fit the vocabulary: {msg}"),
                         detail: vec![],
                     });
+                    continue 'outer;
+                }
+                Err(Fail::Other(..) | Fail::Own(_)) if undo.is_some() => {
+                    let (q, statuses, n) = undo.take().expect("a quarantine to undo");
+                    for (e, st) in cand.entries.iter_mut().zip(statuses) {
+                        e.status = st;
+                    }
+                    quarantined.truncate(n);
+                    kept.insert(q);
                     continue 'outer;
                 }
                 Err(Fail::Other(_, msg) | Fail::Own(msg)) => {
@@ -728,7 +752,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 };
                 let cert = Certifier::new(&ev.view);
                 for v in vs.iter().filter(|v| is_world(v)) {
-                    if let Some(&q) = culprits(&cand, &ev.built, &model, v, me).last() {
+                    if let Some(&q) = culprits(&cand, &ev.built, &model, v, me).difference(&kept).last() {
                         if pick.as_ref().is_none_or(|p| q > p.0 || (q == p.0 && p.1)) {
                             let d = report::diagnose(&cand, &ev.name, &ev.built, &model, &cert, v, q);
                             let reason = format!("{}: {}", d.violation, d.message);
@@ -740,6 +764,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 }
             }
             if let Some((q, _, a)) = pick {
+                undo = Some((q, cand.entries.iter().map(|e| e.status).collect(), quarantined.len()));
                 cand.entries[q as usize - 1].status = Status::Quarantined;
                 quarantined.push(a);
                 continue 'outer;
@@ -795,8 +820,16 @@ pub fn run(world: &World, input: Input) -> Outcome {
         if world_v && input.replay.is_some() {
             out.notes.push(format!("replay: the recorded witness for {} leaves world violations", ev.name));
         } else if world_v && revising {
-            out.notes
-                .push("the revision is self-contradictory: these violations rest only on its own statements and on the genesis".into());
+            out.notes.push(if kept.is_empty() {
+                "the revision is self-contradictory: these violations rest only on its own statements and on the genesis".into()
+            } else {
+                let list: Vec<String> = kept.iter().map(|k| format!("entry {k}")).collect();
+                format!(
+                    "the revision cannot win here: these violations rest only on its own statements, the genesis, and {}, which it cannot quarantine because its own statements use declarations from {}",
+                    list.join(", "),
+                    if kept.len() == 1 { "it" } else { "them" }
+                )
+            });
         } else if !s.found && s.cycle.is_none() && out.violations.iter().any(|d| d.unresolved) {
             out.notes.push(format!(
                 "in {}: no witness found within {} kernel checks (--search-budget); a violation marked unresolved is checked: unresolved, not a proof of inconsistency",
@@ -824,10 +857,10 @@ pub fn run(world: &World, input: Input) -> Outcome {
     // The unknowns whose values are an entry's to choose: an unknown that was sealed or unknowable before this
     // contribution is not, whatever marking it declares it again with (`demonstrate` leaves out the ones sealed or
     // unknowable now).
-    let declared = |o: u32| -> BTreeSet<String> {
+    let declared = |o: u32, cont: &str| -> BTreeSet<String> {
         let mut d = declared_by(o);
         if o == me {
-            d.retain(|u| !prior.get(u).is_some_and(|m| m.protected()));
+            d.retain(|u| !prior_in(cont).get(u).is_some_and(|m| m.protected()));
         }
         d
     };
@@ -848,7 +881,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let mut found: BTreeMap<usize, crate::demo::Found> = BTreeMap::new();
     for (k, (ev, s)) in evals.iter().zip(&searched).enumerate() {
         let certified = |i: usize| exp_certs.get(&(k, i)).is_some_and(|c| c.is_some());
-        match crate::demo::demonstrate(&cand, ev, s, &certified, &declared) {
+        match crate::demo::demonstrate(&cand, ev, s, &certified, &|o| declared(o, &ev.name)) {
             Ok(d) => {
                 for (i, f) in d {
                     let e = &cand.expects[i];
@@ -867,7 +900,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                             e.index,
                             ev.name,
                             e.item.text,
-                            hangs_note(names, &ev.view, &prior, &own_unks, "this contribution")
+                            hangs_note(names, &ev.view, prior_in(&ev.name), &own_unks, "this contribution")
                         ),
                     });
                 }
@@ -926,7 +959,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
             if let Some(crate::demo::Found::Hangs(names)) = found.get(&i) {
                 // The same report whichever value the stored witness holds.
                 st.holds = false;
-                st.note = hangs_note(names, &ev.view, &prior, &declared_by(e.owner), &format!("entry {}", e.owner));
+                st.note = hangs_note(names, &ev.view, prior_in(&ev.name), &declared_by(e.owner), &format!("entry {}", e.owner));
                 stale_reasons.entry(e.owner).or_default().push((
                     ev.name.clone(),
                     format!("expectation {}.{} ({}) {}", e.owner, e.index, e.item.text, st.note),
@@ -1073,7 +1106,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         let none = |_: &Violation| false;
         for u in ev.view.syms.iter() {
             let now = Marking::of(u);
-            let m = match prior.get(&u.name) {
+            let m = match prior_in(&ev.name).get(&u.name) {
                 Some(old) if !now.is_choice() && !old.is_choice() => now.max(*old),
                 _ => now,
             };
@@ -1099,7 +1132,9 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     message: format!("in {}: no candidate of the {} unknown {} remains feasible", ev.name, m.word(), u.name),
                 });
             }
-            if let Some(before) = world.derived.feasible.get(&ev.name).and_then(|f| f.get(&u.name)) {
+            // A continuity this contribution creates starts from its parent's candidates.
+            let base = bases.get(&ev.name).unwrap_or(&ev.name);
+            if let Some(before) = world.derived.feasible.get(base).and_then(|f| f.get(&u.name)) {
                 // An undecided unknown is settled only when one candidate is left (spec 5, item 4).
                 let counts = m.protected() || (after.len() == 1 && before.len() > 1);
                 if before.iter().any(|b| !after.contains(b)) && counts {

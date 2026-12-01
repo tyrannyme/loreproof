@@ -119,9 +119,28 @@ fn before(canon: &Canon) -> Before {
     b
 }
 
-/// Every unknown's and choice's marking in canon (the last declaration of each name).
-pub fn marks(canon: &Canon) -> BTreeMap<String, Marking> {
-    before(canon).marks
+/// Every unknown's and choice's marking in the view of the existing continuity `cont`: the unknowns it declares or
+/// inherits (spec 4), so that a marking follows its unknown into every continuity below the one that declares it.
+pub fn marks_in(canon: &Canon, cont: &str) -> BTreeMap<String, Marking> {
+    canon.stmts_in(cont).into_iter().filter_map(|i| Marking::of_stmt(&canon.stmts[i].src.stmt)).map(|(u, m)| (u.to_string(), m)).collect()
+}
+
+/// The chain of `cont` (itself, then its ancestors) once the contribution's `@continuity` sections are in: a continuity
+/// it creates inherits its parent's view like any other.
+fn chain_with(canon: &Canon, c: &Contribution, cont: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let mut cur = Some(cont.to_string());
+    while let Some(n) = cur.filter(|n| !out.contains(n)) {
+        cur = match canon.cont(&n) {
+            Some(x) => x.parent.clone(),
+            None => c.sections.iter().find_map(|s| match s {
+                Section::Continuity { name, parent, .. } if *name == n => Some(parent.clone()),
+                _ => None,
+            }),
+        };
+        out.push(n);
+    }
+    out
 }
 
 /// Whether a statement's text mentions the unknown or choice `u` (`?name`, not as the prefix of a longer name).
@@ -255,7 +274,6 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     let c = &expanded;
     // Everything new in this contribution, whatever the order of its statements.
     let mut new_preds: BTreeMap<String, bool> = BTreeMap::new();
-    let mut marks = b.marks.clone();
     let mut domains = b.domains.clone();
     // Unknowns and choices declared here, with their type and domain: an existing name declared again (after its
     // declaration is retracted) changes only its marking or kind when the type and domain are the same.
@@ -266,7 +284,6 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                 match &src.stmt {
                     Stmt::Pred(p, _, g) if !b.preds.contains_key(p) => _ = new_preds.insert(p.clone(), *g),
                     Stmt::Symbol(u, ty, d, k) => {
-                        marks.insert(u.clone(), Marking::of_kind(*k));
                         domains.insert(u.clone(), (ty.clone(), d.clone()));
                         declared.insert(u.clone(), (ty.clone(), d.clone(), Marking::of_kind(*k)));
                     }
@@ -301,6 +318,11 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
         redeclared(u).is_some_and(|new| new != old && !new.is_choice() && !old.is_choice()) && touches(u)
     };
     let reshaped = |u: &str| -> Option<Marking> { redeclared(u).filter(|_| !not_only(u)) };
+    // The markings in each existing continuity's view before this contribution.
+    let view_marks: BTreeMap<&str, BTreeMap<String, Marking>> =
+        canon.conts.iter().map(|x| (x.name.as_str(), marks_in(canon, &x.name))).collect();
+    let none = BTreeMap::new();
+    let marks_of = |cont: &str| view_marks.get(cont).unwrap_or(&none);
     let retracted_decls: BTreeSet<String> = c
         .sections
         .iter()
@@ -350,7 +372,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     let free = free_exemptions(trunk.into_iter().chain(own));
     let guarded = |p: &str| new_preds.get(p).copied().unwrap_or(false) || b.preds.get(p).is_some_and(|x| x.1);
     // Unknowns a fact mentions whose mention needs class B (sealed, unknowable), as `sealed ?x, unknowable ?y`.
-    let protected_in = |args: &[Term]| {
+    let protected_in = |args: &[Term], marks: &BTreeMap<String, Marking>| {
         let mut v: Vec<String> = unknowns(args)
             .into_iter()
             .filter_map(|u| marks.get(u).filter(|m| m.protected()).map(|m| format!("{} {u}", m.word())))
@@ -372,11 +394,12 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
             }
         }
     };
-    let retraction = |src: &Src, what: &str, out: &mut Vec<Reason>, forbid: &mut Vec<(usize, String)>, lower: bool| {
+    // Retracting a statement of `cont`.
+    let retraction = |src: &Src, cont: &str, what: &str, out: &mut Vec<Reason>, forbid: &mut Vec<(usize, String)>, lower: bool| {
         let rev = if lower { Class::A } else { Class::B };
         let lowered = if lower { " (the author's own entry, and nothing else depends on it)" } else { "" };
         if let Stmt::Fact(a) = &src.stmt {
-            let st = settled(&a.args, &b.marks);
+            let st = settled(&a.args, marks_of(cont));
             if !st.is_empty() {
                 for (u, m) in st {
                     let said = if m == Marking::Sealed { format!("sealed {u}") } else { u.to_string() };
@@ -440,7 +463,8 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     for s in &c.sections {
         match s {
             Section::In { cont, stmts, excludes, .. } => {
-                let chain = canon.chain(cont);
+                // A continuity this contribution creates has its parent's view: the nearest existing one in its chain.
+                let chain = chain_with(canon, c, cont);
                 let stmts_of = |cs: &[String]| -> Vec<&Src> {
                     let ix: BTreeSet<usize> = cs.iter().flat_map(|cn| canon.stmts_in(cn)).collect();
                     ix.into_iter().map(|i| &canon.stmts[i].src).collect()
@@ -449,13 +473,32 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                     .into_iter()
                     .filter_map(|s| if let Stmt::Closed(a) = &s.stmt { Some((&a.pred, &a.args)) } else { None })
                     .collect();
+                // The markings in this continuity's view before the contribution, inherited ones included, and with the
+                // contribution's own declarations in it.
+                let inherited = chain.iter().find(|x| canon.cont(x).is_some()).map_or(&none, |x| marks_of(x));
+                let mut marks = inherited.clone();
+                for s in &c.sections {
+                    if let Section::In { cont: k, stmts, .. } = s {
+                        if chain.contains(k) {
+                            marks.extend(stmts.iter().filter_map(|x| Marking::of_stmt(&x.stmt)).map(|(u, m)| (u.to_string(), m)));
+                        }
+                    }
+                }
                 // Existing facts that mention an unknown whose settling needs more than class A, in the views this
-                // continuity's facts come from or reach.
+                // continuity's facts come from or reach, each with those unknowns as marked in the view that holds it.
                 let reach: Vec<String> = chain.iter().cloned().chain(canon.descendants(cont)).collect();
-                let marked_facts: Vec<&Src> = stmts_of(&reach)
-                    .into_iter()
-                    .filter(|s| matches!(&s.stmt, Stmt::Fact(a) if !settled(&a.args, &b.marks).is_empty()))
-                    .collect();
+                let mut marked: BTreeMap<usize, Vec<(&str, Marking)>> = BTreeMap::new();
+                for r in reach.iter().filter(|r| canon.cont(r).is_some()) {
+                    for i in canon.stmts_in(r) {
+                        if let Stmt::Fact(a) = &canon.stmts[i].src.stmt {
+                            let st = settled(&a.args, marks_of(r));
+                            if !st.is_empty() {
+                                marked.entry(i).or_insert(st);
+                            }
+                        }
+                    }
+                }
+                let marked_facts: Vec<(&Src, &Vec<(&str, Marking)>)> = marked.iter().map(|(&i, st)| (&canon.stmts[i].src, st)).collect();
                 for src in stmts {
                     out.push(match &src.stmt {
                         Stmt::Sort(x) if b.sorts.contains(x) => r(Class::A, src, "repeats an existing sort declaration (no effect)"),
@@ -479,10 +522,10 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                             }
                         }
                         Stmt::Fact(a) => {
-                            let sl = protected_in(&a.args);
+                            let sl = protected_in(&a.args, &marks);
                             let closed = closures.iter().find(|(p, pat)| **p == a.pred && may_match(pat, &a.args, &domains));
-                            let answers = marked_facts.iter().find_map(|f| match &f.stmt {
-                                Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains) => Some((f, settled(&x.args, &b.marks))),
+                            let answers = marked_facts.iter().find_map(|(f, st)| match &f.stmt {
+                                Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains) => Some((f, st.to_vec())),
                                 _ => None,
                             });
                             if let Some((f, st)) = answers {
@@ -531,8 +574,17 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                         ),
                     });
                 }
+                // Excluding an inherited fact that mentions a marked unknown settles it there, as retracting it would
+                // (spec 5, item 4): the continuity may then state a value.
                 for src in excludes {
-                    out.push(r(Class::B, src, format!("exclusion from {cont}")));
+                    let st = if let Stmt::Fact(a) = &src.stmt { settled(&a.args, inherited) } else { vec![] };
+                    if st.is_empty() {
+                        out.push(r(Class::B, src, format!("exclusion from {cont}")));
+                    }
+                    for (u, m) in st {
+                        let said = if m == Marking::Sealed { format!("sealed {u}") } else { u.to_string() };
+                        out.extend(settle(src, u, m, format!("excludes from {cont} a fact that mentions {said}"), &mut forbid));
+                    }
                 }
             }
             Section::Continuity { name, parent, line } => out.push(Reason {
@@ -541,9 +593,9 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                 statement: format!("@continuity {name} from {parent}"),
                 reason: "new continuity".into(),
             }),
-            Section::Retract { stmts, .. } => {
+            Section::Retract { cont, stmts, .. } => {
                 for src in stmts {
-                    retraction(src, "retracts", &mut out, &mut forbid, false);
+                    retraction(src, cont, "retracts", &mut out, &mut forbid, false);
                 }
             }
             Section::Proposed { stmts, .. } => {
@@ -616,6 +668,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                 for st in canon.stmts.iter().filter(|s| s.owner == *entry && s.retracted.is_none()) {
                     retraction(
                         &Src { line: *line, ..st.src.clone() },
+                        &st.cont,
                         &format!("supersession of entry {entry} retracts"),
                         &mut out,
                         &mut forbid,

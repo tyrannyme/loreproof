@@ -180,7 +180,7 @@ The contracts are [docs/kernel-spec.md](docs/kernel-spec.md) and [docs/system-sp
 
 ## Status
 
-Gate 0.4.0, kernel specification 1.4. Known limits, from the [evaluation](docs/evaluation.md):
+Gate 0.4.1, kernel specification 1.4. Known limits, from the [evaluation](docs/evaluation.md):
 
 - One writer at a time, and every command re-evaluates every continuity in full.
 - Choices are enumerated, so domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
