@@ -215,7 +215,7 @@ fn compare(
 }
 
 /// Whether a fact of a derived predicate is derivable in the current canon: `proved` with a certificate, `checked`
-/// when it holds and does not hang on a witness value, otherwise not (and the note says why).
+/// when it holds and does not hang on a witness value or a choice assignment, otherwise not (and the note says why).
 fn derived_status(cert: &Certifier, model: &loreproof_kernel::Model, a: &syntax::Atom) -> (Option<&'static str>, String) {
     let view = cert.view;
     let Some(goal) = just::resolve(view, a) else { return (None, format!("{a} does not fit the vocabulary")) };
@@ -226,7 +226,7 @@ fn derived_status(cert: &Certifier, model: &loreproof_kernel::Model, a: &syntax:
             let j = just::justify(model, p, row);
             if cert.for_just(&j, &goal, false, "attested").or_else(|| cert.search(&goal, false, "attested")).is_some() {
                 (Some("proved"), "derived in canon, with a certificate".into())
-            } else if !j.flags.witness_dependent {
+            } else if !j.flags.witness_dependent && !j.flags.choice_dependent {
                 (Some("checked"), "derived in canon".into())
             } else {
                 (None, "may hold or not depending on values canon leaves open".into())

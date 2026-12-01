@@ -155,7 +155,7 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
         s += &format!("would make entry {} stale ({}): {}\n", st.entry, st.continuity, st.reason);
     }
     for nw in &out.narrowing {
-        s += &format!("narrows sealed {} in {}: {:?} -> {:?}\n", nw.unknown, nw.continuity, nw.before, nw.after);
+        s += &format!("narrows {} {} in {}: {:?} -> {:?}\n", nw.marking(), nw.unknown, nw.continuity, nw.before, nw.after);
     }
     let mut shared = HashSet::new();
     for v in &out.violations {
@@ -208,7 +208,7 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
             for r in world.derived.claims.iter().filter(|r| r.entry == n && r.declared_in == r.continuity && !r.standing_holds) {
                 s += &format!("  claim set {} is declared {} but its statuses are:\n", r.claim_set, r.standing.word());
                 for f in &r.facts {
-                    s += &format!("    {}  {}  [{}]\n", f.fact, f.status, f.note);
+                    s += &format!("    {}  {}  [{}]\n", f.fact, f.word(), f.note);
                 }
                 items.push(serde_json::to_value(r).unwrap_or_default());
             }

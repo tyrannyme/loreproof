@@ -43,9 +43,9 @@ pub struct Diffs {
 
 impl Diffs {
     pub fn new(view: &View) -> Diffs {
-        let n = view.unks.len() + 1;
+        let n = view.syms.len() + 1;
         let mut adj: Vec<Vec<(usize, i128, Option<usize>)>> = vec![vec![]; n];
-        for (u, k) in view.unks.iter().enumerate() {
+        for (u, k) in view.syms.iter().enumerate() {
             if let Dom::Range(lo, hi) = k.dom {
                 adj[0].push((u + 1, hi as i128, None));
                 adj[u + 1].push((0, -(lo as i128), None));
@@ -55,7 +55,7 @@ impl Diffs {
         let bp = view.pred("before");
         for f in view.facts.iter().filter(|f| Some(f.pred) == bp) {
             let node = |t: T| match t {
-                T::Unk(u) => (u + 1, 0i128),
+                T::Sym(u) => (u + 1, 0i128),
                 T::Const(c) => (0, c as i128),
                 _ => (0, 0),
             };
@@ -143,11 +143,11 @@ fn certain<'d>(view: &View, diffs: impl FnOnce() -> &'d Diffs, (l, op, r, ent): 
     if *ent {
         return yes(match (l[0].1, r[0].1) {
             (T::Const(a), T::Const(b)) => op.holds(a, b),
-            (T::Unk(a), T::Unk(b)) if a == b => *op == Op::Eq,
-            (T::Unk(u), T::Const(c)) | (T::Const(c), T::Unk(u)) => *op == Op::Ne && !view.unks[u].dom.has(c),
-            (T::Unk(a), T::Unk(b)) => {
+            (T::Sym(a), T::Sym(b)) if a == b => *op == Op::Eq,
+            (T::Sym(u), T::Const(c)) | (T::Const(c), T::Sym(u)) => *op == Op::Ne && !view.syms[u].dom.has(c),
+            (T::Sym(a), T::Sym(b)) => {
                 *op == Op::Ne
-                    && matches!((&view.unks[a].dom, &view.unks[b].dom), (Dom::Set(x), Dom::Set(y)) if x.iter().all(|v| !y.contains(v)))
+                    && matches!((&view.syms[a].dom, &view.syms[b].dom), (Dom::Set(x), Dom::Set(y)) if x.iter().all(|v| !y.contains(v)))
             }
             _ => false,
         });
@@ -164,7 +164,7 @@ fn certain<'d>(view: &View, diffs: impl FnOnce() -> &'d Diffs, (l, op, r, ent): 
     for (s, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
         match t {
             T::Const(c) => k += s as i128 * c as i128,
-            T::Unk(u) => *coef.entry(u).or_default() += s as i128,
+            T::Sym(u) => *coef.entry(u).or_default() += s as i128,
             _ => return None,
         }
     }
@@ -364,7 +364,7 @@ impl<'v> Certifier<'v> {
                                 }
                             }
                             (RLit::Guard(..), Sym::Guard(g)) => {
-                                let has_unknown = g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Unk(_)));
+                                let has_unknown = g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Sym(_)));
                                 if has_unknown && foreign {
                                     return None;
                                 }

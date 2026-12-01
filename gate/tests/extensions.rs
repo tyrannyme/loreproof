@@ -32,6 +32,7 @@ fn claim_lines_have_computed_statuses_and_standing_is_over_lines() {
         "agent:mira",
         "@claims tale in trunk standing mistaken
 not attended(anselm_crane, ev_masque).
+not attended(oriel_morrow, ev_masque).
 not rang(aurel_astel, bell_ommer, ev_vigil).
 not died(anselm_crane, 301).
 attended(anselm_crane, ev_masque) or died(anselm_crane, 301).
@@ -50,8 +51,9 @@ claim_until(tale, 405).
     assert_eq!(o.code, 0, "{}", o.stdout);
     let j = o.json();
     let st = |l: &str| status(claim(&j, "tale", "trunk", l));
-    // Silence is not knowledge; a closure is.
-    assert_eq!(st("not attended(anselm_crane,ev_masque)"), "open -");
+    // Silence is not knowledge; a closure is, and so is canon refuting the atom (Anselm died in 301).
+    assert_eq!(st("not attended(oriel_morrow,ev_masque)"), "open -");
+    assert_eq!(st("not attended(anselm_crane,ev_masque)"), "entailed proved");
     assert_eq!(st("not rang(aurel_astel,bell_ommer,ev_vigil)"), "entailed proved");
     assert_eq!(st("not died(anselm_crane,301)"), "refuted proved");
     assert_eq!(st("attended(anselm_crane,ev_masque) or died(anselm_crane,301)"), "entailed proved");
@@ -61,12 +63,13 @@ claim_until(tale, 405).
     let thin = claim(&j, "tale", "trunk", "attended(anselm_crane,ev_masque) if attended(anselm_crane,ev_masque)");
     assert_eq!(status(thin), "entailed proved");
     assert!(thin["note"].as_str().unwrap().contains("thin sense"));
+    assert_eq!(thin["vacuously"], true, "{thin}");
     assert_eq!(st("ancestor(ysolde_vane,wren_vane) if not rang(aurel_astel,bell_ommer,ev_vigil)"), "entailed proved");
     // When the claim set was held is reported.
     let held = j["claims"][0]["held"].to_string();
     assert!(held.contains("claim_from(tale,400)") && held.contains("claim_until(tale,405)"), "{held}");
     // Standing over lines: `accurate` needs every line entailed.
-    let a = contribution(&s, "acc", "agent:mira", "@claims tale2 in trunk standing accurate\nnot attended(anselm_crane, ev_masque).\n");
+    let a = contribution(&s, "acc", "agent:mira", "@claims tale2 in trunk standing accurate\nnot attended(oriel_morrow, ev_masque).\n");
     let o = check(&w, &a);
     assert_eq!(o.code, 1, "{}", o.stdout);
     assert!(o.has("declared accurate"));

@@ -1,6 +1,6 @@
 # Writing for a Loreproof world
 
-This guide is for an agent who adds to a fictional world kept by `loreproof`: canon is a set of logical statements, and a gate checks every contribution with a small trusted kernel. Every example runs against the Ondermere world in a directory called `ondermere`.
+For agents adding to a fictional world kept by `loreproof`: canon is a set of logical statements, and a gate checks every contribution with a small trusted kernel. Every example runs against the Ondermere world in a directory `ondermere`.
 
 ## The four assurance words
 
@@ -8,7 +8,7 @@ Every statement the tools make about a claim carries exactly one of these words.
 
 | Word | Means |
 |---|---|
-| `proved` | Holds for every value of the unknowns, and no later addition can break it: the kernel accepted a certificate. |
+| `proved` | Holds for every value of the unknowns and choices, and no later addition can break it: the kernel accepted a certificate. |
 | `checked` | Holds in canon now. A later addition may change it. |
 | `attested` | A reviewer judged it. It is not a formal result. |
 | `unreviewed` | Nobody and nothing has examined it. |
@@ -29,9 +29,10 @@ constraint dead_actor(P, T) :- active(P, T), died(P, D), T > D.   % must never m
 closed rang(_, bell_ommer, _).        % complete: absence is knowledge
 unknown ?t : time in [300, 320].      % exists, not known
 unknown ?who : person in {a, b}.      % one of several candidates
+choice ?c : time in [1, 3].           % chosen by the reader: rules hold for every value
 ```
 
-Rules and constraints apply to every continuity. A fact that is not stated is unknown, not false. Ondermere counts years from 0; its present is 412. Who burned the Spire is a `sealed` unknown, a deliberate mystery.
+Rules and constraints apply to every continuity. A fact not stated is unknown, not false. Ondermere's present is 412. Who burned the Spire is a `sealed` unknown, a deliberate mystery.
 
 ### Order: `before(A, B, N)`
 
@@ -39,13 +40,13 @@ Rules and constraints apply to every continuity. A fact that is not stated is un
 
 ### Moments: why a state at an in-between year is not found
 
-Rules cannot invent values, so a persisting state such as `in_office(O, P, T)` is evaluated only at years some fact mentions. In Ondermere these are the *moments*, `moment(T) :- active(_, T)`: years in which someone did something. No fact dates anything to 305 for certain, so no office is held "in 305", though nobody left one:
+Rules cannot invent values, so a persisting state such as `in_office(O, P, T)` is evaluated only at years some fact mentions: Ondermere's *moments*, `moment(T) :- active(_, T)`. No fact dates anything to 305, so no office is held "in 305", though nobody left one:
 
 ```sh
 loreproof query ondermere 'in_office(O, P, 305)'
 ```
 
-The answer names the nearest evaluated years (303 and 309). To speak about 305, record something that happens in 305.
+The answer names the nearest evaluated years (303 and 309). To speak about 305, record something happening then.
 
 ## Look before you write
 
@@ -65,14 +66,13 @@ loreproof proposals ondermere
 loreproof telling ondermere
 ```
 
-- `vocab` lists sorts and predicates with column types, markings and their author's comment; `vocab NAME` adds the rules and constraints that mention NAME, with messages. Never guess a predicate's name or column order.
-- `unknowns` lists each unknown's range or candidates, sealing, feasible candidates, and the facts that mention it.
+- `vocab` lists sorts and predicates with column types, markings and comments; `vocab NAME` adds the rules and constraints mentioning NAME. Never guess a predicate's name or column order.
+- `unknowns` lists each unknown and choice with its range or candidates, marking, feasible candidates, and the facts that mention it.
 - `brief ENTITY`: everything recorded and derived about an entity (`--at T`, `--in C`, `--claims`).
-- `query 'BODY'` answers a rule body (`--prove` for certificates); `explain` shows why an atom holds (`--limit 0` for all of it), `why-not` the first failing condition of each rule, `prove` a certificate.
-- `diff C` shows what branch `C` excludes from its parent and what it adds.
-- `history ENTITY` (or `'ATOM'`) says who decided each statement and when, and what later retracted it; `proposals` and `telling` list open proposals and telling rules (below).
+- `query 'BODY'` answers a rule body (`--prove` for certificates); `explain` shows why an atom holds, `why-not` the first failing condition of each rule, `prove` a certificate.
+- `diff C`: what branch `C` excludes and adds. `history`: who decided each statement, when, and what retracted it.
 
-The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range is never matters). What holds for some values only is left out, counted, with the unknowns it hangs on. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
+The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns and choices: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range never matters). What holds for some values only is left out, counted, with what it hangs on. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
 
 ## A contribution
 
@@ -113,7 +113,7 @@ knew(wren_vane, s_deep_chord, 412).
 | `@proof C` | Proof certificates. |
 | `@artifact PATH stance narration` | Your story, in `artifacts/PATH`; `stance in-world S` for a document whose content is claim set `S`. |
 
-Put into `@in` and `@expect` everything your story asserts as fact. Expectations tell the world what your story depends on: if a later contribution breaks one, your entry becomes `stale`. A fact that is already in canon is accepted with a notice; restating it adds nothing.
+Put into `@in` and `@expect` everything your story asserts as fact. If a later contribution breaks an expectation, your entry becomes `stale`. Restating a fact already in canon adds nothing.
 
 An event you can only date roughly:
 
@@ -140,11 +140,11 @@ before(390, ?t_fair, 0).
 loreproof check ondermere vigil.lore
 ```
 
-`check` stores nothing; `submit WORLD FILE --as agent:NAME` stores the result; `--json` gives JSON. Exit status: 0 accepted, 1 rejected, 3 pending, 2 usage error or unparsable file. Submissions take turns, so yours is checked against the world when it is applied, not against your `base`.
+`check` stores nothing; `submit WORLD FILE --as agent:NAME` stores the result; `--json` gives JSON. Exit status: 0 accepted, 1 rejected, 3 pending, 2 usage error. Yours is checked against the world when applied, not against your `base`.
 
 ## Reading a rejection
 
-Every world violation and failed expectation is reported, in every branch, with its constraint and message, kind, assurance word, justification, your facts and canon's (with entry and line), open absences, and any bound your number would need. A justification that would reveal the witness is withheld, naming the unknowns it hangs on.
+Every world violation and failed expectation is reported, in every branch, with constraint and message, kind, assurance word, justification, your facts and canon's, open absences, and any bound your number would need. A justification that would reveal the witness is withheld.
 
 <!-- example masque.lore: check 1 -->
 ```lore
@@ -173,7 +173,7 @@ took(harbor_reeve, ilse_crane, 310).
 left(harbor_reeve, ilse_crane, 318).
 ```
 
-This reports `unsworn_officer`, kind `missing`, with the open absence `member_at(ilse_crane,salt_compact,310)`. Nothing contradicts you; something required is not recorded. The next example adds it.
+This reports `unsworn_officer`, kind `missing`, with the open absence `member_at(ilse_crane,salt_compact,310)`: something required is not recorded. The next example adds it.
 
 <!-- example reeve-fixed.lore: check 0 -->
 ```lore
@@ -194,11 +194,12 @@ What to do with each kind of report:
 - **contradiction**: your facts conflict with canon. Change yours, or ask for a revision.
 - **missing**: record the absent fact, or a fact that derives it.
 - **witness_dependent**, `hangs on ?u`: the conflict exists for some values of `?u`; `checked: unresolved` means the bounded search found none without it, which proves nothing. Pin the unknown with facts or `before`.
+- **choice_dependent**, `under the choices ?c=3`: the conflict arises for that choice; change your facts so every choice works.
 - **bound**: `the value 115 ... would need to be <= 110` says what to change.
 - **expectation failure**: the hints come from `why-not` and name the nearest moments.
 - **depends on ?u, which this contribution does not declare**: see below.
 - **negative cycle**: your `before` facts and ranges cannot all hold, a `proved` contradiction.
-- **proof failure**, **kernel errors** (`name`, `type`, `parse`), **too expensive to check**: each names the step, line, or rule.
+- **proof failure**, **kernel errors**, **too expensive to check**: each names the step, line, or rule.
 
 ## Expectations and proofs
 
@@ -216,7 +217,7 @@ summary: A ledger that says Corin set the fire.
 culprit(ev_burning, corin_vell).
 ```
 
-It may rely on unknowns you declare; the gate then picks values that satisfy it. The gate rejects only when it finds values, consistent with canon, under which the expectation's truth differs; one that survives is `checked`, naming the unknowns tried.
+It may rely on unknowns you declare; the gate then picks values that satisfy it. The gate rejects only when it finds values, consistent with canon, under which the expectation's truth differs.
 
 An expectation is `proved` when a certificate establishes it. You may write one yourself:
 
@@ -238,16 +239,56 @@ proof gil_active: active(gil_reed, 300).
 qed.
 ```
 
-The gate also searches for certificates; it always finds one when the reasoning needs only ranges, `before` facts and closed absences. A proof cannot use the absence of a derived fact or of anything no closure covers, which is why `in_office(...)` stays `checked`: silence about leaving is not knowledge. A `checked` expectation can be broken by a later contribution, which is still accepted; yours becomes `stale`.
+The gate also searches for certificates; it always finds one when the reasoning needs only ranges, `before` facts and closed absences. A proof cannot use the absence of a derived fact or of anything no closure covers, which is why `in_office(...)` stays `checked`: silence about leaving is not knowledge.
+
+## Unknowns, choices, branches
+
+- An **unknown** has one true value canon does not record: one value that breaks nothing suffices.
+- A **choice** is decided by the reader or player, such as a route or the order of two chapters: every constraint and expectation must hold for *every* value, under one witness. The gate never picks a value. Each assignment is checked, so domains multiply; past 1,000,000 assignments the check is refused.
+- A **branch** (`@continuity`) suits alternatives that differ in many facts, or an unknown whose value depends on what is chosen.
+
+<!-- example road.lore: check 1 -->
+```lore
+@contribution
+title: The last road
+author: agent:mira
+base: 1
+summary: The reader chooses the year Anselm takes the Saltgate road.
+
+@in trunk
+entity ev_road : event.
+choice ?t_road : time in [299, 302].
+happened(ev_road, saltgate, ?t_road).
+attended(anselm_crane, ev_road).
+```
+
+Anselm died in 301, so this is rejected `under the choices ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are not secret and are always shown; reads say `hangs on ?t_road, a choice`.
+
+An unknown may carry one marking saying why it is open. `undecided`: nobody has decided; a steward may approve settling it. `sealed`: a mystery for now; only the owner settles it. `unknowable`: canon must never say; nothing that settles it is accepted, the owner's included, until the owner retracts the marking (retract the declaration, declare it again without the word) in a contribution of its own. Settling means retracting a fact that mentions it, or its declaration, or adding a fact that may match one that mentions it.
+
+<!-- example peal.lore: check 3 -->
+```lore
+@contribution
+title: Who rang the last peal
+author: agent:mira
+base: 1
+summary: The tale never says, and never will.
+
+@in trunk
+entity ev_last_peal : event.
+happened(ev_last_peal, saltgate, 412).
+unknown ?last_ringer : person in {wren_vane, oriel_morrow} unknowable.
+attended(?last_ringer, ev_last_peal).
+```
 
 ## Saying that something did not happen
 
-Canon is open: "Oriel never attended the Burning" or "nobody else was there" cannot be a plain fact, because no fact says what is absent. Your options:
+Canon is open: "Oriel never attended the Burning" cannot be a plain fact. Your options:
 
-- **Rely on it**: an expectation `not attended(oriel_morrow, ev_burning).` (below). Nobody is stopped from adding the fact, but your entry becomes `stale` if someone does.
-- **Close the list**: `closed attended(_, ev_masque).` declares the listed facts complete; class B, a steward.
-- **Make it a belief**: a claim set records that a character says so.
-- **Ask for a rule**: a constraint, class C, the owner.
+- **Rely on it**: an expectation `not attended(oriel_morrow, ev_burning).` (below); your entry becomes `stale` if someone adds the fact.
+- **Close the list**: `closed attended(_, ev_masque).` (class B).
+- **Make it a belief**: a claim set.
+- **Ask for a rule**: a constraint (class C).
 
 <!-- example never.lore: check 0 -->
 ```lore
@@ -263,7 +304,7 @@ not attended(oriel_morrow, ev_burning).
 
 ## Claim sets: beliefs, rumours, documents
 
-A claim set records what someone in the world believes or says. Its content never becomes canon; its holder and source are ordinary facts.
+A claim set records what someone in the world believes or says. Its content never becomes canon; its holder is an ordinary fact.
 
 <!-- example rumour.lore: check 0 -->
 ```lore
@@ -280,9 +321,9 @@ attended(anselm_crane, ev_masque).
 holds_belief(ezra_holm, masque_rumour, 405).
 ```
 
-Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (adding it contradicts canon), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named in `@claims S in C`: `accurate` needs every line entailed, `mistaken` one refuted, `unsettled` nothing. Branches inherit claim sets and compute their own statuses without rejecting anything. Here the rumour is refuted with a proof, so `mistaken` is accepted.
+Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (adding it contradicts canon), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named: `accurate` needs every line entailed, `mistaken` one refuted, `unsettled` nothing. Here the rumour is refuted with a proof, so `mistaken` is accepted.
 
-A claim set may also hold `not atom.` (entailed only when a closure makes the absence knowledge), `atom or atom.`, and `atom if atom, not atom.`, a conditional read as plain implication: it is entailed when its conclusion is, or when canon refutes a condition. `claim_from(S, T).` and `claim_until(S, T).` say when it was held.
+A claim set may also hold `not atom.` (entailed when canon refutes the atom, or a closure makes its absence knowledge), `atom or atom.`, and `atom if atom, not atom.`, read as plain implication: entailed when its conclusion is, `entailed (vacuously)` when canon refutes a condition instead. Lines hold for every choice or are `open`. `claim_from(S, T).` and `claim_until(S, T).` say when it was held.
 
 <!-- example belief.lore: check 0 -->
 ```lore
@@ -303,9 +344,9 @@ claim_from(ezra_belief, 405).
 
 ## Proposals, telling rules, and who decided what
 
-A proposal is on record and not canon: no rule, constraint or expectation reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts` with the violations, and says it again whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it.
+A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts`, and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it.
 
-Every statement is attributed to its author and the contribution's `date:` (or the day it was accepted). `@by NAME on DATE` attributes what follows to a named decision; you may name only yourself, the owner anyone. Reads show it as "attributed to": an assertion, not a proof.
+Every statement is attributed to its author and the contribution's `date:` (or the day it was accepted). `@by NAME on DATE` attributes what follows to a named decision; you may name only yourself, the owner anyone.
 
 <!-- example offer.lore: check 0 -->
 ```lore
@@ -323,7 +364,7 @@ happened(ev_regatta, saltgate, 395).
 attended(oriel_morrow, ev_regatta).
 ```
 
-A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. That is `checked` and says only that the phrase is absent. Whether a story honours the rule is a reviewer's `attested` verdict, `attest N --artifact PATH --telling FILE` with lines `RULE: upheld`, `RULE: broken "quoted sentence"` or `RULE: not applicable`; a broken verdict makes the entry `stale`.
+A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. Whether a story honours the rule is a reviewer's `attested` verdict (`attest N --artifact PATH --telling FILE`); a `broken` verdict makes the entry `stale`.
 
 <!-- example telling.lore: check 3 -->
 ```lore
@@ -342,11 +383,11 @@ forbid: Bell of Ommer
 
 The gate computes the class from the content; wording and statement order do not change it.
 
-- **Class A, accepted automatically:** entities, facts of existing predicates, `before` facts, unsealed unknowns, claim sets, proposals, expectations, proofs, artifacts.
-- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); anything touching a sealed unknown; new branches and exclusions; adopting a proposal; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
-- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown, even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`; telling rules; retiring a branch.
+- **Class A, accepted automatically:** entities, facts of existing predicates, `before` facts, unmarked unknowns, choices, claim sets, proposals, expectations, proofs, artifacts.
+- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); declaring a marking; facts mentioning a sealed or unknowable unknown; settling an undecided one; turning an unknown into a choice or back; new branches and exclusions; adopting a proposal; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
+- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown, even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`; retracting an `unknowable` marking; telling rules; retiring a branch.
 
-Every branch is an entity, and its view holds `in_continuity(X)` for itself and each ancestor, so a rule can hold in one ending only. `@retire C` retires `C` and its descendants: they are no longer checked, accept nothing, and entries wholly inside them become `retired`.
+Every branch is an entity, and its view holds `in_continuity(X)` for itself and each ancestor, so a rule can hold in one ending only. `@retire C` retires `C` and its descendants.
 
 <!-- example guild.lore: check 3 -->
 ```lore
@@ -361,11 +402,11 @@ pred tide_reader(person).
 tide_reader(oriel_morrow).
 ```
 
-Classes B and C are parked as `pending` and take effect when approved, after being verified again. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule. A steward's approval is `attested`; on class C the owner's is still needed.
+Classes B and C are parked as `pending` and take effect when approved, after being verified again. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule.
 
 ## Revisions and repair
 
-A revision retracts or supersedes, or, at class C with the owner's approval, adds a rule that earlier entries break. When approved, the most recent contributions it conflicts with are `quarantined` (their facts leave the view); entries whose expectations or standings break become `stale`. `status` lists both; `repair-plan WORLD N` splits each failure into that entry's facts and canon's. Fix it with a new contribution with `@supersedes N`.
+A revision retracts or supersedes, or, at class C, adds a rule that earlier entries break. When approved, the most recent contributions it conflicts with are `quarantined` (their facts leave the view); entries whose expectations break become `stale`. `status` lists both; `repair-plan WORLD N` splits each failure into that entry's facts and canon's. Fix it with a new contribution with `@supersedes N`.
 
 ## Where the rules are silent
 
@@ -373,4 +414,4 @@ A revision retracts or supersedes, or, at class C with the owner's approval, add
 loreproof coverage ondermere
 ```
 
-The gate guarantees only that no stated constraint is violated; what no constraint reaches is accepted unquestioned. `coverage` lists, per predicate and column, the constraints that can fire on it, then predicates nothing reaches, free exemptions, time and entity columns no constraint relates, columns no uniqueness rule protects (a second death year, a second maker), and unconstrained unknowns. It is a list of questions for the owner, not a licence: a story that duplicates a person under a new name passes every check and is still wrong.
+The gate guarantees only that no stated constraint is violated; what no constraint reaches is accepted unquestioned. `coverage` lists the constraints that can fire on each predicate and column, then predicates nothing reaches, free exemptions, unrelated time and entity columns, columns no uniqueness rule protects, and unconstrained unknowns. It is a list of questions, not a licence: a story that duplicates a person under a new name passes every check and is still wrong.

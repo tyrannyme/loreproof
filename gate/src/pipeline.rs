@@ -7,6 +7,7 @@ use crate::canon::{Built, Canon, Origin, Problem, Status};
 use crate::claims::{self, ClaimReport};
 use crate::contrib::{Contribution, Section};
 use crate::just::{self, is_world, justify, settings};
+use crate::open::Marking;
 use crate::prover::Certifier;
 use crate::report::{self, VDiag};
 use crate::search::Search;
@@ -122,6 +123,20 @@ pub struct Narrowing {
     pub unknown: String,
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// The unknown's marking when it is not `sealed` (`unknowable`).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub marking: String,
+}
+
+impl Narrowing {
+    /// `sealed` or `unknowable`.
+    pub fn marking(&self) -> &str {
+        if self.marking.is_empty() {
+            "sealed"
+        } else {
+            &self.marking
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -250,11 +265,22 @@ enum Fail {
 pub fn kernel_message(canon: &Canon, built: &Built, e: &Error, me: u32) -> String {
     let msg = e.msg.strip_prefix(&format!("{}:{}: ", e.file, e.line)).unwrap_or(&e.msg);
     let at = built.locate(&e.file, e.line).map(|_| report::place(canon, built, &e.file, e.line, me));
+    if e.code == "resource" && e.msg.contains("choice assignments") {
+        return format!(
+            "too many choice assignments to check: every constraint and expectation must hold under every assignment, and the domains of the choices multiply to more than the kernel's limit of {} (kernel spec 3.5). Narrow the choices' domains, or split the world into continuities (one per value of a choice, `@continuity C from P`, with that value stated as a fact there)",
+            loreproof_kernel::MAX_ASSIGNMENTS
+        );
+    }
+    // The kernel names the choice assignment an error arose under (kernel spec 3.5).
+    let under = e.msg.rsplit_once("(choices ").map(|x| x.1.trim_end_matches(')').to_string());
+    let under = under.map_or(String::new(), |a| {
+        format!(" (under the choices {a}; every choice assignment is checked, so the cost grows with their number)")
+    });
     match (e.code, at) {
         ("resource", Some(at)) => {
-            format!("too expensive to check: the work budget ran out while evaluating the rule or constraint at {at}")
+            format!("too expensive to check: the work budget ran out while evaluating the rule or constraint at {at}{under}")
         }
-        ("resource", None) => "too expensive to check: the work budget ran out".into(),
+        ("resource", None) => format!("too expensive to check: the work budget ran out{under}"),
         (code, Some(at)) => format!("{code} error at {at}: {msg}"),
         (code, None) => format!("{code} error: {}", e.msg),
     }
@@ -302,7 +328,7 @@ fn eval_cont(
     let kerr = |e: Error| Fail::Own(kernel_message(canon, &built, &e, me));
     let (witness, found, cycle) = match recorded {
         Some(w) => {
-            let vs = just::check(&view, w).map_err(kerr)?.1;
+            let vs = just::check_hard(&view, w, &hard).map_err(kerr)?.violations;
             (w.clone(), !vs.iter().any(hard), None)
         }
         None => {
@@ -372,21 +398,33 @@ pub fn run(world: &World, input: Input) -> Outcome {
     }
     // Spec 15: an author may attribute statements only to themselves; the owner may attribute to anyone.
     out.problems.extend(crate::history::misattributions(c, input.author));
+    // Spec 5, item 4: settling an unknowable unknown is rejected at every class. In replay it is listed, not enforced.
+    let forbidden = authority::forbidden(&world.canon, c, me, input.author);
+    if input.replay.is_some() {
+        out.replay_diff.extend(forbidden.iter().map(|f| format!("the current rules would reject it: line {}: {}", f.0, f.1)));
+    } else {
+        out.problems.extend(forbidden.into_iter().map(|(line, message)| Problem { line, message }));
+    }
     // Witness proposals only for unknowns this contribution declares in that continuity.
     for s in &c.sections {
         let Section::Witness { cont, values, line } = s else { continue };
-        let declared: BTreeSet<&String> = cx
+        let declared: BTreeMap<&String, Marking> = cx
             .sections
             .iter()
             .filter_map(|x| if let Section::In { cont: k, stmts, .. } = x { (k == cont).then_some(stmts) } else { None })
             .flatten()
-            .filter_map(|s| if let Stmt::Unknown(u, ..) = &s.stmt { Some(u) } else { None })
+            .filter_map(|s| Marking::of_stmt(&s.stmt).map(|(_, m)| (s, m)))
+            .filter_map(|(s, m)| if let Stmt::Symbol(u, ..) = &s.stmt { Some((u, m)) } else { None })
             .collect();
-        for (u, _) in values.iter().filter(|(u, _)| !declared.contains(u)) {
-            out.problems.push(Problem {
-                line: *line,
-                message: format!("@witness {cont} proposes a value for {u}, which this contribution does not declare in {cont}"),
-            });
+        for (u, _) in values {
+            let message = match declared.get(u) {
+                None => format!("@witness {cont} proposes a value for {u}, which this contribution does not declare in {cont}"),
+                Some(m) if m.is_choice() => format!(
+                    "@witness {cont} proposes a value for {u}, which is a choice: every value of a choice must be served, so no witness gives it one"
+                ),
+                Some(_) => continue,
+            };
+            out.problems.push(Problem { line: *line, message });
         }
     }
     if !out.problems.is_empty() {
@@ -422,7 +460,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         .iter()
         .filter_map(|s| if let Section::In { stmts, .. } = s { Some(stmts) } else { None })
         .flatten()
-        .filter_map(|s| if let Stmt::Unknown(u, ..) = &s.stmt { Some(u.clone()) } else { None })
+        .filter_map(|s| Marking::of_stmt(&s.stmt).filter(|m| !m.1.is_choice()).map(|m| m.0.to_string()))
         .collect();
     let mut quarantined: Vec<Affected> = input.replay.map(|v| v.quarantined.clone()).unwrap_or_default();
     for q in quarantined.iter().filter(|q| q.entry < me) {
@@ -466,7 +504,9 @@ pub fn run(world: &World, input: Input) -> Outcome {
             // is a violation that does not depend on the witness when it has one (spec 5, item 3).
             let mut pick: Option<(u32, bool, Affected)> = None;
             for ev in evals.iter().filter(|e| !e.found) {
-                let Ok((model, vs)) = just::check(&ev.view, &ev.witness) else { continue };
+                let Ok(just::Universal { model, violations: vs, .. }) = just::check_hard(&ev.view, &ev.witness, &is_world) else {
+                    continue;
+                };
                 let cert = Certifier::new(&ev.view);
                 for v in vs.iter().filter(|v| is_world(v)) {
                     if let Some(&q) = culprits(&cand, &ev.built, &model, v, me).last() {
@@ -490,10 +530,12 @@ pub fn run(world: &World, input: Input) -> Outcome {
     };
     // The models under the chosen witnesses; every world violation and failed expectation of this contribution is
     // reported, in every continuity (spec 10).
-    let mut models = vec![];
+    let own = format!("expect_{me}_");
+    let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
+    let mut models: Vec<just::Universal> = vec![];
     for ev in &evals {
-        match just::check(&ev.view, &ev.witness) {
-            Ok(m) => models.push(m),
+        match just::check_hard(&ev.view, &ev.witness, &hard) {
+            Ok(u) => models.push(u),
             Err(e) => {
                 out.problems.push(Problem { line: 0, message: format!("in {}: {}", ev.name, kernel_message(&cand, &ev.built, &e, me)) });
                 return out;
@@ -501,8 +543,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         }
     }
     let certs: Vec<Certifier> = evals.iter().map(|e| Certifier::new(&e.view)).collect();
-    let own = format!("expect_{me}_");
-    for ((ev, (model, vs)), cert) in evals.iter().zip(&models).zip(&certs) {
+    for ((ev, just::Universal { model, violations: vs, .. }), cert) in evals.iter().zip(&models).zip(&certs) {
         let mut world_v = false;
         for v in vs.iter().filter(|v| is_world(v) || v.constraint.starts_with(&own)) {
             world_v |= is_world(v);
@@ -544,18 +585,19 @@ pub fn run(world: &World, input: Input) -> Outcome {
         cand.stmts
             .iter()
             .filter(|s| s.owner == o)
-            .filter_map(|s| if let Stmt::Unknown(u, ..) = &s.src.stmt { Some(u.clone()) } else { None })
+            .filter_map(|s| Marking::of_stmt(&s.src.stmt).filter(|m| !m.1.is_choice()).map(|m| m.0.to_string()))
             .collect()
     };
     // Certificates of the positive expectations, from their justifications in each continuity's model.
     let mut exp_certs: BTreeMap<(usize, usize), Option<String>> = BTreeMap::new();
-    for (k, ((ev, (model, vs)), cert)) in evals.iter().zip(&models).zip(&certs).enumerate() {
+    for (k, ((ev, u), cert)) in evals.iter().zip(&models).zip(&certs).enumerate() {
         for &i in &ev.built.expects {
             let e = &cand.expects[i];
-            if e.item.neg || vs.iter().any(|v| v.constraint == e.name()) {
+            if e.item.neg || u.fails(&e.name()).is_some() {
                 continue;
             }
-            let c = just::resolve(&ev.view, &e.item.atom).and_then(|g| expectation_certificate(cert, model, &ev.witness, &g, &e.name()));
+            let model = &u.model;
+            let c = just::resolve(&ev.view, &e.item.atom).and_then(|g| expectation_certificate(cert, model, &g, &e.name()));
             exp_certs.insert((k, i), c);
         }
     }
@@ -595,7 +637,8 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let mut derived = Derived::default();
     let mut own_proofs: Vec<ProofRec> = vec![];
     let mut stale_reasons: BTreeMap<u32, Vec<(String, String, Vec<String>)>> = BTreeMap::new();
-    for (k, ((ev, (model, vs)), cert)) in evals.iter().zip(&models).zip(&certs).enumerate() {
+    for (k, ((ev, u), cert)) in evals.iter().zip(&models).zip(&certs).enumerate() {
+        let model = &u.model;
         // Stored proofs of this continuity.
         let mut proof_ok: BTreeMap<(u32, String), Result<(), String>> = BTreeMap::new();
         for pf in cand.proofs.iter().filter(|p| p.cont == ev.name && cand.status(p.owner).in_view()) {
@@ -649,10 +692,17 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     format!("expectation {}.{} ({}) {}", e.owner, e.index, e.item.text, st.note),
                     vec![],
                 ));
-            } else if let Some(v) = vs.iter().find(|v| v.constraint == e.name()) {
+            } else if let Some(a) = u.fails(&e.name()) {
+                // Under the assignment it fails under: the reported one, or a later one (kernel spec 3.5).
                 st.holds = false;
-                let d = report::diagnose(&cand, &ev.name, &ev.built, model, cert, v, e.owner);
+                let under = if a == model.choices() { None } else { just::check_under(&ev.view, &ev.witness, &a).ok() };
+                let (m, vs) = under.as_ref().map_or((model, &u.violations), |x| (&x.0, &x.1));
+                let Some(v) = vs.iter().find(|v| v.constraint == e.name()) else { continue };
+                let d = report::diagnose(&cand, &ev.name, &ev.built, m, cert, v, e.owner);
                 st.note = d.message.clone();
+                if let Some(a) = &d.choices {
+                    st.note += &format!(" (under the choices {})", report::assignment_text(a));
+                }
                 stale_reasons.entry(e.owner).or_default().push((
                     ev.name.clone(),
                     format!("expectation {}.{} fails: {}", e.owner, e.index, e.item.text),
@@ -775,7 +825,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         }
         // Sealed entity-valued unknowns: which candidates remain feasible (spec 5).
         let none = |_: &Violation| false;
-        for u in ev.view.unks.iter().filter(|u| u.sealed) {
+        for u in ev.view.syms.iter().filter(|u| crate::open::Marking::of(u).protected()) {
             let Dom::Set(cands) = &u.dom else { continue };
             let mut after = vec![];
             for &cid in cands {
@@ -793,16 +843,18 @@ pub fn run(world: &World, input: Input) -> Outcome {
             if after.is_empty() {
                 rule_problems.push(Problem {
                     line: 0,
-                    message: format!("in {}: no candidate of the sealed unknown {} remains feasible", ev.name, u.name),
+                    message: format!("in {}: no candidate of the {} unknown {} remains feasible", ev.name, Marking::of(u).word(), u.name),
                 });
             }
             if let Some(before) = world.derived.feasible.get(&ev.name).and_then(|m| m.get(&u.name)) {
                 if before.iter().any(|b| !after.contains(b)) {
+                    let m = Marking::of(u);
                     out.narrowing.push(Narrowing {
                         continuity: ev.name.clone(),
                         unknown: u.name.clone(),
                         before: before.clone(),
                         after: after.clone(),
+                        marking: if m == Marking::Sealed { String::new() } else { m.word().into() },
                     });
                 }
             }
@@ -876,7 +928,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         reasons.push(Reason {
             class: Class::B,
             line: 0,
-            statement: format!("narrows sealed {} in {}", nw.unknown, nw.continuity),
+            statement: format!("narrows {} {} in {}", nw.marking(), nw.unknown, nw.continuity),
             reason: format!("eliminates the candidate(s) {}", gone.join(", ")),
         });
     }
@@ -990,16 +1042,17 @@ pub fn check_view<'v>(
     just::check(view, w).map_err(|e| kernel_message(&world.canon, built, &e, 0))
 }
 
-/// A certificate of an expectation's atom (unknowns kept), from its row in the model under the witness, else by the
-/// fallback search.
-fn expectation_certificate(cert: &Certifier, model: &Model, w: &BTreeMap<String, String>, goal: &RAtom, name: &str) -> Option<String> {
+/// A certificate of an expectation's atom (unknowns and choices kept), from its row in the model, else by the fallback
+/// search.
+fn expectation_certificate(cert: &Certifier, model: &Model, goal: &RAtom, name: &str) -> Option<String> {
     let view = cert.view;
     let args: Vec<String> = goal
         .args
         .iter()
         .zip(&view.preds[goal.pred].cols)
         .map(|(t, ty)| match t {
-            T::Unk(u) => w.get(&view.unks[*u].name).cloned().unwrap_or_default(),
+            // The value the model is under: the witness's for an unknown, the assignment's for a choice.
+            T::Sym(u) => model.vals.get(*u).map(|&v| view.val(*ty, v)).unwrap_or_default(),
             other => view.term(*ty, *other),
         })
         .collect();
@@ -1037,8 +1090,9 @@ pub fn recheck(world: World, c: &Contribution, rec: &Verdict) -> Result<(World, 
         let (built, view, _) = load(&cand, &cont, me).map_err(|f| match f {
             Fail::Own(m) | Fail::Other(_, m) => format!("in {cont}: {m}"),
         })?;
-        let (_, vs) = just::check(&view, w).map_err(|e| format!("in {cont}: {}", kernel_message(&cand, &built, &e, me)))?;
-        if let Some(v) = vs.iter().find(|v| is_world(v) || v.constraint.starts_with(&own)) {
+        let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
+        let vs = just::check_hard(&view, w, &hard).map_err(|e| format!("in {cont}: {}", kernel_message(&cand, &built, &e, me)))?.violations;
+        if let Some(v) = vs.iter().find(|v| hard(v)) {
             return Err(format!("the recorded witness for {cont} leaves world violations ({})", v.atom));
         }
         for pf in cand.proofs.iter().filter(|p| p.cont == cont && p.owner == me) {
@@ -1066,7 +1120,7 @@ pub fn recheck(world: World, c: &Contribution, rec: &Verdict) -> Result<(World, 
         reasons.push(Reason {
             class: Class::B,
             line: 0,
-            statement: format!("narrows sealed {} in {}", nw.unknown, nw.continuity),
+            statement: format!("narrows {} {} in {}", nw.marking(), nw.unknown, nw.continuity),
             reason: format!("eliminates the candidate(s) {}", gone.join(", ")),
         });
     }
@@ -1184,8 +1238,8 @@ pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>)
             Err(Fail::Own(m) | Fail::Other(_, m)) => lines.push(format!("in {cont}: {m}")),
             Ok(ev) => {
                 if !ev.found {
-                    match just::check(&ev.view, &ev.witness) {
-                        Ok((model, vs)) => {
+                    match just::check_hard(&ev.view, &ev.witness, &is_world) {
+                        Ok(just::Universal { model, violations: vs, .. }) => {
                             let cert = Certifier::new(&ev.view);
                             for v in vs.iter().filter(|v| is_world(v)) {
                                 let d = report::diagnose(&cand, &ev.name, &ev.built, &model, &cert, v, n);

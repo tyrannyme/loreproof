@@ -75,19 +75,47 @@ pub struct Answer {
     pub certificate: Option<String>,
 }
 
-/// What a read leaves out: rows that hold in some completions of the unknowns and not others.
+/// What a read leaves out: rows that hold in some completions of the unknowns, or under some choice assignments, and
+/// not others.
 #[derive(Serialize, Default)]
 pub struct LeftOut {
     pub count: usize,
     pub hangs_on: Vec<String>,
+    /// Those of `hangs_on` that are choices.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+}
+
+/// The choices among some names of a view.
+pub fn choices_among(view: &View, names: &[String]) -> Vec<String> {
+    names.iter().filter(|n| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k))).cloned().collect()
+}
+
+/// "values of the unknowns", or "of the unknowns or choices" when choices are among what it hangs on.
+fn values_of(choices: &[String]) -> &'static str {
+    if choices.is_empty() {
+        "values of the unknowns"
+    } else {
+        "values of the unknowns or choices"
+    }
+}
+
+/// What a row hangs on, in words.
+fn hangs_words(hangs: &[String], choices: &[String]) -> String {
+    if hangs.is_empty() {
+        "unknowns canon leaves open".into()
+    } else {
+        crate::open::hangs_words(hangs, &|n| choices.iter().any(|c| c == n))
+    }
 }
 
 impl LeftOut {
     pub fn text(&self, what: &str) -> String {
         format!(
-            "left out: {} {what} that hold under some values of the unknowns and not others (they hang on {})",
+            "left out: {} {what} that hold under some {} and not others (they hang on {})",
             self.count,
-            if self.hangs_on.is_empty() { "unknowns canon leaves open".into() } else { self.hangs_on.join(", ") }
+            values_of(&self.choices),
+            hangs_words(&self.hangs_on, &self.choices)
         )
     }
 }
@@ -180,7 +208,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     let covered = |row: &[String]| {
         symbolic.iter().any(|g| {
             g.args.iter().zip(row).zip(&view.preds[g.pred].cols).all(|((t, v), ty)| match t {
-                T::Unk(u) => match &view.unks[*u].dom {
+                T::Sym(u) => match &view.syms[*u].dom {
                     loreproof_kernel::check::Dom::Range(lo, hi) => v.parse::<i64>().is_ok_and(|x| *lo <= x && x <= *hi),
                     loreproof_kernel::check::Dom::Set(es) => view.ent(v).is_some_and(|e| es.contains(&(e as i64))),
                 },
@@ -212,6 +240,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
         }
     }
     out.left_out.hangs_on = hangs.into_iter().collect();
+    out.left_out.choices = choices_among(&view, &out.left_out.hangs_on);
     out.answers.sort_by(|a, b| a.bindings.cmp(&b.bindings));
     // A single atom: its facts with unknowns, as written.
     if let Ok(stmts) = syntax::parse_view("q", format!("constraint q() :- {body}.").as_bytes()) {
@@ -219,7 +248,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
             if let [Lit::Pos(a)] = lits.as_slice() {
                 if let Some(ra) = pattern(&view, a) {
                     out.recorded_with_unknowns =
-                        view.facts.iter().filter(|f| just::has_unknown(f) && view.may_match(f, &ra)).map(|f| view.atom(f)).collect();
+                        view.facts.iter().filter(|f| just::has_sym(f) && view.may_match(f, &ra)).map(|f| view.atom(f)).collect();
                 }
             }
             if out.answers.is_empty() {
@@ -246,7 +275,7 @@ fn pattern(view: &View, a: &Atom) -> Option<RAtom> {
         Term::Any => Some(T::Any),
         Term::Ent(e) if !ty.numeric() => view.ent(e).map(|x| T::Const(x as i64)),
         Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
-        Term::Unk(u) => view.unk(u).map(T::Unk),
+        Term::Sym(u) => view.sym(u).map(T::Sym),
         _ => None,
     });
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
@@ -302,7 +331,7 @@ fn missing_names(view: &View, a: &Atom, cont: &str) -> Option<String> {
             Term::Ent(e) if view.ent(e).is_none() => {
                 return Some(format!("{e} is not an entity of {cont}: nothing is recorded about it (it may be alleged inside a claim set)"))
             }
-            Term::Unk(u) if view.unk(u).is_none() => return Some(format!("{u} is not an unknown of {cont}")),
+            Term::Sym(u) if view.sym(u).is_none() => return Some(format!("{u} is not an unknown of {cont}")),
             Term::Var(_) | Term::Any => return Some("the atom must be ground: entities, integers and unknowns only".into()),
             _ => {}
         }
@@ -317,8 +346,9 @@ fn missing_names(view: &View, a: &Atom, cont: &str) -> Option<String> {
 pub enum Found {
     /// Holds in every completion; with its justification in the certain model, or a certificate.
     Holds { assurance: String, lines: Vec<String>, json: Value, certificate: Option<String> },
-    /// Holds in some completions and not others.
-    LeftOut { hangs_on: Vec<String> },
+    /// Holds in some completions (or choice assignments) and not others; `choices` are those of `hangs_on` that are
+    /// choices.
+    LeftOut { hangs_on: Vec<String>, choices: Vec<String> },
     /// Holds in no completion.
     No { why_not: Vec<String> },
     /// Names something the view does not have.
@@ -326,10 +356,11 @@ pub enum Found {
 }
 
 impl Found {
-    pub fn left_out_text(atom: &str, hangs: &[String]) -> String {
+    pub fn left_out_text(atom: &str, hangs: &[String], choices: &[String]) -> String {
         format!(
-            "{atom}: left out: it holds under some values of the unknowns and not others (it hangs on {}); canon leaves that open",
-            if hangs.is_empty() { "unknowns canon leaves open".into() } else { hangs.join(", ") }
+            "{atom}: left out: it holds under some {} and not others (it hangs on {}); canon leaves that open",
+            values_of(choices),
+            hangs_words(hangs, choices)
         )
     }
 }
@@ -343,7 +374,7 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
         return Ok(Found::Missing(msg));
     }
     // The atom is written into the view as a kept constraint, so that its values are among the bounds' points.
-    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Unk(_))) {
+    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Sym(_))) {
         (built, view)
     } else {
         open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.")])?
@@ -354,16 +385,16 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     let goal = just::resolve(&view, &a).ok_or("the atom does not fit the vocabulary")?;
     let certifier = Certifier::new(&view);
     let cert = || certifier.search(&goal, false, "goal");
-    if a.args.iter().any(|t| matches!(t, Term::Unk(_))) {
+    if a.args.iter().any(|t| matches!(t, Term::Sym(_))) {
         // An atom with unknowns holds in every completion only by a certificate.
         return Ok(match cert() {
             Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
             None => {
                 let mut hangs: Vec<String> =
-                    a.args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.clone()) } else { None }).collect();
+                    a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).collect();
                 hangs.sort();
                 hangs.dedup();
-                Found::LeftOut { hangs_on: hangs }
+                Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
             }
         });
     }
@@ -386,7 +417,10 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     if m.lookup(&b.upred(&a.pred), &refs).is_some() {
         return Ok(match cert() {
             Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
-            None => Found::LeftOut { hangs_on: b.hangs(&m, &a.pred, &args).into_iter().collect() },
+            None => {
+                let hangs: Vec<String> = b.hangs(&m, &a.pred, &args).into_iter().collect();
+                Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
+            }
         });
     }
     Ok(Found::No { why_not: why_not_lines(&world.canon, &built, &view, atom) })
@@ -396,7 +430,7 @@ fn term_text(view: &View, rule: &Rule, t: T, ty: Ty, sub: &[Option<String>]) -> 
     match t {
         T::Var(x) => sub[x].clone().unwrap_or_else(|| rule.vars[x].0.clone()),
         T::Const(c) => view.val(ty, c),
-        T::Unk(u) => view.unks[u].name.clone(),
+        T::Sym(u) => view.syms[u].name.clone(),
         T::Any => "_".into(),
     }
 }
@@ -419,7 +453,7 @@ fn lit_text(view: &View, rule: &Rule, l: &RLit, sub: &[Option<String>]) -> Strin
                     }
                     let ty = match t {
                         T::Var(x) => rule.vars[*x].1,
-                        T::Unk(u) => view.unks[*u].ty,
+                        T::Sym(u) => view.syms[*u].ty,
                         T::Const(c) if *ent => Ty::Sort(view.ents[*c as usize].1),
                         _ => Ty::Int,
                     };
@@ -459,7 +493,7 @@ pub fn why_not_lines(canon: &Canon, built: &Built, view: &View, atom: &str) -> V
             out.push(format!("  {x} is not an entity of this continuity (it may be alleged inside a claim set)"));
         }
         let Some(ra) = just::resolve(view, &a) else { return out };
-        for f in view.facts.iter().filter(|f| just::has_unknown(f) && view.may_match(f, &ra)) {
+        for f in view.facts.iter().filter(|f| just::has_sym(f) && view.may_match(f, &ra)) {
             out.push(format!("  {} may match it in some completion of the unknowns", view.atom(f)));
         }
         let covering: Vec<String> = view.closures.iter().filter(|c| View::covers(c, &ra)).map(|c| view.atom(c)).collect();
@@ -597,7 +631,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         left_out: vec![],
         candidate_of: vec![],
         claim_sets: vec![],
-        note: "Base facts are shown as written, unknowns unsubstituted. Derived facts are shown when they hold in every completion of the unknowns; those that hold in some completions and not others are left out and counted.".into(),
+        note: "Base facts are shown as written, unknowns unsubstituted. Derived facts are shown when they hold in every completion of the unknowns and every choice assignment; those that hold in some and not others are left out and counted.".into(),
     };
     if view.ent(entity).is_none() {
         let inside: Vec<&str> =
@@ -629,6 +663,8 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
     }
     let bnd = Bounds::build(&view, &|_| false, &|_| false)?;
     let m = bnd.model()?;
+    let cert = Certifier::new(&view);
+    let mut certified: BTreeSet<String> = BTreeSet::new();
     // Derived facts about the entity, grouped over their last time column.
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
@@ -660,17 +696,37 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
                 g.push(args[c].clone());
             }
         }
+        let mut proved: Vec<&Vec<String>> = vec![];
         for (k, args) in maybe.iter().filter(|a| keep(a)).enumerate() {
+            // A row the bounds leave open is shown when a certificate for it is found (spec 5, item 3).
+            if k < TRY
+                && !args.iter().any(|v| bnd.is_gap(v))
+                && ground(&view, &pred.name, args).and_then(|g| cert.search(&g, false, "derived")).is_some()
+            {
+                proved.push(args);
+                continue;
+            }
             let e = left.entry(pred.name.clone()).or_default();
             e.0 += 1;
             if k < TRY {
                 e.1.extend(bnd.hangs(&m, &pred.name, args));
             }
         }
+        for args in proved {
+            let fact = format!("{}({})", pred.name, args.join(","));
+            if !order.contains(&fact) {
+                order.push(fact.clone());
+                groups.insert(fact.clone(), vec![]);
+                certified.insert(fact);
+            }
+        }
     }
     for k in order {
         let times = &groups[&k];
         let mut v = json!({"fact": k});
+        if certified.contains(&k) {
+            v["assurance"] = json!("proved");
+        }
         if !times.is_empty() {
             let mut consts: Vec<i64> = times.iter().filter_map(|t| t.parse().ok()).collect();
             consts.sort();
@@ -684,7 +740,13 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         b.derived.push(v);
     }
     for (p, (n, hangs)) in left {
-        b.left_out.push(json!({"predicate": p, "count": n, "hangs_on": hangs.into_iter().collect::<Vec<_>>()}));
+        let hangs: Vec<String> = hangs.into_iter().collect();
+        let mut v = json!({"predicate": p, "count": n, "hangs_on": hangs});
+        let ch = choices_among(&view, &hangs);
+        if !ch.is_empty() {
+            v["choices"] = json!(ch);
+        }
+        b.left_out.push(v);
     }
     for (u, sealed) in crate::claims::candidate_of(&view, entity) {
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u)).map(|f| f.contains(&entity.to_string()));

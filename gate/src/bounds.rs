@@ -24,8 +24,17 @@
 //! statements keep their original positions, so places and statements are reported as written; nothing is rendered
 //! as text and parsed again.
 //!
-//! Choices (kernel 1.3) will be expanded exactly as unknowns are, in `points`, the one place that decides what values
-//! an open term takes here (`crate::open`).
+//! Choices (kernel 1.3) are expanded exactly as unknowns are, in `points`, the one place that decides what values an
+//! open term takes here: the possible copy covers every pair of a witness and a choice assignment, so a certain row
+//! holds under every assignment too, and a row left out names the choices it hangs on beside the unknowns. The
+//! feasible ranges are those some assignment admits (`search::ranges`), which is wider than or equal to what one
+//! witness serving every assignment admits, so the bounds stay sound for both readings.
+//!
+//! Why a gap value is enough, whatever the guards (offsets such as `X + 16 <= Y`, two unknowns compared, two variables
+//! summed): in the possible copy a guard is never what keeps a gap value out, since the variant with `gap(X)` in its
+//! place passes whenever any of its variables holds one; and when none does, every value is written or a range end
+//! and the guard is evaluated exactly. So no guard needs a second point inside a gap. The certain copy never sees a
+//! gap value. `gate/tests/soundness.rs` checks this by brute force over random worlds.
 use crate::just::settings;
 use loreproof_kernel::check::{Dom, Ty, View, T};
 use loreproof_kernel::syntax::{Atom, Lit, Located, Pos, Stmt, Term};
@@ -59,7 +68,7 @@ fn ty_name(view: &View, ty: Ty) -> String {
 }
 
 fn unknowns_of(a: &Atom) -> Vec<String> {
-    let mut out: Vec<String> = a.args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.clone()) } else { None }).collect();
+    let mut out: Vec<String> = a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).collect();
     out.dedup();
     out
 }
@@ -81,7 +90,7 @@ fn written(view: &View) -> BTreeSet<i64> {
     for l in &view.stmts {
         match &l.stmt {
             Stmt::Fact(a) | Stmt::Closed(a) => atom(a, &mut out),
-            Stmt::Unknown(_, _, loreproof_kernel::syntax::Dom::Range(lo, hi), _) => out.extend([*lo, *hi]),
+            Stmt::Symbol(_, _, loreproof_kernel::syntax::Dom::Range(lo, hi), _) => out.extend([*lo, *hi]),
             Stmt::Rule(h, body) => {
                 atom(h, &mut out);
                 lits(body, &mut out);
@@ -98,10 +107,10 @@ fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
     let ranges = crate::search::ranges(view);
     let mut pts = written(view);
     let range = |u: usize| -> Option<(i64, i64)> {
-        let Dom::Range(lo, hi) = view.unks[u].dom else { return None };
+        let Dom::Range(lo, hi) = view.syms[u].dom else { return None };
         Some(ranges.as_ref().map_or((lo, hi), |r| (r[u].0.max(lo), r[u].1.min(hi))))
     };
-    for u in 0..view.unks.len() {
+    for u in 0..view.syms.len() {
         if let Some((lo, hi)) = range(u).filter(|(lo, hi)| lo <= hi) {
             pts.insert(lo);
             pts.insert(hi);
@@ -111,7 +120,7 @@ fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
     let gaps: BTreeSet<i64> = list.windows(2).filter(|w| w[1] - w[0] > 1).map(|w| w[0] + 1).collect();
     let mut out = vec![];
     // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
-    for (u, k) in view.unks.iter().enumerate() {
+    for (u, k) in view.syms.iter().enumerate() {
         out.push(match &k.dom {
             Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
             Dom::Range(..) => match range(u).filter(|(lo, hi)| lo <= hi) {
@@ -135,7 +144,7 @@ impl Bounds {
         }
         let u = |p: &str| format!("{pre}{p}");
         let (values, gaps) = points(view);
-        let unk_values = |n: &str| view.unk(n).map(|k| values[k].clone()).unwrap_or_default();
+        let unk_values = |n: &str| view.sym(n).map(|k| values[k].clone()).unwrap_or_default();
         // Predicates read by a rule or a kept constraint.
         let mut read: BTreeSet<&str> = BTreeSet::new();
         for l in &view.stmts {
@@ -188,7 +197,7 @@ impl Bounds {
                     extra.push(Stmt::Closed(rename(a, true)));
                     Some(st.clone())
                 }
-                Stmt::Unknown(..) => None,
+                Stmt::Symbol(..) => None,
                 Stmt::Fact(a) => {
                     let unks = unknowns_of(a);
                     if unks.is_empty() {
@@ -203,7 +212,7 @@ impl Bounds {
                         let mut rows: Vec<Vec<Term>> = vec![vec![]];
                         for t in &a.args {
                             let opts: Vec<Term> = match t {
-                                Term::Unk(n) => unk_values(n),
+                                Term::Sym(n) => unk_values(n),
                                 other => vec![other.clone()],
                             };
                             expanded = expanded.saturating_add(rows.len().saturating_mul(opts.len()));
@@ -239,7 +248,7 @@ impl Bounds {
                     let mut map: BTreeMap<String, String> = BTreeMap::new();
                     let fresh = |k: usize| format!("LpU{k}x");
                     let sub = |t: &Term, map: &mut BTreeMap<String, String>| match t {
-                        Term::Unk(n) => {
+                        Term::Sym(n) => {
                             let k = map.len();
                             Term::Var(map.entry(n.clone()).or_insert_with(|| fresh(k)).clone())
                         }
@@ -257,10 +266,10 @@ impl Bounds {
                     }
                     let mut numeric = numeric.clone();
                     for (n, v) in &map {
-                        let k = view.unk(n).ok_or(format!("{n} is not an unknown of this view"))?;
+                        let k = view.sym(n).ok_or(format!("{n} is not an unknown of this view"))?;
                         let d = doms.len();
                         let dp = doms.entry(n.clone()).or_insert_with(|| format!("{pre}dom{d}")).clone();
-                        let t = ty_name(view, view.unks[k].ty);
+                        let t = ty_name(view, view.syms[k].ty);
                         if t == "int" || t == "time" {
                             numeric.insert(v.clone(), if t == "int" { "int" } else { "time" });
                         }
@@ -303,7 +312,7 @@ impl Bounds {
 
     /// The model of both copies: no unknowns, so no witness.
     pub fn model(&self) -> Result<Model<'_>, String> {
-        loreproof_kernel::check(&self.view, None, settings::max_work()).map(|m| m.0).map_err(|e| match e.code {
+        loreproof_kernel::check(&self.view, None, None, settings::max_work()).map(|c| c.model).map_err(|e| match e.code {
             "resource" => "too expensive to evaluate: the work budget ran out".to_string(),
             c => format!("{c} error: {}", e.msg),
         })

@@ -205,11 +205,11 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
             s += &format!("  held: {}\n", c.held.join(", "));
         }
         for f in &c.facts {
-            let hang = if f.hangs_on.is_empty() { String::new() } else { format!("; hangs on {}", f.hangs_on.join(", ")) };
+            let hang = if f.hangs_on.is_empty() { String::new() } else { format!("; hangs on {}", f.hangs_text()) };
             s += &format!(
                 "  {}  {}{}    [{}{}]\n",
                 f.fact,
-                f.status,
+                f.word(),
                 f.assurance.as_deref().map(|a| format!(" ({a})")).unwrap_or_default(),
                 f.note,
                 hang
@@ -217,7 +217,14 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
         }
     }
     for nw in &o.narrowing {
-        s += &format!("narrows sealed {} in {}: feasible before {:?}, after {:?}\n", nw.unknown, nw.continuity, nw.before, nw.after);
+        s += &format!(
+            "narrows {} {} in {}: feasible before {:?}, after {:?}\n",
+            nw.marking(),
+            nw.unknown,
+            nw.continuity,
+            nw.before,
+            nw.after
+        );
     }
     for q in &o.quarantined {
         s += &format!(
@@ -601,13 +608,13 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 query::Found::Missing(msg) => {
                     done(format!("{msg}\n"), json!({"holds": false, "missing": msg}), if cmd == "why-not" { 0 } else { 1 })
                 }
-                query::Found::LeftOut { hangs_on } => {
-                    let s = query::Found::left_out_text(&atom, &hangs_on);
-                    done(
-                        format!("{s}\n"),
-                        json!({"holds": Value::Null, "left_out": true, "hangs_on": hangs_on}),
-                        if cmd == "why-not" { 0 } else { 1 },
-                    )
+                query::Found::LeftOut { hangs_on, choices } => {
+                    let s = query::Found::left_out_text(&atom, &hangs_on, &choices);
+                    let mut j = json!({"holds": Value::Null, "left_out": true, "hangs_on": hangs_on});
+                    if !choices.is_empty() {
+                        j["choices"] = json!(choices);
+                    }
+                    done(format!("{s}\n"), j, if cmd == "why-not" { 0 } else { 1 })
                 }
                 query::Found::No { why_not } => {
                     let mut s = format!("{atom} does not hold in {cont} under any values of the unknowns\n");
@@ -661,16 +668,19 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             s += "derived, in every completion of the unknowns (checked):\n";
             for d in &b.derived {
                 let t = d.get("T").and_then(|t| t.as_str()).map(|t| format!("  T: {t}")).unwrap_or_default();
-                s += &format!("  {}{}\n", d["fact"].as_str().unwrap_or(""), t);
+                let p = if d["assurance"] == "proved" { "    [proved: a certificate the kernel accepted]" } else { "" };
+                s += &format!("  {}{}{p}\n", d["fact"].as_str().unwrap_or(""), t);
             }
             for l in &b.left_out {
-                let hangs: Vec<&str> = l["hangs_on"].as_array().map(|x| x.iter().filter_map(|y| y.as_str()).collect()).unwrap_or_default();
-                s += &format!(
-                    "left out: {} {} fact(s) that hold under some values of the unknowns and not others (they hang on {})\n",
-                    l["count"],
-                    l["predicate"].as_str().unwrap_or(""),
-                    hangs.join(", ")
-                );
+                let strs = |k: &str| -> Vec<String> {
+                    l[k].as_array().map(|x| x.iter().filter_map(|y| y.as_str().map(str::to_string)).collect()).unwrap_or_default()
+                };
+                let left = query::LeftOut {
+                    count: l["count"].as_u64().unwrap_or(0) as usize,
+                    hangs_on: strs("hangs_on"),
+                    choices: strs("choices"),
+                };
+                s += &format!("{}\n", left.text(&format!("{} fact(s)", l["predicate"].as_str().unwrap_or(""))));
             }
             for c in &b.candidate_of {
                 s += &format!(
