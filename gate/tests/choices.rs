@@ -291,7 +291,7 @@ fn unreachable_statements_are_the_owners_and_verdicts_count_reachable_combinatio
     let v: Value =
         serde_json::from_str(&std::fs::read_to_string(std::path::Path::new(&w).join("log/000002/verdict.json")).unwrap()).unwrap();
     assert_eq!(v["continuities"][0]["reachable"], "9 of 16", "{v}");
-    assert_eq!(v["gate"], "loreproof 0.4.0");
+    assert_eq!(v["gate"], "loreproof 0.4.1");
     // Every later verdict on the world says it, rejections included.
     let f = contribution(&s, "f", "agent:mira", "@in trunk\nforbidden_hour(7).\n");
     let o = check(&w, &f);

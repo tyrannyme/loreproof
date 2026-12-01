@@ -200,3 +200,51 @@ fn a_revision_can_need_several_quarantine_steps_in_a_row() {
     assert_eq!((status_of(&w, 3), status_of(&w, 4), status_of(&w, 5)), ("quarantined".into(), "quarantined".into(), "active".into()));
     assert_eq!(lp(&["replay", &w]).code, 0);
 }
+
+/// A revision cannot quarantine an entry whose declarations its own statements use: removing them would leave the
+/// revision's statements undeclared. The violations are reported, not a name error, with choices too.
+#[test]
+fn a_revision_cannot_quarantine_an_entry_whose_declarations_it_uses() {
+    const G: &str = "@contribution
+title: Towns
+author: owner
+base: 0
+summary: Towns that rule and fall.
+
+@in trunk
+sort town.
+pred rules(town, time).
+pred fell(town, time).
+pred ruin(town).
+%! {T} rules at {Y} after it fell at {F}.
+constraint ruled_after_fall(T, Y, F) :- rules(T, Y), fell(T, F), F < Y.
+";
+    for (name, revision) in [
+        ("plain", "@in trunk\nfell(T, 10) :- ruin(T).\nruin(harl).\n"),
+        ("choice", "@in trunk\nfell(T, 10) :- ruin(T).\nchoice ?ruined : town in {harl, vost}.\nruin(?ruined).\n"),
+    ] {
+        let (s, w) = tiny(&format!("revision_uses_{name}"), G);
+        let towns = contribution(&s, "towns", "agent:mira", "@in trunk\nentity harl : town.\nentity vost : town.\nrules(harl, 50).\n");
+        assert_eq!(submit(&w, &towns, "agent:mira").code, 0);
+        let r = contribution(&s, "ruin", "owner", revision);
+        let o = submit(&w, &r, "owner");
+        assert_eq!(o.code, 1, "{name}: {}", o.stdout);
+        assert!(!o.has("undeclared entity"), "{name}: {}", o.stdout);
+        let j = o.json();
+        assert_eq!(j["problems"].as_array().unwrap().len(), 0, "{name}: {}", o.stdout);
+        assert_eq!(j["violations"][0]["constraint"], "ruled_after_fall", "{name}: {}", o.stdout);
+        assert!(j["notes"].to_string().contains("cannot quarantine because its own statements use declarations from it"), "{name}: {j}");
+        assert_eq!(status_of(&w, 2), "active");
+        if name == "choice" {
+            assert_eq!(j["violations"][0]["choices"]["?ruined"], "harl", "{}", o.stdout);
+        }
+    }
+    // When the revision uses nothing of the entry, the entry is quarantined as before.
+    let (s, w) = tiny("revision_uses_nothing", G);
+    let towns = contribution(&s, "towns", "agent:mira", "@in trunk\nentity harl : town.\nrules(harl, 50).\n");
+    assert_eq!(submit(&w, &towns, "agent:mira").code, 0);
+    let r = contribution(&s, "ruin", "owner", "@in trunk\nfell(T, 10) :- rules(T, Y).\n");
+    let o = submit(&w, &r, "owner");
+    assert_eq!(o.json()["decision"], "pending", "{}", o.stdout);
+    assert_eq!(o.json()["quarantined"][0]["entry"], 2, "{}", o.stdout);
+}
