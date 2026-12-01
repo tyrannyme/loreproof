@@ -1,0 +1,5 @@
+% Two names of one being: the constraint fires only because they denote one thing (spec 2.6).
+sort being. entity hermes : being. entity thoth : being.
+pred god(being). pred mortal(being).
+god(thoth). mortal(hermes).
+constraint god_and_mortal(X) :- god(X), mortal(X).

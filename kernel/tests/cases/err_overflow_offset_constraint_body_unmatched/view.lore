@@ -1,0 +1,4 @@
+% The witness is applied to the whole constraint body before evaluation, matched or not (spec 3.2).
+unknown ?u : int in [0, 9223372036854775807].
+pred q(int).
+constraint c() :- q(?u + 1).

@@ -1,0 +1,7 @@
+% zeta = mu and mu = alpha: one class of three names, written as alpha, its bytewise smallest (spec 2.6).
+sort being. entity zeta : being. entity mu : being. entity alpha : being. entity other : being.
+same zeta = mu. same mu = alpha.
+pred named(being, int). pred one(being, being). pred top(being).
+named(zeta, 1). named(mu, 2). named(alpha, 3). named(other, 4).
+one(X, Y) :- named(X, _), named(Y, _), X = Y.
+top(zeta) :- named(mu, 2).

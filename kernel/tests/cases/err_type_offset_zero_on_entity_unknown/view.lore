@@ -1,0 +1,3 @@
+sort person. entity ann : person.
+unknown ?who : person in {ann}.
+pred p(person). p(?who + 0).

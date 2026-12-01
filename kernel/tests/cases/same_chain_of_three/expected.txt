@@ -1,0 +1,8 @@
+status consistent
+fact named(alpha,1)
+fact named(alpha,2)
+fact named(alpha,3)
+fact named(other,4)
+fact one(alpha,alpha)
+fact one(other,other)
+fact top(alpha)

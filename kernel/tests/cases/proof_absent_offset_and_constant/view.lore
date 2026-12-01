@@ -1,0 +1,10 @@
+% happened(siege, ?e + 668) is the only fact of happened; ?e and ?f lie in [0, 50] (spec 4.2).
+sort event. entity siege : event.
+unknown ?e : time in [0, 50]. unknown ?f : time in [0, 50].
+pred happened(event, time). pred marker().
+happened(siege, ?e + 668). marker().
+closed happened(siege, _).
+constraint at_100() :- marker(), not happened(siege, 100).
+constraint at_700() :- marker(), not happened(siege, 700).
+constraint at_718() :- marker(), not happened(siege, 718).
+constraint at_719() :- marker(), not happened(siege, 719).

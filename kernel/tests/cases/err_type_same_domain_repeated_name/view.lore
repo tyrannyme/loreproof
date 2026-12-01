@@ -1,0 +1,4 @@
+% A name written twice in a domain is still a repeat; only two names of one class are merged.
+sort s. entity a : s. entity b : s.
+same a = b.
+unknown ?u : s in {a, a}.

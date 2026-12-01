@@ -1,0 +1,2 @@
+unknown ?u : int in [0, 10].
+pred q(int). q(?u + -5).

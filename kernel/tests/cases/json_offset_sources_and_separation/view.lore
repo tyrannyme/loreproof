@@ -1,0 +1,7 @@
+% Sources keep their offset terms. q(?u+3) cannot be q(5) (2 is outside [0, 1]) but could be q(3) (spec 3.4, 4.2).
+unknown ?u : int in [0, 1].
+pred q(int). pred p(int).
+p(3). p(5). q(?u + 3). q(?u - 10).
+closed q(_).
+constraint lonely(N) :- p(N), not q(N).
+constraint shifted(N) :- q(N), N < 10.

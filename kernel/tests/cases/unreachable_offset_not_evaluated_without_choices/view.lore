@@ -1,0 +1,4 @@
+% Without choices an `unreachable` statement is never evaluated, so its offset cannot overflow (spec 2.3).
+unknown ?u : int in [0, 9223372036854775807].
+pred q(int).
+unreachable u() :- q(?u + 1).

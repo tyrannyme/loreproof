@@ -1,0 +1,3 @@
+% The offset overflows under one value of ?u only (spec 2.1, 2.3).
+unknown ?u : int in [0, 9223372036854775807].
+pred q(int). q(?u + 1).

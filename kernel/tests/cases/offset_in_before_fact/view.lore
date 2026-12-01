@@ -1,0 +1,4 @@
+% ?era + 668 + 40 > ?era + 700 under every witness; a gap of 30 fits.
+unknown ?era : time in [0, 1000].
+before(?era + 668, ?era + 700, 40).
+before(?era + 668, ?era + 700, 30).

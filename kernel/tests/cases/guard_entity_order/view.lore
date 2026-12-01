@@ -2,4 +2,4 @@ sort s. entity b : s. entity a_ : s. entity ab : s. entity a : s.
 pred p(s). pred top(s).
 p(a). p(a_). p(ab). p(b). top(ab).
 constraint lt(X, Y) :- p(X), p(Y), top(T), X < Y, Y <= T.
-constraint same(X) :- p(X), p(Y), top(T), X = Y, Y > T.
+constraint equal(X) :- p(X), p(Y), top(T), X = Y, Y > T.

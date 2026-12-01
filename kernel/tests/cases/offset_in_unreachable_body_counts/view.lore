@@ -1,0 +1,5 @@
+% An offset on a choice in a fact and in an `unreachable` body (spec 2.3, 3.5).
+choice ?day : int in [1, 3].
+pred visit(int). visit(?day + 10).
+pred closed_on(int). closed_on(12).
+unreachable shut() :- closed_on(?day + 10).

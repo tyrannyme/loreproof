@@ -1,0 +1,2 @@
+choice ?c : int in [0, 9223372036854775807].
+pred q(int). q(?c + 1).

@@ -1,0 +1,2 @@
+status consistent
+fact q(6)

@@ -1,0 +1,6 @@
+% A uniqueness constraint stops firing once the two patrons are one being (spec 2.6).
+sort being. sort city. entity hermes : being. entity thoth : being. entity memphis : city.
+pred patron(city, being).
+patron(memphis, hermes). patron(memphis, thoth).
+constraint two_patrons(C, X, Y) :- patron(C, X), patron(C, Y), X != Y.
+same hermes = thoth.

@@ -1,0 +1,3 @@
+proof any: q(1).
+  1: fact q(1).
+qed.

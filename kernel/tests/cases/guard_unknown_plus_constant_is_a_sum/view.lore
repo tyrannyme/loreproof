@@ -1,0 +1,4 @@
+% In a guard `?u + 5` is a sum of two addends, not an offset term (spec 2.3, 2.4).
+pred t(int). t(10). t(20).
+unknown ?u : int in [0, 100].
+constraint late(N) :- t(N), N > ?u + 5.

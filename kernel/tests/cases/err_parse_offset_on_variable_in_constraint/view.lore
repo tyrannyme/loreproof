@@ -1,0 +1,2 @@
+pred q(int).
+constraint c(N) :- q(N), q(N + 1).

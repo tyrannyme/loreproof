@@ -1,0 +1,4 @@
+% The first assignment is consistent; the second overflows (spec 3.5).
+choice ?c : int in [9223372036854775806, 9223372036854775807].
+pred q(int). q(?c + 1).
+constraint negative(N) :- q(N), N < 0.

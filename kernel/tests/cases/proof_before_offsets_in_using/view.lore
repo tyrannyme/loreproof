@@ -1,0 +1,7 @@
+% before(?a + 10, ?b - 5, 1) says ?a + 11 <= ?b - 5, which certifies ?a + 10 < ?b - 5 (spec 4.3).
+sort event. entity siege : event. entity treaty : event.
+unknown ?a : time in [0, 1000]. unknown ?b : time in [0, 1000].
+pred happened(event, time). pred earlier(event, event).
+happened(siege, ?a + 10). happened(treaty, ?b - 5).
+before(?a + 10, ?b - 5, 1).
+earlier(A, B) :- happened(A, X), happened(B, Y), X < Y.

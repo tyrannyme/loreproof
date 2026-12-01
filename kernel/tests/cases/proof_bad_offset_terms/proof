@@ -1,0 +1,13 @@
+proof other_offset: happened(siege, ?e+669).
+  1: fact happened(siege, ?e+669).
+qed.
+proof no_offset: happened(siege, ?e).
+  1: fact happened(siege, ?e).
+qed.
+proof offset_on_entity: happened(siege, 1).
+  1: fact happened(?who + 1, 1).
+qed.
+proof binding_offset_mismatch: also(?e+6).
+  1: fact dated(?e + 5).
+  2: derive also(?e + 6) with T = ?e+6 from 1.
+qed.

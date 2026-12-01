@@ -1,0 +1,5 @@
+% In canonical form {a, b} and {c, a} are {a, b} and {b, a}: still two different declarations.
+sort s. entity a : s. entity b : s. entity c : s.
+same b = c.
+unknown ?u : s in {a, b}.
+unknown ?u : s in {c, a}.
