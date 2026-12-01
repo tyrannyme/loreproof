@@ -68,15 +68,16 @@ impl Graph {
         let bp = view.pred("before");
         for f in view.facts.iter().filter(|f| Some(f.pred) == bp) {
             // `a + gap <= b`: the worst value of a choice is the highest for `a` and the gap, the lowest for `b`.
+            // An offset term `?u + n` is node `u` with offset `n` (a choice: its worst value plus `n`).
             let node = |t: T, hi: bool| match t {
-                T::Sym(u) if fixed(u) => (0, worst(view, u, hi).unwrap_or(0)),
-                T::Sym(u) => (u + 1, 0),
+                T::Sym(u, n) if fixed(u) => (0, worst(view, u, hi).unwrap_or(0) + n as i128),
+                T::Sym(u, n) => (u + 1, n as i128),
                 T::Const(c) => (0, c as i128),
                 _ => (0, 0),
             };
             let gap = match f.args[2] {
                 T::Const(c) => c as i128,
-                T::Sym(u) if fixed(u) => worst(view, u, true).unwrap_or(0),
+                T::Sym(u, n) if fixed(u) => worst(view, u, true).unwrap_or(0) + n as i128,
                 _ => continue,
             };
             let ((a, na), (b, nb)) = (node(f.args[0], true), node(f.args[1], false));
@@ -162,7 +163,7 @@ pub struct Search<'a, 'b> {
     pub view: &'a View,
     pub start: &'b BTreeMap<String, String>,
     pub fixed: &'b BTreeMap<String, String>,
-    pub hard: &'b dyn Fn(&Violation) -> bool,
+    pub hard: just::Hard<'b>,
     pub soft: &'b dyn Fn(&Violation) -> bool,
     pub budget: usize,
 }
@@ -204,7 +205,10 @@ fn learn(view: &View, sym: &Sym) -> Option<Vec<Vec<Diff>>> {
     for (sg, t) in l.iter().map(|x| (x.0 as i128, x.1)).chain(r.iter().map(|x| (-(x.0 as i128), x.1))) {
         match t {
             T::Const(c) => k += sg * c as i128,
-            T::Sym(u) => *coef.entry(u).or_insert(0) += sg,
+            T::Sym(u, n) => {
+                *coef.entry(u).or_insert(0) += sg;
+                k += sg * n as i128;
+            }
             _ => {}
         }
     }
@@ -285,7 +289,7 @@ impl<'a> Search<'a, '_> {
             let Some(nums) = g.solve(view, &s.learned, &p) else { continue };
             let w = text(&s, &nums);
             // The kernel's universal check: a witness counts only when every choice assignment is free of hard violations.
-            let u = just::check_hard(view, &w, self.hard)?;
+            let u = just::check_kind(view, &w, self.hard)?;
             checks += 1;
             let (next, score, keep) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0));
             if keep {
@@ -316,7 +320,7 @@ impl<'a> Search<'a, '_> {
     ) -> (Option<Vec<State>>, (usize, usize), bool) {
         let view = self.view;
         let (model, vs) = (&u.model, &u.violations);
-        let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(v)).collect();
+        let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(model, v)).collect();
         let soft: Vec<&Violation> = vs.iter().filter(|v| (self.soft)(v)).collect();
         let score = (hard.len(), soft.len());
         let better = best.is_none_or(|b| score < b);
@@ -342,7 +346,7 @@ impl<'a> Search<'a, '_> {
             }
             let (guards, unks) = j.responsible(view);
             // One guard, and every unknown it rests on is in that guard: learning its negation repairs it.
-            let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| x.1 == T::Sym(*u))));
+            let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| matches!(x.1, T::Sym(w, _) if w == *u))));
             if let [g] = guards.as_slice().iter().filter(|g| covered(g)).collect::<Vec<_>>()[..] {
                 if guards.len() > 1 {
                     continue;

@@ -119,10 +119,22 @@ fn ty_name(view: &View, ty: Ty) -> String {
 }
 
 fn unknowns_of(a: &Atom) -> Vec<String> {
-    let mut out: Vec<String> = a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).collect();
+    let mut out: Vec<String> =
+        a.args.iter().filter_map(|t| if let Term::Sym(u) | Term::Off(u, _) = t { Some(u.clone()) } else { None }).collect();
     out.dedup();
     out
 }
+
+/// The offset terms `?u + n` (`n` not 0) over numeric symbols in the facts and constraint bodies of a view.
+fn offsets(view: &View) -> BTreeSet<(usize, i64)> {
+    let atoms = view.facts.iter().chain(
+        view.rules.iter().flat_map(|r| r.body.iter().filter_map(|l| if let RLit::Pos(a) | RLit::Neg(a) = l { Some(a) } else { None })),
+    );
+    atoms.flat_map(|a| a.args.iter()).filter_map(|t| if let T::Sym(u, n) = t { (*n != 0).then_some((*u, *n)) } else { None }).collect()
+}
+
+/// The values each symbol, alone or with an offset, takes in the possible copy, by (symbol, offset).
+type Points = HashMap<(usize, i64), Vec<Term>>;
 
 /// The integers written in the view (facts, rules, constraints, closures, domains).
 fn written(view: &View) -> BTreeSet<i64> {
@@ -155,7 +167,12 @@ fn written(view: &View) -> BTreeSet<i64> {
 
 /// The values each unknown takes in the possible copy (see the module comment), and the gap values. With `exact`, a
 /// choice takes no points (it stays a choice) and every value of a numeric choice's domain counts as written.
-fn points(view: &View, exact: bool) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
+///
+/// An offset term `?u + n` is read as a term of its own, ranging over `?u`'s feasible range shifted by `n`, with the
+/// points and gap values of that range: its value lies in that range in every completion, and a value of it that is
+/// not written joins no constant, exactly as for an unknown. It is read apart from `?u` (a completion maps `?u` and
+/// `?u + n` to points independently), which only adds possible rows, so `p ⊆ possible(p)` still holds.
+fn points(view: &View, exact: bool) -> (Points, BTreeSet<i64>) {
     let ranges = crate::search::ranges(view);
     let mut pts = written(view);
     for u in view.choices().into_iter().filter(|_| exact) {
@@ -167,25 +184,33 @@ fn points(view: &View, exact: bool) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
         let Dom::Range(lo, hi) = view.syms[u].dom else { return None };
         Some(ranges.as_ref().map_or((lo, hi), |r| (r[u].0.max(lo), r[u].1.min(hi))))
     };
-    for u in 0..view.syms.len() {
-        if let Some((lo, hi)) = range(u).filter(|(lo, hi)| lo <= hi) {
+    // Every symbol alone, and each offset term over an open numeric one, with its shifted range.
+    let open = |u: usize| !(exact && crate::open::is_choice(view, u));
+    let terms: Vec<(usize, i64)> =
+        (0..view.syms.len()).map(|u| (u, 0)).chain(offsets(view).into_iter().filter(|&(u, _)| open(u))).collect();
+    let shifted = |u: usize, n: i64| range(u).filter(|(lo, hi)| lo <= hi).map(|(lo, hi)| (lo.saturating_add(n), hi.saturating_add(n)));
+    for &(u, n) in &terms {
+        if let Some((lo, hi)) = shifted(u, n) {
             pts.insert(lo);
             pts.insert(hi);
         }
     }
     let list: Vec<i64> = pts.iter().copied().collect();
     let gaps: BTreeSet<i64> = list.windows(2).filter(|w| w[1] - w[0] > 1).map(|w| w[0] + 1).collect();
-    let mut out = vec![];
+    let mut out = HashMap::new();
     // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
-    for (u, k) in view.syms.iter().enumerate() {
-        out.push(match &k.dom {
-            _ if exact && crate::open::is_choice(view, u) => vec![],
-            Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
-            Dom::Range(..) => match range(u).filter(|(lo, hi)| lo <= hi) {
-                Some((lo, hi)) => pts.range(lo..=hi).chain(gaps.range(lo..=hi)).map(|&v| Term::Int(v)).collect(),
-                None => vec![],
+    for (u, n) in terms {
+        out.insert(
+            (u, n),
+            match &view.syms[u].dom {
+                _ if !open(u) => vec![],
+                Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
+                Dom::Range(..) => match shifted(u, n) {
+                    Some((lo, hi)) => pts.range(lo..=hi).chain(gaps.range(lo..=hi)).map(|&v| Term::Int(v)).collect(),
+                    None => vec![],
+                },
             },
-        });
+        );
     }
     (out, gaps)
 }
@@ -217,8 +242,8 @@ impl Bounds {
             let fact = view
                 .facts
                 .iter()
-                .any(|f| deps.contains(&f.pred) && f.args.iter().any(|t| matches!(t, T::Sym(u) if crate::open::is_choice(view, *u))));
-            let choice = |t: &T| matches!(t, T::Sym(u) if crate::open::is_choice(view, *u));
+                .any(|f| deps.contains(&f.pred) && f.args.iter().any(|t| matches!(t, T::Sym(u, _) if crate::open::is_choice(view, *u))));
+            let choice = |t: &T| matches!(t, T::Sym(u, _) if crate::open::is_choice(view, *u));
             let body = view.rules.iter().filter(|x| x.head.pred == k).flat_map(|x| &x.body).any(|l| match l {
                 RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(choice),
                 RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| choice(&t.1)),
@@ -247,7 +272,7 @@ impl Bounds {
         }
         let u = |p: &str| format!("{pre}{p}");
         let (values, gaps) = points(view, exact);
-        let unk_values = |n: &str| view.sym(n).map(|k| values[k].clone()).unwrap_or_default();
+        let unk_values = |n: &str, off: i64| view.sym(n).and_then(|k| values.get(&(k, off)).cloned()).unwrap_or_default();
         // Whether a `?name` takes its points here: every unknown, and a choice unless it is read exactly.
         let open = |n: &str| !exact || view.sym(n).is_none_or(|k| !crate::open::is_choice(view, k));
         // Predicates read by a rule, a kept constraint, or (read exactly) an `unreachable` statement.
@@ -272,7 +297,7 @@ impl Bounds {
             extra.extend(gaps.iter().map(|&g| Stmt::Fact(Atom { pred: gap_pred(ty), args: vec![Term::Int(g)] })));
         }
         let mut expanded = 0usize;
-        let mut doms: BTreeMap<String, String> = BTreeMap::new();
+        let mut doms: BTreeMap<(String, i64), String> = BTreeMap::new();
         let rename = |a: &Atom, to_u: bool| Atom { pred: if to_u { u(&a.pred) } else { a.pred.clone() }, args: a.args.clone() };
         for (si, l) in view.stmts.iter().enumerate() {
             let st = &l.stmt;
@@ -293,7 +318,7 @@ impl Bounds {
                 })
                 .unwrap_or_default();
             let kept = match st {
-                Stmt::Sort(_) | Stmt::Entity(..) => Some(st.clone()),
+                Stmt::Sort(_) | Stmt::Entity(..) | Stmt::Same(..) => Some(st.clone()),
                 Stmt::Pred(p, cols, _) => {
                     extra.push(Stmt::Pred(u(p), cols.clone(), false));
                     back.push((u(p), p.clone()));
@@ -318,7 +343,8 @@ impl Bounds {
                         let mut rows: Vec<Vec<Term>> = vec![vec![]];
                         for t in &a.args {
                             let opts: Vec<Term> = match t {
-                                Term::Sym(n) if open(n) => unk_values(n),
+                                Term::Sym(n) if open(n) => unk_values(n, 0),
+                                Term::Off(n, off) if open(n) => unk_values(n, *off),
                                 other => vec![other.clone()],
                             };
                             expanded = expanded.saturating_add(rows.len().saturating_mul(opts.len()));
@@ -352,14 +378,16 @@ impl Bounds {
                 {
                     let unreachable = matches!(st, Stmt::Unreachable(..));
                     // An unknown in a constraint body becomes a variable ranging over a domain predicate that has
-                    // no certain facts and every point of the unknown as possible facts.
+                    // no certain facts and every point of the unknown as possible facts; an offset term `?u + n`
+                    // another, over the points of its shifted range.
                     let mut body = body.clone();
-                    let mut map: BTreeMap<String, String> = BTreeMap::new();
+                    let mut map: BTreeMap<(String, i64), String> = BTreeMap::new();
                     let fresh = |k: usize| format!("LpU{k}x");
-                    let sub = |t: &Term, map: &mut BTreeMap<String, String>| match t {
-                        Term::Sym(n) if open(n) => {
+                    let sub = |t: &Term, map: &mut BTreeMap<(String, i64), String>| match t {
+                        Term::Sym(n) | Term::Off(n, _) if open(n) => {
+                            let off = if let Term::Off(_, o) = t { *o } else { 0 };
                             let k = map.len();
-                            Term::Var(map.entry(n.clone()).or_insert_with(|| fresh(k)).clone())
+                            Term::Var(map.entry((n.clone(), off)).or_insert_with(|| fresh(k)).clone())
                         }
                         other => other.clone(),
                     };
@@ -374,10 +402,10 @@ impl Bounds {
                         }
                     }
                     let mut numeric = numeric.clone();
-                    for (n, v) in &map {
+                    for ((n, off), v) in &map {
                         let k = view.sym(n).ok_or(format!("{n} is not an unknown of this view"))?;
                         let d = doms.len();
-                        let dp = doms.entry(n.clone()).or_insert_with(|| format!("{pre}dom{d}")).clone();
+                        let dp = doms.entry((n.clone(), *off)).or_insert_with(|| format!("{pre}dom{d}")).clone();
                         let t = ty_name(view, view.syms[k].ty);
                         if t == "int" || t == "time" {
                             numeric.insert(v.clone(), if t == "int" { "int" } else { "time" });
@@ -385,7 +413,7 @@ impl Bounds {
                         if !extra.iter().any(|x| matches!(x, Stmt::Pred(p, ..) if *p == dp)) {
                             extra.push(Stmt::Pred(dp.clone(), vec![t.clone()], false));
                             extra.push(Stmt::Pred(u(&dp), vec![t], false));
-                            for val in &values[k] {
+                            for val in values.get(&(k, *off)).into_iter().flatten() {
                                 let f = Atom { pred: u(&dp), args: vec![val.clone()] };
                                 origins.entry(f.to_string()).or_default().1.insert(n.clone());
                                 extra.push(Stmt::Fact(f));
@@ -424,7 +452,7 @@ impl Bounds {
         let mut fact_syms: HashMap<String, BTreeSet<String>> = HashMap::new();
         for f in &view.facts {
             for t in &f.args {
-                if let T::Sym(k) = t {
+                if let T::Sym(k, _) = t {
                     fact_syms.entry(view.preds[f.pred].name.clone()).or_default().insert(view.syms[*k].name.clone());
                 }
             }
@@ -511,9 +539,13 @@ impl Bounds {
                                 out.extend(us.iter().cloned());
                             }
                             // Read exactly, a choice stays a term of the facts that hold it.
-                            out.extend(
-                                src.args.iter().filter_map(|t| if let T::Sym(k) = t { Some(view.syms[*k].name.clone()) } else { None }),
-                            );
+                            out.extend(src.args.iter().filter_map(|t| {
+                                if let T::Sym(k, _) = t {
+                                    Some(view.syms[*k].name.clone())
+                                } else {
+                                    None
+                                }
+                            }));
                         }
                     }
                     Node::Absent { pattern, .. } if !view.preds[pattern.pred].name.starts_with(&self.pre) => {

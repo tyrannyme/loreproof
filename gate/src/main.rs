@@ -10,6 +10,7 @@ mod claims;
 mod contrib;
 mod demo;
 mod history;
+mod hypo;
 mod inspect;
 mod just;
 mod open;
@@ -44,6 +45,8 @@ const USAGE: &str = "usage:
   loreproof vocab WORLD [NAME]
   loreproof unknowns WORLD [--in C]
   loreproof proposals WORLD
+  loreproof accounts WORLD [--in C]
+  loreproof suppose WORLD S [S ...] [--in C] [--query 'BODY'] [--prove]
   loreproof telling WORLD
   loreproof history WORLD 'ATOM' | ENTITY
   loreproof diff WORLD C
@@ -97,6 +100,7 @@ fn parse_args(raw: &[String]) -> Result<Args, Done> {
         "--search-budget",
         "--lock-wait",
         "--limit",
+        "--query",
     ];
     let mut a = Args { pos: vec![], flags: Default::default(), json: false };
     let mut it = raw.iter();
@@ -209,6 +213,9 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
         s += &format!("claim set {} in {} (declared {} in {}):\n", c.claim_set, c.continuity, c.standing.word(), c.declared_in);
         if !c.held.is_empty() {
             s += &format!("  held: {}\n", c.held.join(", "));
+        }
+        if let Some(u) = &c.untenable {
+            s += &format!("  {u}\n");
         }
         for f in &c.facts {
             let hang = if f.hangs_on.is_empty() { String::new() } else { format!("; hangs on {}", f.hangs_text()) };
@@ -630,6 +637,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                     done(s, json!({"holds": false, "why_not": why_not}), if cmd == "why-not" { 0 } else { 1 })
                 }
                 query::Found::Holds { assurance, lines, json: tree, certificate } => {
+                    let aka = query::aka_lines(&world, &cont, &atom);
                     if cmd == "why-not" {
                         return done(
                             format!("{atom} holds in {cont} ({assurance}); use explain\n"),
@@ -638,6 +646,9 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                         );
                     }
                     let mut s = format!("{atom} holds in {cont} ({assurance})\n");
+                    for k in &aka {
+                        s += &format!("  {k}: the kernel reads every name of it as one\n");
+                    }
                     match (&certificate, cmd == "prove" || lines.is_empty()) {
                         (Some(c), true) => {
                             s += "certificate (accepted by the kernel's proof checker):\n";
@@ -649,7 +660,11 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                             }
                         }
                     }
-                    done(s, json!({"holds": true, "assurance": assurance, "justification": tree, "certificate": certificate}), 0)
+                    done(
+                        s,
+                        json!({"holds": true, "assurance": assurance, "justification": tree, "certificate": certificate, "also_known_as": aka}),
+                        0,
+                    )
                 }
             }
         }
@@ -660,6 +675,13 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let b = query::brief(&world, &cont, &a.pos[2], a.flags.get("--at").map(String::as_str), a.flags.contains_key("--claims"))
                 .map_err(|e| fail(e, 2))?;
             let mut s = format!("{} : {} in {cont}\n", b.entity, b.sort.clone().unwrap_or_else(|| "(alleged)".into()));
+            if !b.also_known_as.is_empty() {
+                s += &format!(
+                    "  also known as {} (same): the facts of every name are shown under {}\n",
+                    b.also_known_as.join(", "),
+                    b.also_known_as.iter().chain(std::iter::once(&b.entity)).min().cloned().unwrap_or_default()
+                );
+            }
             for d in &b.declared {
                 s += &format!("  declared at {d}\n");
             }
@@ -719,6 +741,23 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             need(2)?;
             let world = world_of(&store)?;
             let (s, j) = inspect::proposals(&world);
+            done(s, j, 0)
+        }
+        "accounts" => {
+            need(2)?;
+            let world = world_of(&store)?;
+            let cont = cont_of(&a);
+            let acc = hypo::accounts(&world.canon, &cont).map_err(|e| fail(e, 2))?;
+            done(accounts_text(&acc), serde_json::to_value(&acc).unwrap_or_default(), 0)
+        }
+        "suppose" => {
+            if a.pos.len() < 3 {
+                return Err(usage("suppose takes WORLD and one or more claim sets"));
+            }
+            let world = world_of(&store)?;
+            let cont = cont_of(&a);
+            let (s, j) = suppose(&world, &cont, &a.pos[2..], a.flags.get("--query").map(String::as_str), a.flags.contains_key("--prove"))
+                .map_err(|e| fail(e, 2))?;
             done(s, j, 0)
         }
         "telling" => {
@@ -825,6 +864,110 @@ fn run(raw: &[String]) -> Result<Done, Done> {
         "" | "help" | "--help" => Err(usage("")),
         _ => Err(usage(&format!("unknown command {cmd}"))),
     }
+}
+
+/// The text of `accounts` (spec 16).
+fn accounts_text(acc: &hypo::Accounts) -> String {
+    let mut s =
+        format!("accounts in {} (each claim set supposed true: hypotheses, not canon; nothing here enters canon)\n", acc.continuity);
+    if acc.singles.is_empty() {
+        s += "no claim sets\n";
+    }
+    s += "alone:\n";
+    for t in &acc.singles {
+        s += &format!("  {}: {}\n", t.claim_sets.join(", "), t.word());
+        if !t.tenable() {
+            s += &t.render("    ");
+        } else {
+            for u in &t.unsupported {
+                s += &format!("    unsupported (missing): {u}\n");
+            }
+        }
+    }
+    s += &format!("pairs that cannot be true together ({}):\n", acc.pairs.len());
+    for t in &acc.pairs {
+        s += &format!("  {}: {}\n", t.claim_sets.join(" + "), t.word());
+        s += &t.render("    ");
+    }
+    match &acc.families {
+        Some(fs) => {
+            s += &format!("families: the largest sets of claim sets that can be true together ({}):\n", fs.len());
+            for f in fs {
+                s += &format!("  {{{}}}\n", f.join(", "));
+            }
+        }
+        None => s += "families: not computed\n",
+    }
+    for n in &acc.notes {
+        s += &format!("note: {n}\n");
+    }
+    s += "this says which accounts can be true, alone and together; it does not choose between tenable accounts\n";
+    s
+}
+
+/// `suppose S ... [--query BODY]` (spec 16): every line says that it holds under the hypothesis and names the claim
+/// sets supposed; no answer carries an assurance word.
+fn suppose(world: &pipeline::World, cont: &str, names: &[String], body: Option<&str>, prove: bool) -> Result<(String, Value), String> {
+    let sp = hypo::Space::new(&world.canon, cont)?;
+    let which = hypo::resolve(&sp, names)?;
+    let label = which.iter().map(|&i| sp.names[i].clone()).collect::<Vec<_>>().join(", ");
+    let pre = format!("under the hypothesis {label}: ");
+    let t = sp.suppose(&which);
+    let mut s = format!("{pre}supposing {label} true in {cont} (a hypothesis: not canon, and nothing in canon can read it)\n");
+    s += &format!("{pre}the hypothesis is {}\n", t.word());
+    for l in t.render("").lines() {
+        s += &format!("{pre}{l}\n");
+    }
+    let mut j = json!({"supposed": t.claim_sets, "continuity": cont, "hypothesis": t});
+    let Some(body) = body else { return Ok((s, j)) };
+    if !t.tenable() {
+        s += &format!("{pre}no answers: the hypothesis is not tenable, and from a hypothesis that cannot be true anything follows\n");
+        j["answers"] = json!([]);
+        return Ok((s, j));
+    }
+    // Under each tenable case of its or and if lines; an answer is shown when it holds under all of them.
+    let cases = sp.tenable_cases(&which);
+    let mut outs = vec![];
+    for c in &cases {
+        outs.push(query::query_with(world, cont, body, prove, &sp.statements(&which, c))?);
+    }
+    let Some(first) = outs.first() else { return Ok((s, j)) };
+    let key = |a: &query::Answer| a.bindings.clone();
+    let shown: Vec<&query::Answer> =
+        first.answers.iter().filter(|a| outs.iter().all(|o| o.answers.iter().any(|b| key(b) == key(a)))).collect();
+    let varying = outs.iter().flat_map(|o| o.answers.iter()).map(key).collect::<std::collections::BTreeSet<_>>().len() - shown.len();
+    s += &format!("{pre}{} answer(s) to {body}:\n", shown.len());
+    let mut aj = vec![];
+    for an in &shown {
+        let b: Vec<String> = first.variables.iter().map(|v| format!("{v} = {}", an.bindings.get(v).cloned().unwrap_or_default())).collect();
+        let basis = if an.certificate.is_some() {
+            "a certificate accepted by the kernel against the hypothesis view"
+        } else if an.assurance == "proved" {
+            "every completion, by a certificate accepted against the hypothesis view"
+        } else {
+            "every completion of the hypothesis view"
+        };
+        s += &format!("{pre}{}    [holds under the hypothesis: {basis}]\n", if b.is_empty() { "yes".into() } else { b.join(", ") });
+        if let Some(c) = &an.certificate {
+            for l in c.lines() {
+                s += &format!("{pre}    {l}\n");
+            }
+        }
+        aj.push(json!({"bindings": an.bindings, "holds": "under the hypothesis", "basis": basis, "certificate": an.certificate}));
+    }
+    if first.left_out.count > 0 {
+        s += &format!("{pre}{}\n", first.left_out.text("answer(s)"));
+    }
+    if varying > 0 {
+        s += &format!("{pre}left out: {varying} answer(s) that hold under some cases of its or and if lines and not others\n");
+    }
+    for n in &first.notes {
+        s += &format!("{pre}note: {n}\n");
+    }
+    j["answers"] = json!(aj);
+    j["left_out"] = json!({"count": first.left_out.count, "hangs_on": first.left_out.hangs_on, "between_cases": varying});
+    j["notes"] = json!(first.notes);
+    Ok((s, j))
 }
 
 fn main() {

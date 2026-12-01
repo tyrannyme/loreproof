@@ -61,6 +61,10 @@ pub struct ClaimReport {
     /// The facts `claim_from(S, T)` and `claim_until(S, T)` of the continuity, as written (spec 6).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<String>,
+    /// Computed only for a claim set declared `mistaken` none of whose lines is refuted: whether the claim set as a
+    /// whole is untenable with a certificate (spec 6, 16), which supports that standing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untenable: Option<String>,
 }
 
 /// The one wording for a fact that some completion of the unknowns, or some choice assignment, may make true and another
@@ -116,6 +120,7 @@ fn atoms_of(c: &Claim) -> Vec<&Atom> {
         Claim::Atom(a) | Claim::Not(a) => vec![a],
         Claim::Or(xs) => xs.iter().collect(),
         Claim::If(c, conds) => std::iter::once(c).chain(conds.iter().map(|x| &x.1)).collect(),
+        Claim::Same(..) => vec![],
     }
 }
 
@@ -189,6 +194,14 @@ pub fn statuses(
                 }
             }
             Claim::Not(a) => not_status(cert, model, witness, cs, a, hyp)?,
+            // An identity line has no status of its own: it takes effect when the claim set is supposed (spec 6, 16).
+            Claim::Same(..) => status(
+                "",
+                "identity",
+                None,
+                vec![],
+                "no status of its own: it takes effect when the claim set is supposed true (loreproof suppose)",
+            ),
             Claim::Or(xs) => {
                 let mut parts = vec![];
                 for a in xs {
@@ -336,7 +349,7 @@ fn derived_unknowns(view: &View, pred: usize) -> Vec<String> {
         .facts
         .iter()
         .filter(|f| deps.contains(&f.pred) && just::has_sym(f))
-        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u) = t { Some(view.syms[*u].name.clone()) } else { None }))
+        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u, _) = t { Some(view.syms[*u].name.clone()) } else { None }))
         .collect();
     out.sort();
     out.dedup();
@@ -495,7 +508,7 @@ fn unknowns_matching(view: &View, ra: &RAtom) -> Vec<String> {
         .facts
         .iter()
         .filter(|f| just::has_sym(f) && view.may_match(f, ra))
-        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u) = t { Some(view.syms[*u].name.clone()) } else { None }))
+        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u, _) = t { Some(view.syms[*u].name.clone()) } else { None }))
         .collect();
     out.sort();
     out.dedup();
@@ -564,7 +577,7 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
     hangs.sort();
     hangs.dedup();
     let none = |_: &Violation| false;
-    let f = Search { view: hv, start: witness, fixed: &BTreeMap::new(), hard: &just::is_world, soft: &none, budget: 16 }.run()?;
+    let f = Search { view: hv, start: witness, fixed: &BTreeMap::new(), hard: &just::world, soft: &none, budget: 16 }.run()?;
     if f.found {
         return Ok(status(
             atom,
@@ -605,7 +618,8 @@ pub fn held(view: &View, set: &str) -> Vec<String> {
 /// Whether the statuses satisfy a declared standing.
 pub fn standing_holds(s: Standing, facts: &[FactStatus]) -> bool {
     match s {
-        Standing::Accurate => facts.iter().all(|f| f.status == "entailed"),
+        // An identity line has no status, so it neither supports nor breaks a standing (spec 6).
+        Standing::Accurate => facts.iter().all(|f| f.status == "entailed" || f.status == "identity"),
         Standing::Mistaken => facts.iter().any(|f| f.status == "refuted"),
         Standing::Unsettled => true,
     }

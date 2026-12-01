@@ -217,6 +217,13 @@ pub struct Built {
     pub facts: HashMap<String, Vec<Origin>>,
     /// Expectations compiled in, by index into `Canon::expects`.
     pub expects: Vec<usize>,
+    /// Each name that `same` makes an alias, with its representative (kernel spec 2.6): set by `view`.
+    pub reps: HashMap<String, String>,
+    /// Each representative with its other names, in bytewise order (`View::aliases`).
+    pub aka: BTreeMap<String, Vec<String>>,
+    /// What each statement added with `add_text` is, by its index there (a claim line supposed true, say); empty: "the
+    /// fact being tested".
+    pub labels: Vec<String>,
 }
 
 /// The kernel's built-in statements (kernel spec 2.5), parsed once.
@@ -261,10 +268,87 @@ impl Built {
     pub fn position(&self, i: usize) -> Option<(String, usize)> {
         self.files.iter().find_map(|(f, (_, os))| os.iter().position(|o| *o == Origin::Stmt(i)).map(|p| (f.clone(), p + 1)))
     }
-    /// The kernel view of these statements; they are moved into it, so this is done once (the origins stay).
+    /// The kernel view of these statements; they are moved into it, so this is done once (the origins stay). When
+    /// `same` makes aliases, the kernel reads every name as its representative (kernel spec 2.6), so facts are also
+    /// found by their text with representatives.
     pub fn view(&mut self) -> Result<View, loreproof_kernel::Error> {
-        kernel_view(std::mem::take(&mut self.stmts))
+        let v = kernel_view(std::mem::take(&mut self.stmts))?;
+        for class in v.aliases() {
+            self.aka.insert(class[0].to_string(), class[1..].iter().map(|s| s.to_string()).collect());
+            for n in &class[1..] {
+                self.reps.insert(n.to_string(), class[0].to_string());
+            }
+        }
+        if !self.reps.is_empty() {
+            let keyed: Vec<(String, Vec<Origin>)> = self.facts.iter().map(|(k, o)| (self.rep_text(k), o.clone())).collect();
+            for (k, o) in keyed {
+                let e = self.facts.entry(k).or_default();
+                for x in o {
+                    if !e.contains(&x) {
+                        e.push(x);
+                    }
+                }
+            }
+        }
+        Ok(v)
     }
+    /// The representative of an entity name (itself unless `same` makes it an alias).
+    pub fn rep<'a>(&'a self, name: &'a str) -> &'a str {
+        self.reps.get(name).map_or(name, String::as_str)
+    }
+    /// A canonical atom's text with every entity name read as its representative.
+    pub fn rep_text(&self, atom: &str) -> String {
+        rep_atom(atom, &|n| self.rep(n).to_string())
+    }
+    /// "corin (also known as vell)" for a name with other names, else the name.
+    pub fn known_as(&self, name: &str) -> String {
+        let r = self.rep(name);
+        let mut all: Vec<&str> = std::iter::once(r).chain(self.aka.get(r).into_iter().flatten().map(String::as_str)).collect();
+        all.retain(|n| *n != name);
+        if all.is_empty() {
+            name.to_string()
+        } else {
+            format!("{name} (also known as {})", all.join(", "))
+        }
+    }
+}
+
+/// The representative of each name that the `same` statements among `stmts` join with another (kernel spec 2.6): the
+/// bytewise smallest name of its class. Names joined with nothing are not listed.
+pub fn representatives<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<String, String> {
+    fn root(p: &BTreeMap<String, String>, x: &str) -> String {
+        let mut x = x.to_string();
+        while let Some(y) = p.get(&x).filter(|y| **y != x) {
+            x = y.clone();
+        }
+        x
+    }
+    let mut parent: BTreeMap<String, String> = BTreeMap::new();
+    for st in stmts {
+        if let Stmt::Same(a, b) = st {
+            let (x, y) = (root(&parent, a), root(&parent, b));
+            let (lo, hi) = if x <= y { (x, y) } else { (y, x) };
+            parent.insert(hi.clone(), lo.clone());
+            parent.entry(lo.clone()).or_insert(lo);
+        }
+    }
+    let names: Vec<String> = parent.keys().cloned().collect();
+    let out: BTreeMap<String, String> = names.into_iter().map(|n| (root(&parent, &n), n)).map(|(r, n)| (n, r)).collect();
+    // A name whose class is itself alone (`same a = a.`) is no alias.
+    let joined: BTreeSet<String> = out.iter().filter(|(n, r)| n != r).map(|(_, r)| r.clone()).collect();
+    out.into_iter().filter(|(n, r)| n != r || joined.contains(n)).collect()
+}
+
+/// A canonical atom's text (`p(a,b,?u+5)`) with each argument mapped by `rep`.
+pub fn rep_atom(atom: &str, rep: &dyn Fn(&str) -> String) -> String {
+    let Some((p, rest)) = atom.split_once('(') else { return atom.to_string() };
+    let tail = if rest.ends_with(").") { ")." } else { ")" };
+    let inner = rest.strip_suffix(tail).unwrap_or(rest);
+    if inner.is_empty() {
+        return atom.to_string();
+    }
+    let args: Vec<String> = inner.split(',').map(rep).collect();
+    format!("{p}({}{tail}", args.join(","))
 }
 
 impl Canon {
@@ -464,6 +548,11 @@ impl Canon {
             }
         }
         x
+    }
+
+    /// The statements in some view: not retracted, of an entry in view (whatever continuity holds them).
+    pub fn live_stmts(&self) -> impl Iterator<Item = &Stmt> {
+        self.stmts.iter().filter(|s| s.retracted.is_none() && self.status(s.owner).in_view()).map(|s| &s.src.stmt)
     }
 
     /// The canonical text of every rule and constraint in force (spec 2: hashed into each verdict).

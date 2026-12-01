@@ -32,6 +32,8 @@ pub enum Claim {
     Or(Vec<Atom>),
     /// Conclusion, and conditions `(negated, atom)`.
     If(Atom, Vec<(bool, Atom)>),
+    /// `same e1 = e2.`: the source takes two names for one being (spec 6, identity lines).
+    Same(String, String),
 }
 
 /// A claim line with its canonical text (no final `.`), its line, and its attribution.
@@ -198,7 +200,7 @@ fn bad<X>(line: usize, msg: impl Into<String>) -> Result<X, Malformed> {
     Err(Malformed { line, msg: msg.into() })
 }
 
-const RESERVED: &str = "sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed \
+const RESERVED: &str = "sort pred entity unknown choice same closed constraint unreachable not in int time guarded sealed \
     undecided unknowable proof fact absent derive with from using violation qed";
 
 /// Whether `s` is a kernel `ident` that is not reserved.
@@ -366,6 +368,7 @@ pub fn claim_text(c: &Claim) -> String {
         Claim::If(c, conds) => {
             format!("{c} if {}", conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" })).collect::<Vec<_>>().join(", "))
         }
+        Claim::Same(a, b) => format!("same {a} = {b}"),
     }
 }
 
@@ -597,7 +600,18 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                         }
                         continue;
                     }
-                    let claim = claim_line(file, l, &text)?;
+                    let claim = if text.starts_with("same ") || text.starts_with("same\t") {
+                        let src = format!("{}{text}.\n", "\n".repeat(l.saturating_sub(1)));
+                        match syntax::parse_view(file, src.as_bytes()).map_err(kernel_err)?.as_slice() {
+                            [x] => match &x.stmt {
+                                Stmt::Same(a, b) => Claim::Same(a.clone(), b.clone()),
+                                _ => return bad(l, "expected an identity line, same e1 = e2"),
+                            },
+                            _ => return bad(l, "expected one identity line, same e1 = e2"),
+                        }
+                    } else {
+                        claim_line(file, l, &text)?
+                    };
                     claims.push(ClaimLine { text: claim_text(&claim), claim, line: l, by: attr_at(&attrs, l) });
                 }
                 c.sections.push(Section::Claims { set, cont, standing, entities, lines: claims, line });
