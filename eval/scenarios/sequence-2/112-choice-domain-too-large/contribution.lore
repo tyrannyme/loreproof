@@ -1,0 +1,12 @@
+@contribution
+title: The long dream
+author: agent:oskar
+base: {HEAD}
+summary: A dream on the Isle of Orm that begins and ends in years the reader picks from the whole first millennium.
+
+@in trunk
+entity ev_long_dream : event.
+choice ?t_dream_start : time in [0, 1000].
+choice ?t_dream_end : time in [0, 999].
+happened(ev_long_dream, isle_orm, ?t_dream_start).
+happened(ev_long_dream, isle_orm, ?t_dream_end).

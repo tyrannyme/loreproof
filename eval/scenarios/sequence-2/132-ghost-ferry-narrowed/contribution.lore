@@ -1,0 +1,8 @@
+@contribution
+title: Conrad's exile
+author: agent:oskar
+base: {HEAD}
+summary: Conrad Morrow is exiled to the Isle of Orm in 355.
+
+@in trunk
+exiled(conrad_morrow, isle_orm, 355).

@@ -1,0 +1,17 @@
+@contribution
+title: The Harrowed city
+author: agent:juno
+base: {HEAD}
+summary: An ending in which Calla Dunn is exiled in 399, and a later branch of it.
+
+@continuity harrowed from trunk
+
+@in harrowed
+exiled(calla_dunn, isle_orm, 399).
+
+@continuity harrowed_deep from harrowed
+
+@in harrowed_deep
+entity ev_deep_toll : event.
+happened(ev_deep_toll, the_sluice, 410).
+attended(wren_vane, ev_deep_toll).

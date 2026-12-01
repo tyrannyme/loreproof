@@ -1,0 +1,18 @@
+title: Reading about the tour
+role: reader
+category: choices
+tests: system-spec 5 item 3 and authoring guide: a read answer that holds for one value of a choice only is left out and counted, and reads say it hangs on ?t_tour, a choice. happened(E,saltgate,382) holds only when the reader picks 382
+tests: a base fact with a choice is shown with the choice itself as its value (as `died(ysolde_vane, D)` answers `D = ?d_ysolde`)
+corrected: the first version required the guide's words "a choice" in the --json output. The JSON says it with a separate list, "choices": ["?t_tour"], beside hangs_on; the guide's wording is the text output's (checked by hand: see FINDINGS). Mistaken expectation (the text form asserted on JSON)
+depends: 101
+step: run query 'happened(E, saltgate, 382)'
+exit: 0
+no-answer: E=ev_tour
+left-out: >=1 hangs_on=?t_tour
+contains: choices
+step: run query 'happened(ev_tour, P, T)'
+exit: 0
+answer: P=saltgate,T=?t_tour assurance=proved
+step: run unknowns
+exit: 0
+contains: ?t_tour

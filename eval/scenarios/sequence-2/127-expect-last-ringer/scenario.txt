@@ -1,0 +1,8 @@
+title: A ballad that relies on the last ringer
+submitter: agent:oskar
+role: contributor
+category: markings
+tests: section 8: an expectation that depends on someone else's unknown (here unknowable) is rejected, naming it: attended(wren_vane,ev_last_peal) holds exactly when ?last_ringer is wren_vane
+depends: 124
+expect: rejected
+contains: ?last_ringer

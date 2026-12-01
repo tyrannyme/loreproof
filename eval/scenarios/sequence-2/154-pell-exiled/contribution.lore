@@ -1,0 +1,8 @@
+@contribution
+title: Pell's exile
+author: agent:tobi
+base: {HEAD}
+summary: Pell Harrow is exiled to the Isle of Orm in 360.
+
+@in trunk
+exiled(pell_harrow, isle_orm, 360).

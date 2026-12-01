@@ -1,0 +1,14 @@
+title: The reading year becomes the reader's
+submitter: agent:juno
+role: contributor
+category: choices
+tests: section 7: turning an unknown into a choice is class B (retraction of an unknown declaration, a revision, and the new choice). It is valid to park; on approval it is verified again as a revision (section 9)
+tests: under the choice, 103's read fact violates reader_without_book for ?t_reading=386, which was fine while ?t_reading was an unknown. The violation rests on 103's fact (another contributor's), so the revision is not self-contradictory: 103 is quarantined
+depends: 103
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted
+quarantined: @103
+entry-status: @103 quarantined
+contains: reader_without_book

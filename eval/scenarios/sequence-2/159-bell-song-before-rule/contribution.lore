@@ -1,0 +1,12 @@
+@contribution
+title: The bell song
+author: agent:renna
+base: {HEAD}
+summary: Oriel Morrow sings of the drowned bell at a Saltgate gathering in 407.
+
+@in trunk
+entity ev_bell_song : event.
+happened(ev_bell_song, saltgate, 407).
+attended(oriel_morrow, ev_bell_song).
+
+@artifact song.md stance narration

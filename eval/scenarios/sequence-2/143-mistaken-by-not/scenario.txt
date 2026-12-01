@@ -1,0 +1,8 @@
+title: A note mistaken in its negation
+submitter: agent:quill
+role: contributor
+category: claim-lines
+tests: `mistaken` needs one refuted line; here the only refuted line is a `not` line (Wren was at the Vigil): accepted
+expect: accepted
+class: A
+claim: quill_note not attended(wren_vane,ev_vigil) status=refuted

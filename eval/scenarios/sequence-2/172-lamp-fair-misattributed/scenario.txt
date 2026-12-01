@@ -1,0 +1,7 @@
+title: The lamp fair, attributed to someone else
+submitter: agent:oskar
+role: contributor
+category: provenance
+tests: section 15: "An author may attribute statements only to themselves"; attributing to agent:juno is misattribution: rejected
+depends: 170
+expect: rejected

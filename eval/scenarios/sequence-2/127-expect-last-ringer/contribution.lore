@@ -1,0 +1,8 @@
+@contribution
+title: The ballad of the last peal
+author: agent:oskar
+base: {HEAD}
+summary: A ballad in which Wren rings the last peal.
+
+@expect trunk
+attended(wren_vane, ev_last_peal).

@@ -1,0 +1,11 @@
+@contribution
+title: Pip's roll
+author: agent:pip
+base: {HEAD}
+summary: Calla Dunn's roll of the Warden's oath, 398, on which Oriel is not.
+
+@claims pip_roll in trunk standing accurate
+not attended(oriel_morrow, ev_wardens_oath).
+
+@in trunk
+wrote(calla_dunn, pip_roll, 398).

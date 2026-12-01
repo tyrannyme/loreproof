@@ -1,0 +1,11 @@
+title: Pell's exile withdrawn
+submitter: agent:tobi
+role: contributor
+category: proposals
+tests: status recomputed in the other direction: the author supersedes their own 154 (nothing depends on it: class A), and 150's proposal is adoptable again
+depends: 154
+expect: accepted
+class: A
+entry-status: @154 superseded
+step: run proposals
+proposal: @150 adoptable

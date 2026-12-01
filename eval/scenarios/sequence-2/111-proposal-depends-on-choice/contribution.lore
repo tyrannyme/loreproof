@@ -1,0 +1,8 @@
+@contribution
+title: Benedek on the tour
+author: agent:pip
+base: {HEAD}
+summary: Offered: old Benedek Crane walked the harbour with Oriel.
+
+@proposed trunk
+attended(benedek_crane, ev_tour).

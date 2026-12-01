@@ -1,0 +1,12 @@
+@contribution
+title: Juno's second almanac
+author: agent:juno
+base: {HEAD}
+summary: Another almanac by Sorrel Reed, from 407.
+
+@claims juno_second in trunk standing accurate
+attended(aurel_astel, ev_masque).
+attended(anselm_crane, ev_masque) or attended(oriel_morrow, ev_masque).
+
+@in trunk
+wrote(sorrel_reed, juno_second, 407).

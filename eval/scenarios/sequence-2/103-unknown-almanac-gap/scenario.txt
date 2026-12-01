@@ -1,0 +1,8 @@
+title: The almanac read in a year canon does not record
+submitter: agent:quill
+role: contributor
+category: choices
+tests: the same facts as 102 with an unknown in place of the choice: one value that breaks nothing suffices (5 item 3), so it is accepted, class A, and the stored witness avoids 386
+expect: accepted
+class: A
+witness: trunk ?t_reading != 386

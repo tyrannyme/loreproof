@@ -1,0 +1,10 @@
+title: The Harrowed branch, with a branch of its own
+submitter: agent:juno
+role: contributor
+category: continuities
+tests: two new continuities from the trunk (class B), one below the other; Calla's exile is fine here, since the unburnt-only rule does not apply outside `unburnt` and its descendants
+depends: 184
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted

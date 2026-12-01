@@ -1,0 +1,11 @@
+@contribution
+title: The lantern walk
+author: agent:tobi
+base: {HEAD}
+summary: In 400 the reader chooses who carries the lantern through Saltgate: Oriel, Talia or Wren.
+
+@in trunk
+entity ev_lantern_walk : event.
+choice ?bearer : person in {wren_vane, oriel_morrow, talia_morrow}.
+happened(ev_lantern_walk, saltgate, 400).
+attended(?bearer, ev_lantern_walk).

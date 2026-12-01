@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
 """Apply the Loreproof milestone-1 scenarios in order and compare each verdict with its expectation.
 
-Builds a fresh world under runs/ from worlds/ondermere/genesis.lore, applies eval/scenarios/NN-*/
-in numeric order with the given `loreproof` binary, compares the program's --json output with the
-expectations in each scenario.txt (format: eval/scenarios/README.md), prints a results table and
-writes it as JSON under runs/, then runs `loreproof replay` and reports whether the state was
-reproduced. Exits 0 when every row matches, replay reproduces the state and the concurrency test passes;
-1 otherwise. Standard library only.
+For each ordered sequence (1: eval/scenarios/NN-*/, 2: eval/scenarios/sequence-2/NNN-*/), builds a
+fresh world under runs/ from worlds/ondermere/genesis.lore, applies the sequence's scenarios in numeric
+order with the given `loreproof` binary, compares the program's --json output with the expectations in
+each scenario.txt (format: eval/scenarios/README.md), prints a results table and writes it as JSON under
+runs/, then runs `loreproof replay` on that world and reports whether the state was reproduced. Exits 0
+when every row matches, every replay reproduces its state and the concurrency test passes; 1 otherwise.
+Standard library only.
 """
 
 import argparse
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,7 @@ REPO = Path(__file__).resolve().parent.parent
 DEFAULT_BIN = REPO / "target" / "release" / "loreproof"
 GENESIS = REPO / "worlds" / "ondermere" / "genesis.lore"
 SCENARIOS = REPO / "eval" / "scenarios"
+SCENARIOS2 = SCENARIOS / "sequence-2"
 
 HEADER_KEYS = {
     "title", "submitter", "role", "category", "tests", "depends", "kind", "file",
@@ -32,6 +35,9 @@ CHECK_KEYS = {
     "expectation", "expectation-failure", "proof-failure", "claim", "narrowing", "problem", "stale",
     "quarantined", "restored", "entry-status", "feasible", "witness", "contains", "lacks", "attest",
     "claim-same",
+    # added for sequence 2
+    "expect-not", "choice", "exit", "answer", "no-answer", "answers", "left-out", "proposal",
+    "proposal-absent", "history", "violations", "claimset-contains",
 }
 
 
@@ -285,11 +291,13 @@ def evaluate(ctx, step, code, data, text, label):
             ok = bool(ok)
             why = pf[:300]
         elif key == "claim":
+            # SET LINE [k=v ...]; LINE may contain spaces (`not a`, `a or b`, `a if b, not c`)
             parts = value.split()
-            cset, fact = parts[0], parts[1]
-            _, attrs = attrs_of(" ".join(parts[2:]))
+            cset = parts[0]
+            fact, attrs = attrs_of(" ".join(parts[1:]))
             cont = attrs.pop("continuity", "trunk")
             hang = attrs.pop("hangs_on", None)
+            vacuous = attrs.pop("vacuous", None)
             # a `status` step reports every claim set under state.claims
             claims = d.get("claims") or (d.get("state") or {}).get("claims") or []
             facts = [f for c in claims if c.get("claim_set") == cset
@@ -300,10 +308,16 @@ def evaluate(ctx, step, code, data, text, label):
             else:
                 f = facts[-1]
                 for k, want in attrs.items():
-                    if str(f.get(k)) != want:
+                    got = str(f.get(k))
+                    # `entailed (vacuously)` may be written in the status itself; `vacuous=` checks that part
+                    if (got.split(" ")[0] if k == "status" else got) != want:
                         ok, why = False, f"{k}={f.get(k)} ({f.get('note')})"
                 if hang and hang not in (f.get("hangs_on") or []):
                     ok, why = False, f"hangs_on={f.get('hangs_on')} ({f.get('note')})"
+                if vacuous is not None:
+                    says = "vacuous" in json.dumps(f).lower()
+                    if says != (vacuous == "yes"):
+                        ok, why = False, f"vacuous: report says {f.get('status')} ({f.get('note')})"
         elif key == "claim-same":
             cset, cont, f1, f2 = value.split()
             claims = d.get("claims") or (d.get("state") or {}).get("claims") or []
@@ -345,9 +359,9 @@ def evaluate(ctx, step, code, data, text, label):
             got = (ctx.stored_witness().get(cont) or {}).get(unk)
             try:
                 g, w = int(got), int(want)
-                ok = {"=": g == w, "<=": g <= w, ">=": g >= w}[op]
+                ok = {"=": g == w, "!=": g != w, "<=": g <= w, ">=": g >= w}[op]
             except (TypeError, ValueError):
-                ok = op == "=" and got == want
+                ok = (op == "=" and got == want) or (op == "!=" and got is not None and got != want)
             why = f"{unk} = {got}"
         elif key == "contains":
             ok = value in blob
@@ -366,9 +380,159 @@ def evaluate(ctx, step, code, data, text, label):
                     if want in strings:
                         ok = True
             why = f"reported as {seen}" if seen else "fact not reported"
+        elif key in NEW_CHECKS:
+            ok, why = NEW_CHECKS[key](ctx, value, code, data, d, decision)
         if not ok:
             fails.append(f"{key}: {value} -- {why}")
     return decision, fails, extra
+
+
+# ---------------------------------------------------------------- checks added for sequence 2
+
+
+def count_ok(spec, n):
+    """'3' or '>=3' or '<=3' against n."""
+    m = re.match(r"^(>=|<=)?(\d+)$", spec.strip())
+    if not m:
+        return False
+    w = int(m.group(2))
+    return {">=": n >= w, "<=": n <= w, None: n == w}[m.group(1)]
+
+
+def parse_bindings(text):
+    """'A=x,B=?u' -> {'A': 'x', 'B': '?u'}"""
+    out = {}
+    for part in text.split(","):
+        k, _, v = part.partition("=")
+        out[k.strip()] = v.strip()
+    return out
+
+
+def answers_of(d):
+    return [a for a in d.get("answers", []) or [] if isinstance(a, dict)]
+
+
+def answer_matches(a, want):
+    b = a.get("bindings") or {}
+    return all(norm(str(b.get(k, ""))) == norm(v) for k, v in want.items())
+
+
+def chk_expect_not(ctx, value, code, data, d, decision):
+    return decision != value, f"got {decision}"
+
+
+def chk_choice(ctx, value, code, data, d, decision):
+    """`?c=VAL`: the output names this choice assignment, as text `?c=VAL` or as {"?c": "VAL"}."""
+    name, _, val = value.partition("=")
+    text = json.dumps(data) if data is not None else ""
+    if re.search(re.escape(name) + r"\s*=\s*" + re.escape(val) + r"(?![A-Za-z0-9_])", text):
+        return True, ""
+    for node in walk(data):
+        if isinstance(node, dict) and str(node.get(name)) == val:
+            return True, ""
+    found = sorted(set(re.findall(re.escape(name) + r"\s*=\s*[A-Za-z0-9_-]+", text)))
+    return False, f"assignment not named; seen {found[:5]}"
+
+
+def chk_exit(ctx, value, code, data, d, decision):
+    return str(code) == value, f"exit {code}"
+
+
+def chk_answer(ctx, value, code, data, d, decision):
+    spec, attrs = attrs_of(value)
+    want = parse_bindings(spec)
+    cands = [a for a in answers_of(d) if answer_matches(a, want)]
+    if not cands:
+        return False, "answers: " + json.dumps([a.get("bindings") for a in answers_of(d)])[:300]
+    for k, v in attrs.items():
+        if not any(str(a.get(k)) == v for a in cands):
+            return False, f"{k}: " + ", ".join(str(a.get(k)) for a in cands)
+    return True, ""
+
+
+def chk_no_answer(ctx, value, code, data, d, decision):
+    want = parse_bindings(value)
+    cands = [a for a in answers_of(d) if answer_matches(a, want)]
+    return not cands, f"shown: {json.dumps(cands)[:300]}"
+
+
+def chk_answers(ctx, value, code, data, d, decision):
+    n = len(answers_of(d))
+    return count_ok(value, n), f"{n} answers"
+
+
+def chk_left_out(ctx, value, code, data, d, decision):
+    spec, attrs = attrs_of(value)
+    lo = d.get("left_out") or {}
+    n = lo.get("count")
+    ok = isinstance(n, int) and count_ok(spec, n)
+    hang = attrs.get("hangs_on")
+    if hang and hang not in (lo.get("hangs_on") or []):
+        ok = False
+    return ok, f"left_out {json.dumps(lo)[:300]}"
+
+
+def proposal_items(d):
+    return [p for p in d.get("proposals", []) or [] if isinstance(p, dict)]
+
+
+def proposal_entry_matches(p, entry):
+    for k in ("entry", "proposal", "id"):
+        if k in p and str(p.get(k)) == str(entry):
+            return True
+    return False
+
+
+def chk_proposal(ctx, value, code, data, d, decision):
+    ref, status = value.split()
+    e = ctx.ref(ref)
+    items = [p for p in proposal_items(d) if proposal_entry_matches(p, e)]
+    if not items:
+        return False, f"entry {e} not listed; listed: " + ", ".join(
+            str(p.get("entry", p.get("id"))) for p in proposal_items(d))
+    p = items[-1]
+    strings = [v for v in p.values() if isinstance(v, str)]
+    ok = any(s == status or s.split(" ")[0] == status for s in strings)
+    return ok, "status " + ", ".join(strings)[:200]
+
+
+def chk_proposal_absent(ctx, value, code, data, d, decision):
+    e = ctx.ref(value)
+    items = [p for p in proposal_items(d) if proposal_entry_matches(p, e)]
+    return e is not None and not items, f"entry {e} listed: {json.dumps(items)[:300]}"
+
+
+def chk_history(ctx, value, code, data, d, decision):
+    stmt, attrs = attrs_of(value)
+    rows = [r for r in d.get("statements", []) or [] if isinstance(r, dict)
+            and norm(r.get("statement", "")) == norm(stmt)]
+    if not rows:
+        return False, "statement not in history; got " + ", ".join(
+            r.get("statement", "") for r in d.get("statements", []) or [])[:300]
+    for r in rows:
+        if all(str(r.get(k)).lower() == v.lower() for k, v in attrs.items()):
+            return True, ""
+    return False, "; ".join(json.dumps({k: r.get(k) for k in attrs}) for r in rows)[:300]
+
+
+def chk_violations(ctx, value, code, data, d, decision):
+    n = len(d.get("violations", []) or [])
+    return count_ok(value, n), f"{n} violations"
+
+
+def chk_claimset_contains(ctx, value, code, data, d, decision):
+    cset, _, text = value.partition(" ")
+    claims = d.get("claims") or (d.get("state") or {}).get("claims") or []
+    sets = [c for c in claims if c.get("claim_set") == cset]
+    return any(text.strip() in json.dumps(c) for c in sets), json.dumps(sets)[:300]
+
+
+NEW_CHECKS = {
+    "expect-not": chk_expect_not, "choice": chk_choice, "exit": chk_exit, "answer": chk_answer,
+    "no-answer": chk_no_answer, "answers": chk_answers, "left-out": chk_left_out,
+    "proposal": chk_proposal, "proposal-absent": chk_proposal_absent, "history": chk_history,
+    "violations": chk_violations, "claimset-contains": chk_claimset_contains,
+}
 
 
 # ---------------------------------------------------------------- applying scenarios
@@ -460,9 +624,20 @@ def run_steps(ctx, num, slug, src_dir, header, steps, files, work, label):
             parts = args.split()
             e = ctx.ref(parts[0])
             who = opt(args, "as")
-            claims = (src_dir / parts[2]).resolve()
+            extra = []
+            if parts[2] != "-":
+                extra += ["--claims", (src_dir / parts[2]).resolve()]
+            telling = opt(args, "telling")
+            if telling:
+                extra += ["--telling", (src_dir / telling).resolve()]
             code, data, text, s = ctx.runner.run(lab, "attest", ctx.world, e if e else 0, "--artifact", parts[1],
-                                                 "--claims", claims, "--as", who)
+                                                 *extra, "--as", who)
+            seconds += s
+        elif cmd == "run":
+            # any read command: `run CMD ARGS...` runs `loreproof CMD WORLD ARGS...`; `@NN` becomes an entry
+            words = shlex.split(args)
+            rest = [str(ctx.ref(w) or 0) if re.match(r"^@(\d+[a-z]?|genesis)$", w) else w for w in words[1:]]
+            code, data, text, s = ctx.runner.run(lab, words[0], ctx.world, *rest)
             seconds += s
         elif cmd == "status":
             code, data, text, s = ctx.runner.run(lab, "status", ctx.world)
@@ -474,8 +649,14 @@ def run_steps(ctx, num, slug, src_dir, header, steps, files, work, label):
         expected = next((v for k, v in step["checks"] if k == "expect"), None)
         if expected is not None and decision != expected:
             decisions_ok = False
+        unwanted = next((v for k, v in step["checks"] if k == "expect-not"), None)
+        if unwanted is not None:
+            if decision == unwanted:
+                decisions_ok = False
+            if expected is None:
+                expected = f"not {unwanted}"
         step_results.append({"step": f"{cmd} {args}".strip(), "expected": expected,
-                             "actual": decision if expected is not None or cmd in ("submit", "check", "review")
+                             "actual": decision if expected is not None or cmd in ("submit", "check", "review", "attest")
                              else "-", "failures": fails})
     return {"steps": step_results, "seconds": seconds, "decisions_ok": decisions_ok}
 
@@ -621,33 +802,17 @@ def concurrency_test(runner, out, scenarios):
     return res
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--bin", default=str(DEFAULT_BIN), help="loreproof binary (default: target/release/loreproof)")
-    ap.add_argument("--scenarios", default=str(SCENARIOS))
-    ap.add_argument("--out", default=None, help="run directory (default runs/eval-TIMESTAMP)")
-    ap.add_argument("--stop-after", default=None, help="stop after this scenario number")
-    ap.add_argument("--concurrency", choices=("yes", "no", "only"), default="yes",
-                    help="also run the concurrent-submission test (default yes); 'only' skips the scenarios")
-    a = ap.parse_args()
-
-    out = Path(a.out) if a.out else REPO / "runs" / time.strftime("eval-%Y%m%d-%H%M%S")
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    runner = Runner(Path(a.bin).resolve(), out)
-    if a.concurrency == "only":
-        res = concurrency_test(runner, out, a.scenarios)
-        (out / "results.json").write_text(json.dumps({"binary": str(a.bin), "concurrency": res}, indent=1))
-        return 0 if res["ok"] else 1
-    world = out / "world"
-    code, data, text, secs = runner.run("init", "init", world, GENESIS)
+def run_sequence(runner, out, scen_dir, world_name, stop_after):
+    """Apply one ordered sequence of scenarios to a fresh world; return (rows, replay result)."""
+    world = out / world_name
+    code, data, text, secs = runner.run(f"init-{world_name}", "init", world, GENESIS)
     if code != 0:
         print(f"init failed (exit {code}):\n{text[:2000]}", file=sys.stderr)
-        return 2
+        return None, None
     ctx = Context(runner, world)
 
-    dirs = sorted(p for p in Path(a.scenarios).iterdir() if p.is_dir() and re.match(r"^\d+[a-z]?-", p.name))
+    dirs = sorted((p for p in Path(scen_dir).iterdir() if p.is_dir() and re.match(r"^\d+[a-z]?-", p.name)),
+                  key=lambda p: (int(re.match(r"^\d+", p.name).group(0)), p.name))
     rows = []
     diverged = {}  # scenario number -> reason it cannot be relied on
     for sdir in dirs:
@@ -661,7 +826,8 @@ def main():
         labels = [(None, groups[0][1])] if kind == "single" else groups
         for order, steps in labels:
             test_id = num + (order or "")
-            expected = [v for st in steps for k, v in st["checks"] if k == "expect"]
+            expected = [v if k == "expect" else f"not {v}" for st in steps for k, v in st["checks"]
+                        if k in ("expect", "expect-not")]
             row = {"test": test_id, "slug": slug, "category": category, "known_difference": known,
                    "expected": " > ".join(expected) or "-"}
             if blocked:
@@ -691,21 +857,69 @@ def main():
                 diverged[num] = "had a different decision than expected"
             rows.append(row)
             print_row(row)
-            if a.stop_after and num == a.stop_after:
+            if stop_after and num == stop_after:
                 break
-        if a.stop_after and num == a.stop_after:
+        if stop_after and num == stop_after:
             break
 
-    code, data, text, secs = runner.run("replay", "replay", world)
+    code, data, text, secs = runner.run(f"replay-{world_name}", "replay", world)
     replay_ok = isinstance(data, dict) and data.get("state_reproduced") is True
     print()
-    print(f"replay: exit {code}, state reproduced: {replay_ok} ({secs:.1f}s)")
+    print(f"replay of {world_name}: exit {code}, state reproduced: {replay_ok} ({secs:.1f}s)")
     if not replay_ok:
         print(text[:2000])
+    return rows, {"world": str(world), "exit": code, "state_reproduced": replay_ok, "output": data}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--bin", default=str(DEFAULT_BIN), help="loreproof binary (default: target/release/loreproof)")
+    ap.add_argument("--scenarios", default=str(SCENARIOS), help="sequence 1 (default eval/scenarios)")
+    ap.add_argument("--scenarios2", default=str(SCENARIOS2), help="sequence 2 (default eval/scenarios/sequence-2)")
+    ap.add_argument("--sequence", choices=("1", "2", "all"), default="all",
+                    help="which ordered sequence to run, each on its own fresh world (default all)")
+    ap.add_argument("--out", default=None, help="run directory (default runs/eval-TIMESTAMP)")
+    ap.add_argument("--stop-after", default=None, help="stop after this scenario number")
+    ap.add_argument("--concurrency", choices=("yes", "no", "only"), default="yes",
+                    help="also run the concurrent-submission test (default yes); 'only' skips the scenarios")
+    a = ap.parse_args()
+
+    out = Path(a.out) if a.out else REPO / "runs" / time.strftime("eval-%Y%m%d-%H%M%S")
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    runner = Runner(Path(a.bin).resolve(), out)
+    if a.concurrency == "only":
+        res = concurrency_test(runner, out, a.scenarios)
+        (out / "results.json").write_text(json.dumps({"binary": str(a.bin), "concurrency": res}, indent=1))
+        return 0 if res["ok"] else 1
+
+    sequences = [("1", a.scenarios, "world"), ("2", a.scenarios2, "world-2")]
+    rows, replays = [], {}
+    for name, sdir, world_name in sequences:
+        if a.sequence not in ("all", name):
+            continue
+        print(f"\n== sequence {name}: {sdir}")
+        print_row.done = False
+        seq_rows, replay = run_sequence(runner, out, sdir, world_name, a.stop_after)
+        if seq_rows is None:
+            return 2
+        for r in seq_rows:
+            r["sequence"] = name
+        rows += seq_rows
+        replays[name] = replay
 
     counts = {}
     for r in rows:
         counts[r["match"]] = counts.get(r["match"], 0) + 1
+    print()
+    for name in replays:
+        sub = {}
+        for r in rows:
+            if r["sequence"] == name:
+                sub[r["match"]] = sub.get(r["match"], 0) + 1
+        print(f"sequence {name}:", ", ".join(f"{k} {v}" for k, v in sorted(sub.items())),
+              f"(of {sum(sub.values())} rows); replay reproduced: {replays[name]['state_reproduced']}")
     print("matches:", ", ".join(f"{k} {v}" for k, v in sorted(counts.items())), f"(of {len(rows)} rows)")
     for r in rows:
         if r["match"] not in ("yes", "skipped"):
@@ -713,9 +927,9 @@ def main():
             for st in r["steps"]:
                 for f in st["failures"]:
                     print(f"  {st['step']}: {f}")
-    result = {"binary": str(a.bin), "world": str(world), "rows": rows,
-              "replay": {"exit": code, "state_reproduced": replay_ok, "output": data}, "counts": counts}
-    ok = replay_ok and all(r["match"] in ("yes", "skipped") for r in rows)
+    result = {"binary": str(a.bin), "rows": rows, "replay": replays, "counts": counts}
+    ok = all(r["state_reproduced"] for r in replays.values()) and all(
+        r["match"] in ("yes", "skipped") for r in rows)
     if a.concurrency == "yes":
         result["concurrency"] = concurrency_test(runner, out, a.scenarios)
         ok = ok and result["concurrency"]["ok"]

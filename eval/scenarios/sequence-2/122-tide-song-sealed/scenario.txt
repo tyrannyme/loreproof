@@ -1,0 +1,10 @@
+title: The tide song, sealed
+submitter: agent:renna
+role: contributor
+category: markings
+tests: a new `sealed` unknown: its declaration and the facts that mention it are class B; a steward approves. Both candidates may ring Hollin (Wren is bell-born, Aurel attuned), so both stay feasible
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted
+feasible: trunk ?tide_singer wren_vane aurel_astel

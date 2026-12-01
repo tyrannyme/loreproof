@@ -1,0 +1,7 @@
+title: A song that names the bell, before any rule
+submitter: agent:renna
+role: contributor
+category: telling
+tests: an artifact naming "the Bell of Ommer" while no telling rule exists: accepted, class A (160 then adds the rule)
+expect: accepted
+class: A

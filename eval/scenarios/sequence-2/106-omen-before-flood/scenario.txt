@@ -1,0 +1,9 @@
+title: The flood omen
+submitter: agent:renna
+role: contributor
+category: choices
+tests: a choice in a `before` fact: the reader picks the year of Hobb's omen (118 to 121) and the omen came no later than the Flood. One witness must serve every value (kernel 3.5), so ?t_flood (in [110, 125], stored 116 by genesis) must be at least 121; that witness exists, so it is accepted, class A
+tests: the stored witness moves to ?t_flood >= 121 (read from verdict.json, the audit record)
+expect: accepted
+class: A
+witness: trunk ?t_flood >= 121

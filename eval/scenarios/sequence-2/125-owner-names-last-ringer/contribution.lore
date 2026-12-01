@@ -1,0 +1,8 @@
+@contribution
+title: Wren rang the last peal
+author: owner
+base: {HEAD}
+summary: The owner decides that Wren rang the last peal.
+
+@in trunk
+attended(wren_vane, ev_last_peal).

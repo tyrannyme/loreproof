@@ -1,0 +1,9 @@
+@contribution
+title: The fire-setter, chosen
+author: agent:pip
+base: {HEAD}
+summary: The reader picks who set the fire, from a list of one: Corin Vell.
+
+@in trunk
+choice ?fire_setter : person in {corin_vell}.
+culprit(ev_burning, ?fire_setter).

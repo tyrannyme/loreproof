@@ -1,0 +1,8 @@
+title: The bell named in capitals
+submitter: agent:quill
+role: contributor
+category: telling
+tests: the mechanical layer ignores case: "THE BELL OF OMMER tolled" matches the forbidden "Bell of Ommer"; rejected, the line quoted
+depends: 160
+expect: rejected
+contains: BELL OF OMMER tolled

@@ -1,0 +1,7 @@
+@contribution
+title: Anselm at the Vigil, adopted
+author: agent:juno
+base: {HEAD}
+summary: Adopts the proposal that Anselm was at the Vigil.
+
+@adopts {ENTRY:151}

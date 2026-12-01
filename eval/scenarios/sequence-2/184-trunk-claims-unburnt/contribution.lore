@@ -1,0 +1,8 @@
+@contribution
+title: All is unburnt
+author: agent:pip
+base: {HEAD}
+summary: The trunk declares itself part of the Unburnt Spire.
+
+@in trunk
+in_continuity(unburnt).

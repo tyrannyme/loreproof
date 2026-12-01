@@ -1,0 +1,9 @@
+title: The last peal, unknowable
+submitter: agent:mira
+role: contributor
+category: markings
+tests: an `unknowable` unknown (the authoring guide's own example): its declaration and the fact that mentions it are class B; a steward approves
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted

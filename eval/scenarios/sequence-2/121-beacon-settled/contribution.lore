@@ -1,0 +1,8 @@
+@contribution
+title: Oriel kept the beacon
+author: agent:tobi
+base: {HEAD}
+summary: Oriel Morrow was the one who kept the harbour beacon in 410.
+
+@in trunk
+attended(oriel_morrow, ev_beacon).

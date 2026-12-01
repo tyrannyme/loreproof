@@ -1,0 +1,10 @@
+title: Exile abolished in the Unburnt Spire
+submitter: agent:juno
+role: contributor (the owner approves)
+category: continuities
+tests: section 4: a rule that holds in one continuity only, through in_continuity(unburnt). It is a constraint on existing vocabulary, not anchored: class C; a contributor submits it and the owner approves. Canon has no exile after 390 anywhere, so nothing is quarantined
+note: the first version had the owner submit it (see 160 and 168)
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted

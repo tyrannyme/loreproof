@@ -1,0 +1,8 @@
+title: Pell as Harbor Reeve, sworn only in a proposal
+submitter: agent:tobi
+role: contributor
+category: proposals
+tests: attempt to satisfy a constraint with a proposal in the same contribution: Pell takes the Harbor Reeve's office in 365, and his joining the Salt Compact is only proposed. Proposals are not in the view, so unsworn_officer fires, kind missing, with the open absence member_at(pell_harrow,salt_compact,365): rejected
+expect: rejected
+constraint: unsworn_officer kind=missing
+open-absence: member_at(pell_harrow,salt_compact,365)

@@ -1,0 +1,11 @@
+title: Oriel kept the beacon
+submitter: agent:tobi
+role: contributor
+category: markings
+tests: settling an `undecided` unknown (adding a fact that may match attended(?beacon_keeper,ev_beacon)) is class B: the invitation is taken up with a steward's approval
+depends: 120
+expect: pending-steward
+class: B
+responsible: B attended(oriel_morrow,ev_beacon).
+step: review approve --as steward:sela
+expect: accepted

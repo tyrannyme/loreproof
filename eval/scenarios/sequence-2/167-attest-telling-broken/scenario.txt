@@ -1,0 +1,11 @@
+title: A telling verdict: broken
+role: reviewer
+category: telling
+tests: a second reviewer judges that "Old Ommer" names the bell: `broken`, with the sentence quoted. Section 14: a broken verdict makes the entry stale, with the rule and the quotation as the reason
+corrected: the first version wrote the verdict as `no_bell_name: broken: QUOTE`, a guess, since no document gives the --telling file's format; the program refused it ("broken needs the sentence quoted") and takes `RULE: broken "QUOTE"`. A format correction, not a verdict: the expectations are unchanged
+depends: 163
+step: attest @163 ommerfield.md attest-field.facts --as reviewer:ines --telling verdict.txt
+contains: attested
+contains: broken
+contains: Old Ommer, everyone knew, lay drowned.
+entry-status: @163 stale

@@ -1,0 +1,8 @@
+title: The same roll, unsettled
+submitter: agent:pip
+role: contributor
+category: claim-lines
+tests: the same negative line in an `unsettled` claim set: accepted, the line open
+expect: accepted
+class: A
+claim: pip_roll_b not attended(oriel_morrow,ev_wardens_oath) status=open

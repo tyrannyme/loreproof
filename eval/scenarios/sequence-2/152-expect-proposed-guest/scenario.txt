@@ -1,0 +1,8 @@
+title: A story that relies on a proposed guest
+submitter: agent:oskar
+role: contributor
+category: proposals
+tests: attempt to satisfy an expectation with a proposal: proposed statements are never part of a view and no expectation can read them (section 13), so attended(ezra_holm,ev_masque) does not hold: rejected
+depends: 150
+expect: rejected
+expectation-failure: attended(ezra_holm,ev_masque)

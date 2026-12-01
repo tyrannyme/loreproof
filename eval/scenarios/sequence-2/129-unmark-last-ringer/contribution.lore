@@ -1,0 +1,11 @@
+@contribution
+title: The last peal may be told
+author: agent:quill
+base: {HEAD}
+summary: Who rang the last peal is no longer unknowable; nobody has said yet.
+
+@retract trunk
+unknown ?last_ringer : person in {wren_vane, oriel_morrow} unknowable.
+
+@in trunk
+unknown ?last_ringer : person in {wren_vane, oriel_morrow}.

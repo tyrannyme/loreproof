@@ -1,0 +1,11 @@
+title: Retiring the Harrowed ending
+submitter: agent:mira
+role: contributor
+category: continuities
+tests: section 4 and 7: retiring a continuity is class C; on the owner's approval, `harrowed` and its descendant are retired and the entry that created them stays in the log with the status `retired`
+depends: 185
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted
+entry-status: @185 retired

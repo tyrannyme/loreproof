@@ -1,0 +1,9 @@
+@contribution
+title: A wake in the deep branch
+author: agent:pip
+base: {HEAD}
+summary: A wake at Saltgate in 409, below the Harrowed ending.
+
+@in harrowed_deep
+entity ev_harrow_wake : event.
+happened(ev_harrow_wake, saltgate, 409).

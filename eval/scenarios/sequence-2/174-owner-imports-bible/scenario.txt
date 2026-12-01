@@ -1,0 +1,12 @@
+title: The owner imports the old bible
+submitter: owner
+role: owner
+category: provenance
+tests: section 15: the owner may attribute to anyone, "which is how an existing bible is imported with its history"; two `@by` sections, each attributing what follows it up to the next. Facts only: class A
+depends: 170
+expect: accepted
+class: A
+step: run history 'attended(wren_vane, ev_lamp_fair)'
+history: attended(wren_vane,ev_lamp_fair) attributed_to=agent:hollis_scribe date=1999-05-01
+step: run history 'attended(oriel_morrow, ev_lamp_fair)'
+history: attended(oriel_morrow,ev_lamp_fair) attributed_to=steward:sela date=2001-02-03

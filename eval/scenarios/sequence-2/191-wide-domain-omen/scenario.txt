@@ -1,0 +1,18 @@
+title: An omen in an unknown year of two billion
+submitter: agent:tobi
+role: contributor
+category: reads
+tests: an unknown whose domain is very wide ([-1000000000, 1000000000]); class A, accepted
+tests: section 5 item 3: whether an answer holds for every completion "is decided without enumerating values, so the size of a domain never matters": reads answer normally. The base fact is shown with its unknown; a ground query that holds for one value only is left out and counted, hanging on ?t_far; `unknowns` lists it
+expect: accepted
+class: A
+step: run query 'happened(ev_far_omen, P, T)'
+exit: 0
+answer: P=isle_orm,T=?t_far assurance=proved
+step: run query 'happened(E, isle_orm, 5)'
+exit: 0
+no-answer: E=ev_far_omen
+left-out: >=1 hangs_on=?t_far
+step: run unknowns
+exit: 0
+contains: ?t_far

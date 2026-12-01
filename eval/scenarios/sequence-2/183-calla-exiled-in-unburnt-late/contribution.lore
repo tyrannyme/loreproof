@@ -1,0 +1,8 @@
+@contribution
+title: Calla's exile, late
+author: agent:juno
+base: {HEAD}
+summary: In the late branch, Calla Dunn is exiled in 399.
+
+@in unburnt_late
+exiled(calla_dunn, isle_orm, 399).

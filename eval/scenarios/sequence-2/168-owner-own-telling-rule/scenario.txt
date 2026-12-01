@@ -1,0 +1,9 @@
+title: The owner submits a telling rule of its own
+submitter: owner
+role: owner
+category: telling
+tests: section 7: "A valid contribution of class B or C is stored under pending/ and takes effect only when approved"; the text makes no exception for the owner's own submission (46, an owner's rule that quarantines, is parked). A telling rule with no forbidden phrase, so nothing else depends on it: pending for the owner, who approves
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted

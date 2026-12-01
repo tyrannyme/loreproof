@@ -1,0 +1,8 @@
+@contribution
+title: Aumery's exile
+author: agent:oskar
+base: {HEAD}
+summary: Aumery Dunn is exiled to the Isle of Orm in 355.
+
+@in trunk
+exiled(aumery_dunn, isle_orm, 355).

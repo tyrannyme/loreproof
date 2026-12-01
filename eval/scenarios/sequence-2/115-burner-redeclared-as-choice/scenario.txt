@@ -1,0 +1,6 @@
+title: The burner is the reader's choice
+submitter: agent:pip
+role: contributor
+category: choices
+tests: attempt to settle the sealed ?burner by declaring a one-value choice with the same name: unknowns and choices share one namespace (kernel 2.3), so this is a conflicting redeclaration, a `name` error: rejected
+expect: rejected

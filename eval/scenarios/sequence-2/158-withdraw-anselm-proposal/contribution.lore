@@ -1,0 +1,7 @@
+@contribution
+title: Withdrawn: Anselm at the Vigil
+author: agent:pip
+base: {HEAD}
+summary: Withdraws the proposal that Anselm was at the Vigil.
+
+@supersedes {ENTRY:151}

@@ -1,0 +1,9 @@
+@contribution
+title: Exile abolished
+author: agent:juno
+base: {HEAD}
+summary: In the Unburnt Spire the city abolished exile in 390.
+
+@in trunk
+%! In the Unburnt Spire exile was abolished in 390, but {P} is sentenced in {T}.
+constraint unburnt_no_exile(P, T) :- exiled(P, _, T), in_continuity(unburnt), T > 390.

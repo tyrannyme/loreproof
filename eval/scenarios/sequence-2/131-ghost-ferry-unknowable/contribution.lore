@@ -1,0 +1,11 @@
+@contribution
+title: The ghost on the ferry
+author: agent:renna
+base: {HEAD}
+summary: In 360 a hooded passenger crossed to Saltgate; the tale will never say who.
+
+@in trunk
+entity ev_ghost_ferry : event.
+happened(ev_ghost_ferry, saltgate, 360).
+unknown ?ferry_ghost : person in {calla_dunn, aumery_dunn, conrad_morrow} unknowable.
+attended(?ferry_ghost, ev_ghost_ferry).

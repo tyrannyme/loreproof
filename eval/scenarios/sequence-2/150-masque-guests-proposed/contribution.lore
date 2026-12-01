@@ -1,0 +1,11 @@
+@contribution
+title: Guests at the Masque
+author: agent:mira
+base: {HEAD}
+summary: Offered for the bible: Pell Harrow and young Ezra Holm were at the Masque of 371.
+date: 2026-11-30
+
+@proposed trunk
+@by agent:mira on 2026-11-28 from the harbour notes
+attended(pell_harrow, ev_masque).
+attended(ezra_holm, ev_masque).

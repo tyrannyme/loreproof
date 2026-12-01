@@ -1,0 +1,12 @@
+title: Aumery exiled too
+submitter: agent:oskar
+role: contributor
+category: markings
+tests: narrowing an `unknowable` unknown to its last candidate: with Aumery exiled in 355 as well, only Calla Dunn can be the ghost. Section 5 item 4 defines settling as retracting a fact or declaration, or adding a fact that may match; this does none of those, so by the letter it is narrowing, class B, and a steward can approve it
+note: by the letter, canon now says who the ghost was, which an `unknowable` unknown must never allow (see FINDINGS); the expectation follows the letter
+depends: 132
+expect: pending-steward
+class: B
+narrowing: ?ferry_ghost aumery_dunn
+step: review approve --as steward:sela
+expect: accepted

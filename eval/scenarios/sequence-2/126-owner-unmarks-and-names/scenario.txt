@@ -1,0 +1,7 @@
+title: The owner unmarks and names in one step
+submitter: owner
+role: owner
+category: markings
+tests: the one-step way out is refused: retracting the `unknowable` marking must be "a relaxation the owner must approve on its own" (5 item 4); here the same contribution also settles the unknown, so it is rejected (and the retraction of the declaration is itself settling by the definition in 5 item 4)
+depends: 124
+expect: rejected

@@ -1,0 +1,34 @@
+title: Answers that hold for some completions only
+role: reader
+category: reads
+tests: section 5 item 3: an answer that holds for some completions only is left out and counted with what it hangs on. Wren's other parent is ?wren_parent in {tamas_reed, aurel_astel}: ancestor(gil_reed, wren_vane) holds if it is Tamas, ancestor(aurel_astel, wren_vane) if it is Aurel
+tests: no output may let the witness be inferred: the two ground queries must be reported alike (left out, one each, hanging on ?wren_parent), whichever candidate the stored witness holds
+tests: the open query shows the certain ancestors (Halcyon, through the Vane line) and ?wren_parent itself, never Tamas or Aurel
+tests: (added after the first run, before running these steps) the count must not depend on the witness either: ancestors of Wren who are also ancestors of Tamas (Gil, Morwen: 2) and of Aurel (Mira, Hester, Cal, Jory, Edwin, Marek, Ottilie, Bram, Liesel, Oswin: 10) each hold for some completions only, so the two symmetric queries leave out 2 and 10 whichever candidate the stored witness holds
+corrected: the first version required `proved` for A=halcyon_vane without `--prove`. Section 5 item 3 shows an answer whose justification has no unknown without needing a certificate, and the certificate minimum of section 5 covers violations, claims and expectations, not query answers; `query --prove` asks for certificates. Mistaken expectation (over-specified): the plain query asserts no assurance, a `--prove` step asserts `proved`
+step: run query 'ancestor(gil_reed, wren_vane)'
+exit: 0
+answers: 0
+left-out: 1 hangs_on=?wren_parent
+step: run query 'ancestor(aurel_astel, wren_vane)'
+exit: 0
+answers: 0
+left-out: 1 hangs_on=?wren_parent
+step: run query 'ancestor(A, wren_vane)'
+exit: 0
+answer: A=halcyon_vane
+answer: A=?wren_parent
+no-answer: A=tamas_reed
+no-answer: A=aurel_astel
+left-out: >=1 hangs_on=?wren_parent
+step: run query 'ancestor(A, wren_vane)' --prove
+exit: 0
+answer: A=halcyon_vane assurance=proved
+step: run query 'ancestor(A, wren_vane), ancestor(A, tamas_reed)'
+exit: 0
+answers: 0
+left-out: 2 hangs_on=?wren_parent
+step: run query 'ancestor(A, wren_vane), ancestor(A, aurel_astel)'
+exit: 0
+answers: 0
+left-out: 10 hangs_on=?wren_parent

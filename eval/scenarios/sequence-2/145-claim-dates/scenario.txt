@@ -1,0 +1,10 @@
+title: A rumour held from 405 to 409
+submitter: agent:tobi
+role: contributor
+category: claim-lines
+tests: section 6: claim_from and claim_until are ordinary facts in the continuity (prelude predicates), class A; reports show them
+expect: accepted
+class: A
+step: status
+claimset-contains: tobi_rumour 405
+claimset-contains: tobi_rumour 409

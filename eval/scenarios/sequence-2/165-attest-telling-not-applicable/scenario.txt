@@ -1,0 +1,10 @@
+title: A telling verdict: not applicable
+role: reviewer
+category: telling
+tests: section 14, judgement layer: `attest --telling FILE` records a reviewer's verdict per telling rule for one artifact, with the word `attested`; `not applicable` changes no status
+note: the format of the --telling FILE is not specified anywhere (see FINDINGS); the file here is `RULE: VERDICT`, with `RULE: broken "QUOTE"` for a broken verdict (167), the form the program accepts
+depends: 163
+step: attest @163 harbour-list.md attest-list.facts --as reviewer:hal --telling verdict.txt
+contains: attested
+contains: not applicable
+entry-status: @163 active

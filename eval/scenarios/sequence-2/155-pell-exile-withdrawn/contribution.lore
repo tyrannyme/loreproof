@@ -1,0 +1,7 @@
+@contribution
+title: Pell's exile withdrawn
+author: agent:tobi
+base: {HEAD}
+summary: Withdraws the exile of Pell Harrow.
+
+@supersedes {ENTRY:154}

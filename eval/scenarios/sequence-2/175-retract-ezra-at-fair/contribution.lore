@@ -1,0 +1,8 @@
+@contribution
+title: Ezra stayed home
+author: agent:juno
+base: {HEAD}
+summary: Retracts Ezra Holm's presence at the lamp fair.
+
+@retract trunk
+attended(ezra_holm, ev_lamp_fair).

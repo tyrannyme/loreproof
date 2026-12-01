@@ -1,0 +1,8 @@
+@contribution
+title: No epilogues
+author: owner
+base: {HEAD}
+summary: A rule for the telling: no story ends with an epilogue that says what became of everyone.
+
+@telling no_epilogue
+text: No story ends with an epilogue that says what became of everyone.

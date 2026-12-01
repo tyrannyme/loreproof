@@ -1,0 +1,11 @@
+@contribution
+title: The burner, retold as a choice
+author: agent:pip
+base: {HEAD}
+summary: Who burned the Spire becomes the reader's choice, with one candidate.
+
+@retract trunk
+unknown ?burner : person in {sabeth_morrow, ilse_crane, corin_vell} sealed.
+
+@in trunk
+choice ?burner : person in {corin_vell}.

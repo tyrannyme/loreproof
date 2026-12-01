@@ -1,0 +1,7 @@
+@contribution
+title: Retire the Harrowed city
+author: agent:mira
+base: {HEAD}
+summary: The Harrowed ending is dropped from the world.
+
+@retire harrowed

@@ -1,0 +1,8 @@
+title: The flood in the year of the dream
+submitter: agent:oskar
+role: contributor
+category: choices
+tests: attempt to make an unknown follow a choice: before(?t_dream, ?t_flood, 0) and before(?t_flood, ?t_dream, 0) make the Flood fall in the chosen year. For each value alone a witness exists, but one witness must serve every value (kernel 3.5, system-spec 12: "a world in which what is unknown depends on what is chosen needs separate continuities"), so none exists: rejected
+tests: which assignment is reported depends on the witness the search ends on, so only the constraint is asserted
+expect: rejected
+constraint: before_violated

@@ -1,0 +1,12 @@
+title: Conrad exiled before the crossing
+submitter: agent:oskar
+role: contributor
+category: markings
+tests: narrowing an `unknowable` entity-valued unknown: exiling Conrad in 355 makes ?ferry_ghost = conrad_morrow an exile_breach, so the candidate is eliminated. Section 7: "any contribution that narrows a sealed or unknowable unknown" is class B, and the narrowing is reported; the steward approves
+note: section 5 item 6 computes feasible candidates only for sealed unknowns; section 7 needs them for unknowable ones too to class this (see FINDINGS)
+depends: 131
+expect: pending-steward
+class: B
+narrowing: ?ferry_ghost conrad_morrow
+step: review approve --as steward:sela
+expect: accepted

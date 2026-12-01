@@ -1,0 +1,22 @@
+@contribution
+title: Ezra's letters
+author: agent:mira
+base: {HEAD}
+summary: Letters Ezra Holm wrote in 405, full of guesses about who was where.
+
+@claims ezra_letters in trunk standing unsettled
+not rang(aurel_astel, bell_ommer, ev_vigil).
+not attended(anselm_crane, ev_masque).
+not attended(wren_vane, ev_vigil).
+not attended(oriel_morrow, ev_masque).
+attended(wren_vane, ev_masque) or attended(aurel_astel, ev_masque).
+attended(anselm_crane, ev_masque) or attended(talia_morrow, ev_vigil).
+attended(anselm_crane, ev_masque) or attended(oriel_morrow, ev_masque).
+attended(aurel_astel, ev_masque) if attended(oriel_morrow, ev_vigil).
+attended(oriel_morrow, ev_masque) if attended(anselm_crane, ev_masque).
+attended(anselm_crane, ev_masque) if attended(wren_vane, ev_vigil).
+attended(oriel_morrow, ev_masque) if attended(wren_vane, ev_vigil).
+attended(anselm_crane, ev_masque) if attended(wren_vane, ev_vigil), not attended(talia_morrow, ev_vigil).
+
+@in trunk
+wrote(ezra_holm, ezra_letters, 405).

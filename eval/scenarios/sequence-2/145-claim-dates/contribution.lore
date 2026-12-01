@@ -1,0 +1,13 @@
+@contribution
+title: Ezra's passing rumour
+author: agent:tobi
+base: {HEAD}
+summary: Ezra Holm believed from 405 to 409 that Oriel was at the Masque.
+
+@claims tobi_rumour in trunk standing unsettled
+attended(oriel_morrow, ev_masque).
+
+@in trunk
+holds_belief(ezra_holm, tobi_rumour, 405).
+claim_from(tobi_rumour, 405).
+claim_until(tobi_rumour, 409).

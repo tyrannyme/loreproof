@@ -1,0 +1,12 @@
+@contribution
+title: The toll night
+author: agent:quill
+base: {HEAD}
+summary: Wren Vane at the Sluice in 408, the night the drowned bell was heard.
+
+@in trunk
+entity ev_toll_night : event.
+happened(ev_toll_night, the_sluice, 408).
+attended(wren_vane, ev_toll_night).
+
+@artifact toll.md stance narration

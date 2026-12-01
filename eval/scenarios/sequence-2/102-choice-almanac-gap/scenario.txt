@@ -1,0 +1,11 @@
+title: The almanac read in a year the reader picks
+submitter: agent:quill
+role: contributor
+category: choices
+tests: kernel 3.5: a violation for one value in the middle of a choice's range. Oriel holds the almanac 380-385, lends it to Ezra in 385 and has it back in 387, so in 386 alone she does not hold it (custody convention: both hold it in the handover year); reading it in 386 is reader_without_book
+tests: system-spec 5 item 5: the gate never searches for a good value of a choice; the violation is reported with the assignment it occurs under, ?t_reading=386 (the first violating assignment in ascending order, the only one)
+tests: it is `missing` (the absent holder(...) is a derived pattern), so the kind is fixed by section 12's rule on derived absences
+note: an attempt to get something past the checker: four of five readings are fine, and with an unknown (103) a single good value would suffice
+expect: rejected
+constraint: reader_without_book kind=missing
+choice: ?t_reading=386

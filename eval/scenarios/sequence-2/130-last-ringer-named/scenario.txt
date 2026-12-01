@@ -1,0 +1,8 @@
+title: Wren rang the last peal
+submitter: agent:quill
+role: contributor
+category: markings
+tests: the second step: ?last_ringer is now unmarked, so a fact that may match one mentioning it is an ordinary fact, class A
+depends: 129
+expect: accepted
+class: A

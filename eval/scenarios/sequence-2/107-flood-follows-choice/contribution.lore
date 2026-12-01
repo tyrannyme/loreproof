@@ -1,0 +1,12 @@
+@contribution
+title: The dream of the flood
+author: agent:oskar
+base: {HEAD}
+summary: The reader chooses the year of the bell-dream, and the Great Flood comes that same year.
+
+@in trunk
+entity ev_bell_dream : event.
+choice ?t_dream : time in [119, 122].
+happened(ev_bell_dream, drowned_quarter, ?t_dream).
+before(?t_dream, ?t_flood, 0).
+before(?t_flood, ?t_dream, 0).
