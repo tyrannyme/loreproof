@@ -119,6 +119,16 @@ fn before(canon: &Canon) -> Before {
     b
 }
 
+/// Every unknown's and choice's marking in canon (the last declaration of each name).
+pub fn marks(canon: &Canon) -> BTreeMap<String, Marking> {
+    before(canon).marks
+}
+
+/// Whether a statement's text mentions the unknown or choice `u` (`?name`, not as the prefix of a longer name).
+fn mentions(text: &str, u: &str) -> bool {
+    text.match_indices(u).any(|(i, _)| !text[i + u.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+}
+
 fn unknowns(args: &[Term]) -> Vec<&str> {
     args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.as_str()) } else { None }).collect()
 }
@@ -265,12 +275,32 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
             }
         }
     }
+    // Whether this contribution adds, retracts or expects anything that mentions `u` besides its declaration.
+    let touches = |u: &str| -> bool {
+        let other = |s: &Stmt| !matches!(s, Stmt::Symbol(x, ..) if x == u) && mentions(&s.to_string(), u);
+        c.sections.iter().any(|s| match s {
+            Section::In { stmts, excludes, .. } => stmts.iter().chain(excludes).any(|x| other(&x.stmt)),
+            Section::Retract { stmts, .. } => stmts.iter().any(|x| other(&x.stmt)),
+            Section::Supersedes { entry, .. } => {
+                canon.stmts.iter().filter(|x| x.owner == *entry && x.retracted.is_none()).any(|x| other(&x.src.stmt))
+            }
+            Section::Expect { items, .. } => items.iter().any(|e| mentions(&e.atom.to_string(), u)),
+            _ => false,
+        })
+    };
     // An existing unknown whose declaration is retracted and declared again with the same type and domain: only its
-    // marking or kind changes (the new marking), which settles nothing.
-    let reshaped = |u: &str| -> Option<Marking> {
+    // marking or kind changes (the new marking), which settles nothing (spec 5, item 4). A changed marking counts only
+    // when the contribution does nothing else to the unknown; otherwise retracting the declaration is settling.
+    let redeclared = |u: &str| -> Option<Marking> {
         let (ty, d) = b.domains.get(u)?;
         declared.get(u).filter(|x| &x.0 == ty && &x.1 == d).map(|x| x.2)
     };
+    // A marking changed together with something else that mentions the unknown.
+    let not_only = |u: &str| -> bool {
+        let old = b.marks.get(u).copied().unwrap_or(Marking::Unmarked);
+        redeclared(u).is_some_and(|new| new != old && !new.is_choice() && !old.is_choice()) && touches(u)
+    };
+    let reshaped = |u: &str| -> Option<Marking> { redeclared(u).filter(|_| !not_only(u)) };
     let retracted_decls: BTreeSet<String> = c
         .sections
         .iter()
@@ -286,7 +316,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     // Unknowable unknowns whose marking this contribution retracts.
     let unmarking: BTreeSet<String> = retracted_decls
         .iter()
-        .filter(|u| b.marks.get(*u) == Some(&Marking::Unknowable) && reshaped(u).is_some_and(|m| m != Marking::Unknowable))
+        .filter(|u| b.marks.get(*u) == Some(&Marking::Unknowable) && redeclared(u).is_some_and(|m| m != Marking::Unknowable))
         .cloned()
         .collect();
     // Predicates that anchor a constraint: new base predicates, and new derived ones every rule of which has a positive
@@ -377,7 +407,15 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                     src,
                     u,
                     old,
-                    format!("{what} the declaration of {}{u}", if old == Marking::Sealed { "sealed " } else { "" }),
+                    format!(
+                        "{what} the declaration of {}{u}{}",
+                        if old == Marking::Sealed { "sealed " } else { "" },
+                        if not_only(u) {
+                            " and declares it again with another marking, while this contribution also adds, retracts or expects something that mentions it (so it does not change the marking alone)"
+                        } else {
+                            ""
+                        }
+                    ),
                     forbid,
                 ) {
                     Some(x) => out.push(x),

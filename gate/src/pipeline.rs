@@ -129,7 +129,7 @@ pub struct Narrowing {
 }
 
 impl Narrowing {
-    /// `sealed` or `unknowable`.
+    /// `sealed`, `unknowable` or `undecided`.
     pub fn marking(&self) -> &str {
         if self.marking.is_empty() {
             "sealed"
@@ -137,6 +137,73 @@ impl Narrowing {
             &self.marking
         }
     }
+    /// The class it needs (spec 5, item 4; spec 7). Narrowing a sealed unknown to two or more feasible candidates
+    /// needs a steward, and to a single one settles it, which needs the owner; narrowing an undecided unknown is
+    /// recorded only when it leaves one candidate, which settles it (a steward). Narrowing an unknowable unknown is
+    /// rejected at every class (`Narrowing::forbidden`); its reason is class C, like any settling of one.
+    pub fn reason(&self) -> Reason {
+        let gone: Vec<&str> = self.before.iter().filter(|b| !self.after.contains(b)).map(String::as_str).collect();
+        let gone = format!("eliminates the candidate(s) {}", gone.join(", "));
+        let left = self.after.join(", ");
+        let u = &self.unknown;
+        let (class, reason) = match (self.marking(), self.after.len()) {
+            ("unknowable", _) => (Class::C, format!("{gone}: narrows unknowable {u}, which no class allows")),
+            ("undecided", _) => {
+                (Class::B, format!("{gone}, leaving only {left}: settles undecided {u} (an invitation: a steward may approve it)"))
+            }
+            (_, 1) => (
+                Class::C,
+                format!("{gone}, leaving only {left}: narrowing a sealed unknown to one candidate settles it, which only the owner may do"),
+            ),
+            _ => (Class::B, gone),
+        };
+        Reason { class, line: 0, statement: format!("narrows {} {} in {}", self.marking(), self.unknown, self.continuity), reason }
+    }
+    /// The rejection of narrowing an unknowable unknown (spec 5, item 4), which names the way out; `None` otherwise.
+    pub fn forbidden(&self) -> Option<String> {
+        (self.marking() == "unknowable").then(|| {
+            let gone: Vec<&str> = self.before.iter().filter(|b| !self.after.contains(b)).map(String::as_str).collect();
+            format!(
+                "in {}: this rules out {} as {} (feasible before: {}; after: {}). {} is unknowable: canon must never state it, and each candidate ruled out is part of stating it, so narrowing it is rejected at every class, the owner's included. The only way out is to retract the marking first (retract the declaration and declare it again without unknowable), in a contribution of its own that the owner approves (class C)",
+                self.continuity,
+                gone.join(", "),
+                self.unknown,
+                self.before.join(", "),
+                self.after.join(", "),
+                self.unknown
+            )
+        })
+    }
+}
+
+/// Why an expectation that hangs on the unknowns `names` fails (spec 8), the same whichever value the stored witness
+/// holds. A sealed or unknowable unknown (by its marking now, or before this contribution) that the entry declares
+/// itself may still not be relied on; any other unknown may not be relied on by an entry that does not declare it.
+/// `who` names the entry (`this contribution`, `entry 5`) and `own` the unknowns it declares.
+fn hangs_note(names: &[String], view: &View, prior: &BTreeMap<String, Marking>, own: &BTreeSet<String>, who: &str) -> String {
+    let marking = |n: &str| {
+        let now = view.sym(n).map(|k| Marking::of(&view.syms[k]));
+        [now, prior.get(n).copied()].into_iter().flatten().filter(|m| m.protected()).max()
+    };
+    let (mine, others): (Vec<&String>, Vec<&String>) = names.iter().partition(|n| own.contains(*n) && marking(n).is_some());
+    let mut parts = vec![];
+    if !others.is_empty() {
+        let list: Vec<&str> = others.iter().map(|s| s.as_str()).collect();
+        parts.push(format!(
+            "whether it holds depends on {}, which {who} does not declare; canon leaves {} open, so an artifact cannot rely on it either way",
+            list.join(", "),
+            if others.len() == 1 { "it" } else { "them" }
+        ));
+    }
+    if !mine.is_empty() {
+        let words: Vec<String> = mine.iter().map(|n| format!("{} {n}", marking(n).map_or("", |m| m.word()))).collect();
+        parts.push(format!(
+            "{} on the value of {}, which {who} declares itself; an expectation must not hang on the value of a sealed or unknowable unknown at all, not even its own, since relying on one value would settle it",
+            if others.is_empty() { "whether it holds depends" } else { "it also depends" },
+            words.join(", ")
+        ));
+    }
+    parts.join("; ")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -385,6 +452,8 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let c = input.contrib;
     // With adopted statements as its own (spec 13).
     let cx = &world.canon.expand_adoptions(c);
+    // Every unknown's marking before this contribution: what it changes from (spec 5, item 4).
+    let prior = authority::marks(&world.canon);
     let mut cand = world.canon.clone();
     let pre_reasons = authority::classify(&world.canon, c, me, input.author, false);
     let mut out = rejected(head, authority::class_of(&pre_reasons), pre_reasons);
@@ -578,7 +647,8 @@ pub fn run(world: &World, input: Input) -> Outcome {
     }
     // Spec 8: no expectation may hang on unknowns its owner does not declare; at submission that rejects this
     // contribution's own, and for accepted entries it is a failure, so that no status reveals the witness.
-    let declared = |o: u32| -> BTreeSet<String> {
+    // The unknowns an entry declares, whatever their marking.
+    let declared_by = |o: u32| -> BTreeSet<String> {
         if o == me {
             return own_unks.clone();
         }
@@ -587,6 +657,16 @@ pub fn run(world: &World, input: Input) -> Outcome {
             .filter(|s| s.owner == o)
             .filter_map(|s| Marking::of_stmt(&s.src.stmt).filter(|m| !m.1.is_choice()).map(|m| m.0.to_string()))
             .collect()
+    };
+    // The unknowns whose values are an entry's to choose: an unknown that was sealed or unknowable before this
+    // contribution is not, whatever marking it declares it again with (`demonstrate` leaves out the ones sealed or
+    // unknowable now).
+    let declared = |o: u32| -> BTreeSet<String> {
+        let mut d = declared_by(o);
+        if o == me {
+            d.retain(|u| !prior.get(u).is_some_and(|m| m.protected()));
+        }
+        d
     };
     // Certificates of the positive expectations, from their justifications in each continuity's model.
     let mut exp_certs: BTreeMap<(usize, usize), Option<String>> = BTreeMap::new();
@@ -619,12 +699,11 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     rule_problems.push(Problem {
                         line: e.item.line,
                         message: format!(
-                            "expectation {me}.{} in {} `{}`: whether it holds depends on {}, which this contribution does not declare; canon leaves {} open, so an artifact cannot rely on it either way",
+                            "expectation {me}.{} in {} `{}`: {}",
                             e.index,
                             ev.name,
                             e.item.text,
-                            names.join(", "),
-                            if names.len() == 1 { "it" } else { "them" }
+                            hangs_note(names, &ev.view, &prior, &own_unks, "this contribution")
                         ),
                     });
                 }
@@ -682,11 +761,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
             if let Some(crate::demo::Found::Hangs(names)) = found.get(&i) {
                 // The same report whichever value the stored witness holds.
                 st.holds = false;
-                st.note = format!(
-                    "whether it holds depends on {}, which entry {} does not declare; canon leaves that open",
-                    names.join(", "),
-                    e.owner
-                );
+                st.note = hangs_note(names, &ev.view, &prior, &declared_by(e.owner), &format!("entry {}", e.owner));
                 stale_reasons.entry(e.owner).or_default().push((
                     ev.name.clone(),
                     format!("expectation {}.{} ({}) {}", e.owner, e.index, e.item.text, st.note),
@@ -823,9 +898,19 @@ pub fn run(world: &World, input: Input) -> Outcome {
             }
             derived.claims.push(rep);
         }
-        // Sealed entity-valued unknowns: which candidates remain feasible (spec 5).
+        // Marked entity-valued unknowns: which candidates remain feasible (spec 5, items 4 and 6). The marking that
+        // counts is the stricter of the one before this contribution and the one after it, so that a contribution that
+        // changes the marking cannot also narrow the unknown under the weaker one.
         let none = |_: &Violation| false;
-        for u in ev.view.syms.iter().filter(|u| crate::open::Marking::of(u).protected()) {
+        for u in ev.view.syms.iter() {
+            let now = Marking::of(u);
+            let m = match prior.get(&u.name) {
+                Some(old) if !now.is_choice() && !old.is_choice() => now.max(*old),
+                _ => now,
+            };
+            if !(m.protected() || m == Marking::Undecided) {
+                continue;
+            }
             let Dom::Set(cands) = &u.dom else { continue };
             let mut after = vec![];
             for &cid in cands {
@@ -843,19 +928,24 @@ pub fn run(world: &World, input: Input) -> Outcome {
             if after.is_empty() {
                 rule_problems.push(Problem {
                     line: 0,
-                    message: format!("in {}: no candidate of the {} unknown {} remains feasible", ev.name, Marking::of(u).word(), u.name),
+                    message: format!("in {}: no candidate of the {} unknown {} remains feasible", ev.name, m.word(), u.name),
                 });
             }
-            if let Some(before) = world.derived.feasible.get(&ev.name).and_then(|m| m.get(&u.name)) {
-                if before.iter().any(|b| !after.contains(b)) {
-                    let m = Marking::of(u);
-                    out.narrowing.push(Narrowing {
+            if let Some(before) = world.derived.feasible.get(&ev.name).and_then(|f| f.get(&u.name)) {
+                // An undecided unknown is settled only when one candidate is left (spec 5, item 4).
+                let counts = m.protected() || (after.len() == 1 && before.len() > 1);
+                if before.iter().any(|b| !after.contains(b)) && counts {
+                    let nw = Narrowing {
                         continuity: ev.name.clone(),
                         unknown: u.name.clone(),
                         before: before.clone(),
                         after: after.clone(),
                         marking: if m == Marking::Sealed { String::new() } else { m.word().into() },
-                    });
+                    };
+                    if let Some(message) = nw.forbidden().filter(|_| !after.is_empty()) {
+                        rule_problems.push(Problem { line: 0, message });
+                    }
+                    out.narrowing.push(nw);
                 }
             }
             derived.feasible.entry(ev.name.clone()).or_default().insert(u.name.clone(), after);
@@ -893,6 +983,9 @@ pub fn run(world: &World, input: Input) -> Outcome {
     }
     if !out.proof_failures.is_empty() || !out.problems.is_empty() {
         out.claims = derived.claims.into_iter().filter(|r| r.entry == me).collect();
+        // A rejection still shows what narrowing would need (an unknowable unknown's: no class allows it).
+        out.class_reasons.extend(out.narrowing.iter().map(Narrowing::reason));
+        out.class = authority::class_of(&out.class_reasons);
         return out;
     }
     // Statuses of everything else (spec 8).
@@ -923,15 +1016,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     // Final class: supersession of one's own entries is class A when nothing else depended on them.
     let own_free = quarantined.is_empty() && stale.is_empty();
     let mut reasons = authority::classify(&world.canon, c, me, input.author, own_free);
-    for nw in &out.narrowing {
-        let gone: Vec<&str> = nw.before.iter().filter(|b| !nw.after.contains(b)).map(String::as_str).collect();
-        reasons.push(Reason {
-            class: Class::B,
-            line: 0,
-            statement: format!("narrows {} {} in {}", nw.marking(), nw.unknown, nw.continuity),
-            reason: format!("eliminates the candidate(s) {}", gone.join(", ")),
-        });
-    }
+    reasons.extend(out.narrowing.iter().map(Narrowing::reason));
     let class = authority::class_of(&reasons);
     let approvals: Vec<String> = input.approvals.iter().map(|a| a.by.clone()).collect();
     let mut ok = authority::approved(class, input.author, &approvals);
@@ -940,9 +1025,19 @@ pub fn run(world: &World, input: Input) -> Outcome {
     if ok && input.replay.is_none() && !quarantined.is_empty() && input.approvals.is_empty() {
         ok = false;
         out.notes.push(format!(
-            "it would quarantine {} entr{}: it takes effect only when approved with loreproof review",
+            "it would quarantine {} entr{}: it takes effect only when approved with loreproof review{}",
             quarantined.len(),
-            if quarantined.len() == 1 { "y" } else { "ies" }
+            if quarantined.len() == 1 { "y" } else { "ies" },
+            if input.author == "owner" {
+                " (the owner's own submission is its own approval at every class, except a revision that would quarantine other entries: that is parked, so that what it removes is seen before it is confirmed)"
+            } else {
+                ""
+            }
+        ));
+    } else if ok && input.replay.is_none() && class > Class::A && input.author == "owner" && input.approvals.is_empty() {
+        out.notes.push(format!(
+            "class {}: the owner's own submission is its own approval, so it is applied at once (it quarantines nothing)",
+            class.word()
         ));
     }
     if let Some(rec) = input.replay {
@@ -1115,15 +1210,7 @@ pub fn recheck(world: World, c: &Contribution, rec: &Verdict) -> Result<(World, 
         cand.entries[r as usize - 1].status = Status::Active;
     }
     let mut reasons = authority::classify(&before, c, me, &rec.author, rec.quarantined.is_empty() && rec.stale.is_empty());
-    for nw in &rec.narrowing {
-        let gone: Vec<&str> = nw.before.iter().filter(|b| !nw.after.contains(b)).map(String::as_str).collect();
-        reasons.push(Reason {
-            class: Class::B,
-            line: 0,
-            statement: format!("narrows {} {} in {}", nw.marking(), nw.unknown, nw.continuity),
-            reason: format!("eliminates the candidate(s) {}", gone.join(", ")),
-        });
-    }
+    reasons.extend(rec.narrowing.iter().map(Narrowing::reason));
     let mut v = rec.clone();
     v.kernel = kernel_version();
     v.gate = GATE.to_string();
