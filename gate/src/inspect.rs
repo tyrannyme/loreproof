@@ -121,6 +121,25 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
         );
         preds.push(json!({"predicate": p, "columns": cols, "derived": derived, "guarded": guarded, "closures": closed, "free_exemption": free.get(p), "comment": note}));
     }
+    // Entities known by several names (`same`, kernel spec 2.6), with the statements that join them.
+    let mut aka = vec![];
+    if !built.aka.is_empty() {
+        s += "entities known by several names in trunk (same):\n";
+        for (r, others) in &built.aka {
+            let by: Vec<String> = view
+                .stmts
+                .iter()
+                .filter_map(|l| match &l.stmt {
+                    Stmt::Same(a, b) if built.rep(a) == r => {
+                        Some(format!("same {a} = {b} [{}]", report::place(canon, &built, &l.at.file, l.at.line, 0)))
+                    }
+                    _ => None,
+                })
+                .collect();
+            s += &format!("  {r}, also known as {}    ({})\n", others.join(", "), by.join("; "));
+            aka.push(json!({"entity": r, "also_known_as": others, "by": by}));
+        }
+    }
     let mut about = vec![];
     if let Some(name) = name {
         s += &format!("rules and constraints that mention {name}:\n");
@@ -147,7 +166,7 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
         let _ = &built;
     }
     s += "predicates are open: a fact that is not stated is unknown, not false. Constraint messages: loreproof vocab WORLD CONSTRAINT\n";
-    Ok((s, json!({"sorts": sorts, "predicates": preds, "mentions": about})))
+    Ok((s, json!({"sorts": sorts, "predicates": preds, "mentions": about, "aliases": aka})))
 }
 
 /// `unknowns [--in C]`: every unknown and choice with its domain, marking, and the facts that mention it; never a
@@ -173,7 +192,7 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         };
         let decl = canon.stmts_in(cont).into_iter().find(|&i| matches!(&canon.stmts[i].src.stmt, Stmt::Symbol(n, ..) if *n == u.name));
         let at = decl.map(|i| format!("entry {} line {}", canon.stmts[i].owner, canon.stmts[i].src.line)).unwrap_or_default();
-        let facts: Vec<String> = view.facts.iter().filter(|f| f.args.contains(&T::Sym(k))).map(|f| view.atom(f)).collect();
+        let facts: Vec<String> = view.facts.iter().filter(|f| f.args.iter().any(|t| on(t, k))).map(|f| view.atom(f)).collect();
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u.name)).cloned();
         let m = crate::open::Marking::of(u);
         let text = if m.is_choice() { &mut chosen } else { &mut s };
@@ -605,11 +624,11 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
             if !seen.insert(u.name.clone()) {
                 continue;
             }
-            let facts: Vec<_> = view.facts.iter().filter(|f| f.args.contains(&T::Sym(k))).collect();
+            let facts: Vec<_> = view.facts.iter().filter(|f| f.args.iter().any(|t| on(t, k))).collect();
             let in_rule = view.rules.iter().any(|ru| ru.body.iter().any(|l| lit_has_unknown(l, k)));
             let read = facts.iter().any(|f| {
                 let name = &view.preds[f.pred].name;
-                name == "before" || f.args.iter().enumerate().any(|(c, t)| *t == T::Sym(k) && rc.read.contains_key(&(name.clone(), c)))
+                name == "before" || f.args.iter().enumerate().any(|(c, t)| on(t, k) && rc.read.contains_key(&(name.clone(), c)))
             });
             if !in_rule && !read {
                 let fs: Vec<String> = facts.iter().map(|f| view.atom(f)).collect();
@@ -640,7 +659,12 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
 fn lit_has_unknown(l: &loreproof_kernel::check::RLit, k: usize) -> bool {
     use loreproof_kernel::check::RLit;
     match l {
-        RLit::Pos(a) | RLit::Neg(a) => a.args.contains(&T::Sym(k)),
-        RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| t.1 == T::Sym(k)),
+        RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(|t| on(t, k)),
+        RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| on(&t.1, k)),
     }
+}
+
+/// Whether a term is symbol `k`, with or without an offset (`?u + n` hangs on `?u`).
+fn on(t: &T, k: usize) -> bool {
+    matches!(t, T::Sym(x, _) if *x == k)
 }

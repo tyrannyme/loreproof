@@ -31,6 +31,8 @@ unknown ?t : time in [300, 320].      % exists, not known
 unknown ?who : person in {a, b}.      % one of several candidates
 choice ?c : time in [1, 3].           % chosen by the reader: rules hold for every value
 unreachable u() :- went(no), hour(H), H != 1.   % combinations of choices that cannot occur
+same grey_cantor = anselm_crane.      % two names, one being
+happened(ev_flood, saltgate, ?tides + 40).    % a year relative to an unknown
 ```
 
 Rules and constraints apply to every continuity. A fact not stated is unknown, not false. Ondermere's present is 412. Who burned the Spire is a `sealed` unknown, a deliberate mystery.
@@ -38,6 +40,47 @@ Rules and constraints apply to every continuity. A fact not stated is unknown, n
 ### Order: `before(A, B, N)`
 
 `before(A, B, N)` says that A is at least N years before B: `A + N <= B`. Either side may be a year or an unknown: `before(?t, 395, 2)` puts `?t` at 393 or earlier; `before(390, ?t, 0)` at 390 or later.
+
+### Dates relative to an unknown: `?u + n`
+
+A source that dates events by an era whose start nobody recorded gives each date as an offset from an unknown: `?tides + 40` is year 40 of the reckoning. Offset terms go in facts, `before` facts and expectations, never on an entity-valued unknown. Whatever hangs on `?tides` hangs on `?tides + 40` too, and what follows from its range is proved.
+
+<!-- example tides.lore: check 0 -->
+```lore
+@contribution
+title: The reckoning of tides
+author: agent:mira
+base: 1
+summary: A flood in year 40 of a reckoning that began, the harbour rolls say, between 250 and 270.
+
+@in trunk
+entity ev_tide_flood : event.
+unknown ?tides : time in [250, 270].
+happened(ev_tide_flood, saltgate, ?tides + 40).
+attended(anselm_crane, ev_tide_flood).
+```
+
+Accepted: Anselm died in 301, and a reckoning begun by 261 keeps him alive for the flood, so canon stays consistent; reads leave `active(anselm_crane, ?tides+40)` out as hanging on `?tides`. With `oriel_morrow`, born in 360, it is rejected, `proved`: the flood falls between 290 and 310 whatever the start.
+
+### One being, two names: `same`
+
+`same e1 = e2.` says two declared names of one sort are one being; every fact about either is about both. It changes what existing facts mean, so it needs a steward (class B).
+
+<!-- example cantor.lore: check 1 -->
+```lore
+@contribution
+title: The grey cantor
+author: agent:mira
+base: 1
+summary: The harbour songs' grey cantor is Anselm Crane.
+
+@in trunk
+entity grey_cantor : person.
+attended(grey_cantor, ev_masque).
+same grey_cantor = anselm_crane.
+```
+
+Rejected: the kernel reads every name as the bytewise smallest of its class, so the report shows `dead_actor(anselm_crane,371)`, the fact `written attended(grey_cantor,ev_masque)`, and `names joined: anselm_crane and grey_cantor are one`. `brief`, `explain`, `vocab` and `history` show an entity's other names.
 
 ### Moments: why a state at an in-between year is not found
 
@@ -363,6 +406,22 @@ attended(anselm_crane, ev_masque) if died(anselm_crane, 301).
 holds_belief(ezra_holm, ezra_belief, 405).
 claim_from(ezra_belief, 405).
 ```
+
+A claim set may hold `same e1 = e2.`: its source takes two names for one being. Alone the line has no status (`identity`); it takes effect when the claim set is supposed.
+
+## Supposing an account true
+
+Line by line, a world of conflicting sources is mostly `open`. The better questions are whether an account can be true at all, and which accounts can be true together:
+
+```sh
+loreproof accounts ondermere
+loreproof suppose ondermere testimony_of_vey chronicle_of_aumery
+loreproof suppose ondermere lantern_whisper --query 'culprit(ev_burning, P)'
+```
+
+A *hypothesis* is the view with the claim sets' lines added as if asserted: facts, `same` lines, `not` lines and derived lines as requirements, `or` and `if` lines by trying their cases (at most 64). It lasts one command and never enters canon. `tenable` means some witness leaves no contradiction under every reachable choice combination; `missing` violations are listed as unsupported. `untenable` is `proved under the hypothesis` with a certificate, `checked` without one, `unresolved` when the search ran out, with the lines responsible. Here the chronicle cannot be true even alone: it puts Anselm at an installation in 309, after he died; supposed with the testimony it clashes with the testimony's own `died(anselm_crane,301)` too, while the testimony can be true with every other account. `accounts` lists each claim set, the pairs that cannot be true together, and the *families*, the largest sets that can (exact up to 16 claim sets). Every line of `suppose` says it holds under the hypothesis; nothing says which tenable account is true.
+
+`mistaken` is also supported by a claim set untenable as a whole with a certificate, even when no line alone is refuted.
 
 ## Proposals, telling rules, and who decided what
 

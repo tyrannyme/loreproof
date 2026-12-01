@@ -439,9 +439,16 @@ fn search_cont<'v>(
     let (witness, cycle, u) = match recorded {
         Some(w) => (w.clone(), None, just::check_hard(&ev.view, w, &hard).map_err(kerr)?),
         None => {
-            let f = Search { view: &ev.view, start, fixed: &BTreeMap::new(), hard: &hard, soft: &soft, budget: settings::search_budget() }
-                .run()
-                .map_err(kerr)?;
+            let f = Search {
+                view: &ev.view,
+                start,
+                fixed: &BTreeMap::new(),
+                hard: &|_, v| hard(v),
+                soft: &soft,
+                budget: settings::search_budget(),
+            }
+            .run()
+            .map_err(kerr)?;
             let u = match f.universal {
                 Some(u) => u,
                 None => just::check_hard(&ev.view, &f.witness, &hard).map_err(kerr)?,
@@ -1047,6 +1054,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         }
         // Claim sets, inherited ones included; the declared standing is enforced where it was declared (spec 6).
         let mut hyp = claims::Hyp::default();
+        let mut spaces: BTreeMap<String, Option<crate::hypo::Space>> = BTreeMap::new();
         let sets: Vec<&crate::canon::ClaimSet> = cand.claimsets_in(&ev.name).into_iter().map(|i| &cand.claimsets[i]).collect();
         if let Err(e) = claims::prescreen(&ev.view, model, witness, &sets, &mut hyp) {
             out.notes.push(format!("in {}: the claim lines were not checked together ({}); each is checked alone", ev.name, e.msg));
@@ -1063,8 +1071,22 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     continue;
                 }
             };
-            let holds = claims::standing_holds(cs.standing, &facts);
+            let mut holds = claims::standing_holds(cs.standing, &facts);
+            // `mistaken` is also supported by the claim set as a whole being untenable with a certificate (spec 6, 16).
+            let mut untenable = None;
+            if cs.standing == crate::contrib::Standing::Mistaken && !holds {
+                let sp = spaces.entry(ev.name.clone()).or_insert_with(|| crate::hypo::Space::new(&cand, &ev.name).ok());
+                if let Some((sp, k)) = sp.as_ref().and_then(|sp| Some((sp, sp.index(&cs.name)?))) {
+                    let t = sp.suppose(&[k]);
+                    if t.assurance.as_deref() == Some("proved under the hypothesis") {
+                        holds = true;
+                        let lines: Vec<String> = t.lines.iter().map(|l| format!("line {}: {}", l.line, l.text)).collect();
+                        untenable = Some(format!("untenable as a whole (proved under the hypothesis): {}", lines.join("; ")));
+                    }
+                }
+            }
             let rep = ClaimReport {
+                untenable,
                 claim_set: cs.name.clone(),
                 entry: cs.owner,
                 continuity: ev.name.clone(),
@@ -1119,7 +1141,8 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 let cn = ev.view.ents[cid as usize].0.clone();
                 let ok = witness.get(&u.name) == Some(&cn) || {
                     let fixed = BTreeMap::from([(u.name.clone(), cn.clone())]);
-                    let s = Search { view: &ev.view, start: witness, fixed: &fixed, hard: &is_world, soft: &none, budget: SEALED_BUDGET };
+                    let s =
+                        Search { view: &ev.view, start: witness, fixed: &fixed, hard: &just::world, soft: &none, budget: SEALED_BUDGET };
                     s.run().is_ok_and(|f| f.found)
                 };
                 if ok {
@@ -1352,7 +1375,7 @@ fn expectation_certificate(cert: &Certifier, model: &Model, goal: &RAtom, name: 
         .zip(&view.preds[goal.pred].cols)
         .map(|(t, ty)| match t {
             // The value the model is under: the witness's for an unknown, the assignment's for a choice.
-            T::Sym(u) => model.vals.get(*u).map(|&v| view.val(*ty, v)).unwrap_or_default(),
+            T::Sym(u, n) => model.vals.get(*u).and_then(|&v| v.checked_add(*n)).map(|v| view.val(*ty, v)).unwrap_or_default(),
             other => view.term(*ty, *other),
         })
         .collect();

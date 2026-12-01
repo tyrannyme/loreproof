@@ -1,7 +1,8 @@
 //! Soundness of the read path (system spec 5, item 3): every answer `query` shows without a "hangs on" note is true
 //! under every valid witness and every reachable choice assignment for which the kernel's check completes without
 //! world violations. Many small random worlds are generated (rules with guards that add constants, that compare two
-//! unknowns and that sum two variables, negation, `before` facts, unknowns and choices with tiny domains, and
+//! unknowns and that sum two variables, negation, `before` facts, unknowns and choices with tiny domains, offset terms
+//! (`?u + 3`) in facts and `before` facts, and
 //! `unreachable` statements over facts that hold choices); `query` is run for each derived predicate, and every answer
 //! it shows is checked by brute force with the kernel over every witness and every choice assignment. `explain` is run
 //! on random ground atoms of the same predicates, with integers that are written in the world and integers that are
@@ -90,6 +91,10 @@ fn world(r: &mut Rng) -> String {
         "mark(?u).".to_string(),
         "mark(?c).".to_string(),
         "at(a, ?v).".to_string(),
+        // Offset terms (kernel 1.5): a date relative to an unknown or a choice.
+        format!("at(c, ?u + {}).", r.int(0, 5)),
+        format!("mark(?v - {}).", r.int(0, 4)),
+        format!("at(b, ?c + {}).", r.int(1, 3)),
     ];
     for f in &facts {
         if r.below(3) > 0 {
@@ -97,7 +102,14 @@ fn world(r: &mut Rng) -> String {
             s += "\n";
         }
     }
-    let befores = ["before(?u, ?v, 1).", "before(?c, ?v, 0).", "before(2, ?u, 0).", "before(?u, 9, 0).", "before(?v, ?u, 2)."];
+    let befores = [
+        "before(?u, ?v, 1).",
+        "before(?c, ?v, 0).",
+        "before(2, ?u, 0).",
+        "before(?u, 9, 0).",
+        "before(?v, ?u, 2).",
+        "before(?u + 2, ?v - 1, 0).",
+    ];
     for b in &befores {
         if r.below(4) == 0 {
             s += b;
@@ -293,7 +305,15 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
                         .map(|v| {
                             let t = a["bindings"][v].as_str().unwrap().to_string();
                             if t.starts_with('?') {
-                                c[&t].clone()
+                                // A symbolic answer, maybe an offset term `?u+3`: its value under this completion.
+                                match t.find(['+', '-']) {
+                                    Some(k) => {
+                                        let (u, n) = t.split_at(k);
+                                        let n: i64 = n.trim_start_matches('+').parse().unwrap();
+                                        (c[u].parse::<i64>().unwrap() + n).to_string()
+                                    }
+                                    None => c[&t].clone(),
+                                }
                             } else {
                                 t
                             }

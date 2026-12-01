@@ -45,18 +45,25 @@ fn who(name: &str, date: &str) -> String {
     }
 }
 
-/// Whether a statement is about the atom pattern (variables and `_` match anything) or mentions the entity.
-fn about(stmt: &Stmt, atom: Option<&Atom>, entity: &str) -> bool {
+/// Whether a statement is about the atom pattern (variables and `_` match anything) or mentions the entity, names read
+/// through `same` (`rep`: a name's representative), so that the history of one name is that of the thing it names.
+fn about(stmt: &Stmt, atom: Option<&Atom>, entity: &str, rep: &dyn Fn(&str) -> String) -> bool {
+    let same = |t: &Term, u: &Term| match (t, u) {
+        (Term::Ent(a), Term::Ent(b)) => rep(a) == rep(b),
+        _ => t == u,
+    };
+    let is = |e: &str| rep(e) == rep(entity);
     match (stmt, atom) {
         (Stmt::Fact(f), Some(a)) => {
             f.pred == a.pred
                 && f.args.len() == a.args.len()
-                && f.args.iter().zip(&a.args).all(|(x, y)| matches!(y, Term::Var(_) | Term::Any) || x == y)
+                && f.args.iter().zip(&a.args).all(|(x, y)| matches!(y, Term::Var(_) | Term::Any) || same(x, y))
         }
         (_, Some(_)) => false,
-        (Stmt::Fact(f), None) => f.args.iter().any(|t| matches!(t, Term::Ent(e) if e == entity)),
-        (Stmt::Entity(e, _), None) => e == entity,
-        (Stmt::Symbol(_, _, Dom::Set(es), _), None) => es.iter().any(|e| e == entity),
+        (Stmt::Fact(f), None) => f.args.iter().any(|t| matches!(t, Term::Ent(e) if is(e))),
+        (Stmt::Entity(e, _), None) => is(e),
+        (Stmt::Same(a, b), None) => is(a) || is(b),
+        (Stmt::Symbol(_, _, Dom::Set(es), _), None) => es.iter().any(|e| is(e)),
         _ => false,
     }
 }
@@ -75,10 +82,21 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
     if atom.is_none() && !crate::contrib::is_ident(arg) {
         return Err(format!("{arg} is neither an atom nor an entity name"));
     }
+    // Names joined by any `same` statement ever made, retracted ones included: the history of a name covers every
+    // statement that was, at some point, about the thing it names.
+    let reps = crate::canon::representatives(canon.stmts.iter().map(|s| &s.src.stmt));
+    let rep = |x: &str| reps.get(x).cloned().unwrap_or_else(|| x.to_string());
     let mut s = String::new();
     let mut out = vec![];
+    let names: Vec<&String> = reps.iter().filter(|(n, r)| atom.is_none() && **r == rep(arg) && n.as_str() != arg).map(|x| x.0).collect();
+    if !names.is_empty() {
+        s += &format!(
+            "{arg} is also known as {} (by same statements, retracted ones included); their history is shown together\n",
+            names.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")
+        );
+    }
     for (i, st) in canon.stmts.iter().enumerate() {
-        if !about(&st.src.stmt, atom.as_ref(), arg) {
+        if !about(&st.src.stmt, atom.as_ref(), arg, &rep) {
             continue;
         }
         let (name, date, note) = canon.decided(st.owner, &st.src, st.adopted_from);
@@ -113,7 +131,7 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
         out.push(json!({"statement": st.src.text, "continuity": st.cont, "entry": st.owner, "line": st.src.line,
             "attributed_to": name, "date": date, "note": note, "adopted_from": st.adopted_from, "in_canon": state == "in canon", "events": events}));
     }
-    for p in canon.proposals.iter().filter(|p| p.adopted.is_none() && about(&p.src.stmt, atom.as_ref(), arg)) {
+    for p in canon.proposals.iter().filter(|p| p.adopted.is_none() && about(&p.src.stmt, atom.as_ref(), arg, &rep)) {
         let (name, date, _) = canon.decided(p.owner, &p.src, None);
         let status = match canon.status(p.owner) {
             Status::Superseded => "withdrawn".to_string(),
@@ -130,5 +148,5 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
         s += &format!("no statement in the log is about {arg}\n");
     }
     s += "attributions are asserted by contributors, not authenticated\n";
-    Ok((s, json!({"about": arg, "statements": out})))
+    Ok((s, json!({"about": arg, "also_known_as": names, "statements": out})))
 }

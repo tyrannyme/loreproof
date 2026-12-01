@@ -15,7 +15,7 @@
 //! An expectation's truth under a witness is its truth under every assignment.
 use crate::bounds::{self, Bounds};
 use crate::canon::Canon;
-use crate::just::{self, is_world};
+use crate::just;
 use crate::pipeline::{ContEval, Searched, SEALED_BUDGET};
 use crate::search::{self, Search};
 use loreproof_kernel::check::Dom;
@@ -64,10 +64,14 @@ pub fn demonstrate(
     for &i in &ev.built.expects {
         let e = &canon.expects[i];
         let a = &e.item.atom;
-        let unks: BTreeSet<String> =
-            a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).filter(|u| !choice(u)).collect();
+        let unks: BTreeSet<String> = a
+            .args
+            .iter()
+            .filter_map(|t| if let Term::Sym(u) | Term::Off(u, _) = t { Some(u.clone()) } else { None })
+            .filter(|u| !choice(u))
+            .collect();
         let texts: Vec<String> =
-            a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Any) { "_".into() } else { t.to_string() }).collect();
+            a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Off(..) | Term::Any) { "_".into() } else { t.to_string() }).collect();
         let (certain, possible) = r.rows(&a.pred);
         let any = |rows: &[Vec<String>]| rows.iter().any(|r| bounds::matches(r, &texts));
         // Settled: the same truth in every completion.
@@ -150,7 +154,7 @@ pub fn demonstrate(
             }
             let mut fixed = pins.clone();
             fixed.insert(u.clone(), v.clone());
-            let Ok(f) = (Search { view, start: w, fixed: &fixed, hard: &is_world, soft: &none, budget: SEALED_BUDGET }).run() else {
+            let Ok(f) = (Search { view, start: w, fixed: &fixed, hard: &just::world, soft: &none, budget: SEALED_BUDGET }).run() else {
                 continue;
             };
             let Some(checked) = f.universal.as_ref().filter(|_| f.found) else { continue };

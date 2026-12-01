@@ -148,21 +148,40 @@ fn mentions(text: &str, u: &str) -> bool {
     text.match_indices(u).any(|(i, _)| !text[i + u.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
+/// The unknowns and choices among some terms, an offset term `?u + n` counting as `?u` (it hangs on it).
 fn unknowns(args: &[Term]) -> Vec<&str> {
-    args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.as_str()) } else { None }).collect()
+    args.iter().filter_map(|t| if let Term::Sym(u) | Term::Off(u, _) = t { Some(u.as_str()) } else { None }).collect()
 }
 
-/// Whether a closure pattern may match a fact (no column separates them, spec kernel 4.2).
-fn may_match(closure: &[Term], fact: &[Term], domains: &BTreeMap<String, (String, Dom)>) -> bool {
-    closure.iter().zip(fact).all(|(c, f)| match (c, f) {
-        (Term::Any, _) => true,
-        (Term::Sym(u), k) | (k, Term::Sym(u)) => match (domains.get(u).map(|d| &d.1), k) {
-            (Some(Dom::Set(s)), Term::Ent(e)) => s.contains(e),
-            (Some(Dom::Range(lo, hi)), Term::Int(n)) => lo <= n && n <= hi,
+/// Whether a pattern may match a fact (no column separates them, kernel spec 4.2), with entity names read as the
+/// representatives `rep` gives them (kernel spec 2.6): `?u + n` and a constant `c` separate when `c - n` is outside
+/// `?u`'s domain, two offset terms on one symbol when their offsets differ.
+fn may_match(pat: &[Term], fact: &[Term], domains: &BTreeMap<String, (String, Dom)>, rep: &dyn Fn(&str) -> String) -> bool {
+    let sym = |t: &Term| match t {
+        Term::Sym(u) => Some((u.clone(), 0i64)),
+        Term::Off(u, n) => Some((u.clone(), *n)),
+        _ => None,
+    };
+    pat.iter().zip(fact).all(|(c, f)| match (c, f, sym(c), sym(f)) {
+        (Term::Any, ..) | (_, Term::Any, ..) => true,
+        (.., Some((u, n)), Some((w, m))) => u != w || n == m,
+        (k, _, None, Some((u, n))) | (_, k, Some((u, n)), None) => match (domains.get(&u).map(|d| &d.1), k) {
+            (Some(Dom::Set(s)), Term::Ent(e)) => s.iter().any(|x| rep(x) == rep(e)),
+            (Some(Dom::Range(lo, hi)), Term::Int(c)) => c.checked_sub(n).is_some_and(|v| *lo <= v && v <= *hi),
             _ => true,
         },
-        (a, b) => a == b,
+        (Term::Ent(a), Term::Ent(b), ..) => rep(a) == rep(b),
+        (a, b, ..) => a == b,
     })
+}
+
+/// The representative of each entity name under the `same` statements of the canon and of a contribution (kernel spec
+/// 2.6), over every continuity at once: reading two names as one where only some views do can only make more facts
+/// match, which only raises a class.
+fn representatives(canon: &Canon, c: &Contribution) -> BTreeMap<String, String> {
+    let own =
+        c.sections.iter().filter_map(|s| if let Section::In { stmts, .. } = s { Some(stmts) } else { None }).flatten().map(|s| &s.stmt);
+    crate::canon::representatives(canon.live_stmts().chain(own))
 }
 
 /// The polarity with which each constraint depends on each base predicate (spec 7, free exemptions): through
@@ -272,6 +291,8 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     // Adopted statements are classed as this contribution's own (spec 7, 13).
     let expanded = canon.expand_adoptions(c);
     let c = &expanded;
+    let reps = representatives(canon, c);
+    let rep = |x: &str| reps.get(x).cloned().unwrap_or_else(|| x.to_string());
     // Everything new in this contribution, whatever the order of its statements.
     let mut new_preds: BTreeMap<String, bool> = BTreeMap::new();
     let mut domains = b.domains.clone();
@@ -450,6 +471,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
         out.push(match &src.stmt {
             Stmt::Fact(_) => r(rev, src, format!("{what} a fact (a revision){lowered}")),
             Stmt::Entity(..) => r(rev, src, format!("{what} an entity (a revision){lowered}")),
+            Stmt::Same(..) => r(rev, src, format!("{what} a same statement: the two names denote two things again (a revision){lowered}")),
             Stmt::Symbol(..) => r(rev, src, format!("{what} an unknown (a revision){lowered}")),
             Stmt::Rule(..) => r(Class::C, src, format!("{what} a rule (a relaxation)")),
             Stmt::Constraint(..) => r(Class::C, src, format!("{what} a constraint (a relaxation)")),
@@ -498,7 +520,33 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                         }
                     }
                 }
-                let marked_facts: Vec<(&Src, &Vec<(&str, Marking)>)> = marked.iter().map(|(&i, st)| (&canon.stmts[i].src, st)).collect();
+                let mut marked_facts: Vec<(&Src, Vec<(&str, Marking)>)> =
+                    marked.iter().map(|(&i, st)| (&canon.stmts[i].src, st.clone())).collect();
+                // And this contribution's own facts that mention such an unknown, in a continuity whose view this one's
+                // facts come from or reach, with the markings of that view once the contribution is in: a fact that may
+                // match one of them settles it as surely as if it had been stated earlier (spec 5, item 4).
+                for s in &c.sections {
+                    let Section::In { cont: k, stmts: ks, .. } = s else { continue };
+                    let kchain = chain_with(canon, c, k);
+                    if !chain.contains(k) && !kchain.contains(cont) {
+                        continue;
+                    }
+                    let mut kmarks = kchain.iter().find(|x| canon.cont(x).is_some()).map_or(&none, |x| marks_of(x)).clone();
+                    for s2 in &c.sections {
+                        if let Section::In { cont: k2, stmts: s2s, .. } = s2 {
+                            if kchain.contains(k2) {
+                                kmarks.extend(s2s.iter().filter_map(|x| Marking::of_stmt(&x.stmt)).map(|(u, m)| (u.to_string(), m)));
+                            }
+                        }
+                    }
+                    for f in ks {
+                        let Stmt::Fact(a) = &f.stmt else { continue };
+                        let st = settled(&a.args, &kmarks);
+                        if !st.is_empty() {
+                            marked_facts.push((f, st));
+                        }
+                    }
+                }
                 for src in stmts {
                     out.push(match &src.stmt {
                         Stmt::Sort(x) if b.sorts.contains(x) => r(Class::A, src, "repeats an existing sort declaration (no effect)"),
@@ -509,6 +557,11 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                             None => r(Class::B, src, format!("new predicate {p}")),
                         },
                         Stmt::Entity(..) => r(Class::A, src, "entity declaration"),
+                        Stmt::Same(a, b2) => r(
+                            Class::B,
+                            src,
+                            format!("same statement: {a} and {b2} become one thing, which changes what every existing fact about either name means"),
+                        ),
                         Stmt::Symbol(..) => {
                             let (u, m) = Marking::of_stmt(&src.stmt).expect("an unknown declaration");
                             let (class, why) = m.declaration(u);
@@ -523,9 +576,10 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                         }
                         Stmt::Fact(a) => {
                             let sl = protected_in(&a.args, &marks);
-                            let closed = closures.iter().find(|(p, pat)| **p == a.pred && may_match(pat, &a.args, &domains));
-                            let answers = marked_facts.iter().find_map(|(f, st)| match &f.stmt {
-                                Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains) => Some((f, st.to_vec())),
+                            let closed = closures.iter().find(|(p, pat)| **p == a.pred && may_match(pat, &a.args, &domains, &rep));
+                            // A fact never settles anything by matching itself.
+                            let answers = marked_facts.iter().filter(|(f, _)| f.text != src.text).find_map(|(f, st)| match &f.stmt {
+                                Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains, &rep) => Some((f, st.to_vec())),
                                 _ => None,
                             });
                             if let Some((f, st)) = answers {

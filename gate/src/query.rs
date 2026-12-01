@@ -147,10 +147,24 @@ fn split(r: &Reading, name: &str) -> Split {
 
 /// `query`: answers to a rule body in a continuity.
 pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<QueryOut, String> {
+    query_with(world, cont, body, prove, &[])
+}
+
+/// `query` in a continuity's view with statements added, each with what it is (`suppose --query`: a hypothesis view,
+/// spec 16).
+pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(String, String)]) -> Result<QueryOut, String> {
     let vars = body_vars(body);
     let body = body.trim().trim_end_matches('.');
     let line = format!("constraint {QNAME}({}) :- {body}.", vars.join(","));
-    let (_, view) = open_plain(world, cont, &[line])?;
+    if world.canon.cont(cont).is_none() {
+        return Err(format!("continuity {cont} does not exist"));
+    }
+    let mut built = world.canon.build(cont, false, &BTreeSet::new());
+    built.labels = added.iter().map(|a| a.1.clone()).collect();
+    let mut lines: Vec<String> = added.iter().map(|a| a.0.clone()).collect();
+    lines.push(line);
+    built.add_text(&lines).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let view = built.view().map_err(|e| kernel_message(&world.canon, &built, &e, 0))?;
     let lits = query_atoms(body);
     let mut read: Vec<&str> = vec![QNAME];
     read.extend(lits.iter().map(|a| a.pred.as_str()));
@@ -211,8 +225,11 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     let covered = |row: &[String]| {
         symbolic.iter().any(|g| {
             g.args.iter().zip(row).zip(&view.preds[g.pred].cols).all(|((t, v), ty)| match t {
-                T::Sym(u) => match &view.syms[*u].dom {
-                    loreproof_kernel::check::Dom::Range(lo, hi) => v.parse::<i64>().is_ok_and(|x| *lo <= x && x <= *hi),
+                T::Sym(u, n) => match &view.syms[*u].dom {
+                    // `?u + n` takes the values of `?u`'s range shifted by `n`.
+                    loreproof_kernel::check::Dom::Range(lo, hi) => {
+                        v.parse::<i64>().is_ok_and(|x| x.checked_sub(*n).is_some_and(|x| *lo <= x && x <= *hi))
+                    }
                     loreproof_kernel::check::Dom::Set(es) => view.ent(v).is_some_and(|e| es.contains(&(e as i64))),
                 },
                 t => view.term(*ty, *t) == *v,
@@ -303,7 +320,8 @@ fn pattern(view: &View, a: &Atom) -> Option<RAtom> {
         Term::Any => Some(T::Any),
         Term::Ent(e) if !ty.numeric() => view.ent(e).map(|x| T::Const(x as i64)),
         Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
-        Term::Sym(u) => view.sym(u).map(T::Sym),
+        Term::Sym(u) => view.sym(u).map(|k| T::Sym(k, 0)),
+        Term::Off(u, n) if ty.numeric() => view.sym(u).map(|k| T::Sym(k, *n)),
         _ => None,
     });
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
@@ -359,7 +377,7 @@ fn missing_names(view: &View, a: &Atom, cont: &str) -> Option<String> {
             Term::Ent(e) if view.ent(e).is_none() => {
                 return Some(format!("{e} is not an entity of {cont}: nothing is recorded about it (it may be alleged inside a claim set)"))
             }
-            Term::Sym(u) if view.sym(u).is_none() => return Some(format!("{u} is not an unknown of {cont}")),
+            Term::Sym(u) | Term::Off(u, _) if view.sym(u).is_none() => return Some(format!("{u} is not an unknown of {cont}")),
             Term::Var(_) | Term::Any => return Some("the atom must be ground: entities, integers and unknowns only".into()),
             _ => {}
         }
@@ -402,7 +420,7 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
         return Ok(Found::Missing(msg));
     }
     // The atom is written into the view as a kept constraint, so that its values are among the bounds' points.
-    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Sym(_))) {
+    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Sym(_) | Term::Off(..))) {
         (built, view)
     } else {
         open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.")])?
@@ -413,13 +431,13 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     let goal = just::resolve(&view, &a).ok_or("the atom does not fit the vocabulary")?;
     let certifier = Certifier::new(&view);
     let cert = || certifier.search(&goal, false, "goal");
-    if a.args.iter().any(|t| matches!(t, Term::Sym(_))) {
+    if a.args.iter().any(|t| matches!(t, Term::Sym(_) | Term::Off(..))) {
         // An atom with unknowns holds in every completion only by a certificate.
         return Ok(match cert() {
             Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
             None => {
                 let mut hangs: Vec<String> =
-                    a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).collect();
+                    a.args.iter().filter_map(|t| if let Term::Sym(u) | Term::Off(u, _) = t { Some(u.clone()) } else { None }).collect();
                 hangs.sort();
                 hangs.dedup();
                 Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
@@ -466,7 +484,7 @@ fn term_text(view: &View, rule: &Rule, t: T, ty: Ty, sub: &[Option<String>]) -> 
     match t {
         T::Var(x) => sub[x].clone().unwrap_or_else(|| rule.vars[x].0.clone()),
         T::Const(c) => view.val(ty, c),
-        T::Sym(u) => view.syms[u].name.clone(),
+        T::Sym(..) => view.term(ty, t),
         T::Any => "_".into(),
     }
 }
@@ -489,7 +507,7 @@ fn lit_text(view: &View, rule: &Rule, l: &RLit, sub: &[Option<String>]) -> Strin
                     }
                     let ty = match t {
                         T::Var(x) => rule.vars[*x].1,
-                        T::Sym(u) => view.syms[*u].ty,
+                        T::Sym(u, _) => view.syms[*u].ty,
                         T::Const(c) if *ent => Ty::Sort(view.ents[*c as usize].1),
                         _ => Ty::Int,
                     };
@@ -653,7 +671,24 @@ pub struct Brief {
     pub left_out: Vec<Value>,
     pub candidate_of: Vec<Value>,
     pub claim_sets: Vec<Value>,
+    /// The entity's other names under `same` (kernel spec 2.6).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also_known_as: Vec<String>,
     pub note: String,
+}
+
+/// "e is also known as x, y" for each entity of an atom that `same` gives other names, in a continuity's view.
+pub fn aka_lines(world: &World, cont: &str, atom: &str) -> Vec<String> {
+    let (Ok(a), Ok((built, _))) = (parse_atom(atom), open_plain(world, cont, &[])) else { return vec![] };
+    let mut out: Vec<String> = vec![];
+    for t in &a.args {
+        let Term::Ent(e) = t else { continue };
+        let k = built.known_as(e);
+        if k != *e && !out.contains(&k) {
+            out.push(k);
+        }
+    }
+    out
 }
 
 /// `brief`: everything recorded and derived about an entity.
@@ -669,6 +704,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         left_out: vec![],
         candidate_of: vec![],
         claim_sets: vec![],
+        also_known_as: vec![],
         note: "Base facts are shown as written, unknowns unsubstituted. Derived facts are shown when they hold in every completion of the unknowns and every choice assignment; those that hold in some and not others are left out and counted.".into(),
     };
     if view.ent(entity).is_none() {
@@ -682,9 +718,15 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
     }
     let id = view.ent(entity).unwrap_or_default();
     b.sort = Some(view.sorts[view.ents[id].1].clone());
+    // Under `same`, the view names the entity by its representative, and every name of it is the entity.
+    let rep = built.rep(entity).to_string();
+    b.also_known_as =
+        std::iter::once(rep.clone()).chain(built.aka.get(&rep).into_iter().flatten().cloned()).filter(|n| n != entity).collect();
+    let entity = rep.as_str();
+    let named = |e: &str| built.rep(e) == entity;
     for (i, s) in world.canon.stmts.iter().enumerate() {
         if let Stmt::Entity(e, _) = &s.src.stmt {
-            if e == entity {
+            if named(e) {
                 if let Some((file, line)) = built.position(i) {
                     b.declared.push(report::place_attr(&world.canon, &built, &file, line, 0));
                 }
@@ -788,12 +830,12 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         b.left_out.push(v);
     }
     for (u, sealed) in crate::claims::candidate_of(&view, entity) {
-        let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u)).map(|f| f.contains(&entity.to_string()));
+        let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u)).map(|f| f.iter().any(|x| named(x)));
         b.candidate_of.push(json!({"unknown": u, "sealed": sealed, "still_feasible": feasible}));
     }
     for r in world.derived.claims.iter().filter(|r| r.continuity == cont) {
         let about: Vec<_> =
-            r.facts.iter().filter(|f| f.fact.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == entity)).collect();
+            r.facts.iter().filter(|f| f.fact.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(&named)).collect();
         if about.is_empty() {
             continue;
         }

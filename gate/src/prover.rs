@@ -54,8 +54,9 @@ impl Diffs {
         let mut befores = vec![];
         let bp = view.pred("before");
         for f in view.facts.iter().filter(|f| Some(f.pred) == bp) {
+            // An offset term `?u + n` is node `u` and offset `n`, an integer the zero point and its value.
             let node = |t: T| match t {
-                T::Sym(u) => (u + 1, 0i128),
+                T::Sym(u, n) => (u + 1, n as i128),
                 T::Const(c) => (0, c as i128),
                 _ => (0, 0),
             };
@@ -143,9 +144,9 @@ fn certain<'d>(view: &View, diffs: impl FnOnce() -> &'d Diffs, (l, op, r, ent): 
     if *ent {
         return yes(match (l[0].1, r[0].1) {
             (T::Const(a), T::Const(b)) => op.holds(a, b),
-            (T::Sym(a), T::Sym(b)) if a == b => *op == Op::Eq,
-            (T::Sym(u), T::Const(c)) | (T::Const(c), T::Sym(u)) => *op == Op::Ne && !view.syms[u].dom.has(c),
-            (T::Sym(a), T::Sym(b)) => {
+            (T::Sym(a, _), T::Sym(b, _)) if a == b => *op == Op::Eq,
+            (T::Sym(u, _), T::Const(c)) | (T::Const(c), T::Sym(u, _)) => *op == Op::Ne && !view.syms[u].dom.has(c),
+            (T::Sym(a, _), T::Sym(b, _)) => {
                 *op == Op::Ne
                     && matches!((&view.syms[a].dom, &view.syms[b].dom), (Dom::Set(x), Dom::Set(y)) if x.iter().all(|v| !y.contains(v)))
             }
@@ -164,7 +165,10 @@ fn certain<'d>(view: &View, diffs: impl FnOnce() -> &'d Diffs, (l, op, r, ent): 
     for (s, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
         match t {
             T::Const(c) => k += s as i128 * c as i128,
-            T::Sym(u) => *coef.entry(u).or_default() += s as i128,
+            T::Sym(u, n) => {
+                *coef.entry(u).or_default() += s as i128;
+                k += s as i128 * n as i128;
+            }
             _ => return None,
         }
     }
@@ -364,7 +368,7 @@ impl<'v> Certifier<'v> {
                                 }
                             }
                             (RLit::Guard(..), Sym::Guard(g)) => {
-                                let has_unknown = g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Sym(_)));
+                                let has_unknown = g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Sym(..)));
                                 if has_unknown && foreign {
                                     return None;
                                 }

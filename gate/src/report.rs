@@ -82,6 +82,48 @@ pub struct VDiag {
     pub certificate: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hints: Vec<String>,
+    /// The `same` statements behind the names this violation is about: which names were joined, and where.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<String>,
+}
+
+/// For each entity named in `texts` (canonical atoms with representatives) that `same` joins with other names: which
+/// names, by which `same` statements, and where each was stated (kernel spec 2.6).
+pub fn joined(canon: &Canon, built: &Built, view: &View, texts: &[String], me: u32) -> Vec<String> {
+    let named = |r: &str| texts.iter().any(|t| args_of(t).iter().any(|a| a == r));
+    let mut out = vec![];
+    for (r, others) in &built.aka {
+        if !named(r) {
+            continue;
+        }
+        let by: Vec<String> = view
+            .stmts
+            .iter()
+            .filter_map(|l| match &l.stmt {
+                loreproof_kernel::syntax::Stmt::Same(a, b) if built.rep(a) == r => {
+                    Some(format!("same {a} = {b} ({})", place(canon, built, &l.at.file, l.at.line, me)))
+                }
+                _ => None,
+            })
+            .collect();
+        out.push(format!(
+            "{} and {} are one: {}; every fact written about any of these names is read as about {r}",
+            r,
+            others.join(", "),
+            by.join("; ")
+        ));
+    }
+    out
+}
+
+/// The argument texts of a canonical atom.
+fn args_of(a: &str) -> Vec<String> {
+    let inner = a.split_once('(').map_or("", |x| x.1).trim_end_matches('.').trim_end_matches(')');
+    if inner.is_empty() {
+        vec![]
+    } else {
+        inner.split(',').map(str::to_string).collect()
+    }
 }
 
 /// The choice combinations a violation occurs under (spec 5, item 5, "Reporting").
@@ -195,7 +237,7 @@ pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> 
             let e = &canon.expects[i];
             format!("expectation {}.{} (entry {} line {})", e.owner, e.index, e.owner, e.item.line)
         }
-        Some(Origin::Extra(_)) => "the fact being tested".into(),
+        Some(Origin::Extra(i)) => built.labels.get(i).cloned().unwrap_or_else(|| "the fact being tested".into()),
         Some(Origin::System) => "system prelude".into(),
         None => "built-in".into(),
     }
@@ -230,15 +272,22 @@ pub fn stated(canon: &Canon, built: &Built, atom: &str, me: u32) -> (Vec<String>
         out.push(match o {
             Origin::Stmt(i) => {
                 mine |= canon.stmts[*i].owner == me;
-                stmt_place(canon, *i, me)
+                // Under `same`, a fact is found by its text with representatives: say how it was written.
+                let written = canon.stmts[*i].src.text.trim_end_matches('.');
+                let p = stmt_place(canon, *i, me);
+                if written == atom {
+                    p
+                } else {
+                    format!("{p}, written {written}")
+                }
             }
             Origin::Claim(i) => {
                 mine |= canon.claimsets[*i].owner == me;
                 format!("claim set {} (entry {})", canon.claimsets[*i].name, canon.claimsets[*i].owner)
             }
-            Origin::Extra(_) => {
+            Origin::Extra(i) => {
                 mine = true;
-                "the fact being tested".into()
+                built.labels.get(*i).cloned().unwrap_or_else(|| "the fact being tested".into())
             }
             _ => "system".into(),
         });
@@ -266,7 +315,7 @@ impl Taint {
         }
         let unknown_facts: Vec<&RAtom> = view.facts.iter().filter(|f| crate::just::has_unknown(view, f)).collect();
         // Only an unknown can reveal the witness; a choice's value is shown with the assignment.
-        let unknown = |t: &T| matches!(t, T::Sym(k) if !crate::open::is_choice(view, *k));
+        let unknown = |t: &T| matches!(t, T::Sym(k, _) if !crate::open::is_choice(view, *k));
         // Children have larger indices than their parent, so a forward pass sees every parent first.
         for i in 0..n {
             match (&nodes[i], &j.sym[i]) {
@@ -282,7 +331,7 @@ impl Taint {
                         t.selected[c] |= t.selected[i] || mismatch;
                         if t.selected[c] {
                             for x in a.args.iter().filter_map(|x| if let T::Var(v) = x { Some(*v) } else { None }) {
-                                vars[x] |= !matches!(env[x], T::Sym(_));
+                                vars[x] |= !matches!(env[x], T::Sym(..));
                             }
                         }
                     }
@@ -315,7 +364,7 @@ impl Taint {
                 let head = &view.rules[*cr].head;
                 for (k, x) in a.args.iter().enumerate() {
                     if let (T::Var(v), T::Var(hv)) = (x, head.args[k]) {
-                        if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Sym(_)) {
+                        if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Sym(..)) {
                             t.vars[i][*v] = true;
                         }
                     }
@@ -638,7 +687,11 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     } else {
         flat(canon, built, view, &j, me, NODE_LIMIT, &|s| s)
     };
+    let mut named: Vec<String> = yours.iter().chain(&theirs).map(|f| f.fact.clone()).collect();
+    named.push(if proved { j.root(view) } else { shown_root(view, &j, &taint) });
+    let joined = joined(canon, built, view, &named, me);
     VDiag {
+        joined,
         continuity: cont.to_string(),
         constraint: v.constraint.clone(),
         violation: if proved { j.root(view) } else { shown_root(view, &j, &taint) },
@@ -710,6 +763,9 @@ pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
     }
     for h in &d.hints {
         s += &format!("    hint: {h}\n");
+    }
+    for n in &d.joined {
+        s += &format!("    names joined: {n}\n");
     }
     if let Some(c) = &d.certificate {
         s += &match &d.proved_under {
