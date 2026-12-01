@@ -127,11 +127,11 @@ A *choice assignment* gives every declared choice one value from its domain. For
 
 Choice assignments are processed in a fixed order so that two implementations report the same thing: choices are ordered bytewise by name; the values of a numeric choice ascend; the values of an entity-valued choice are ordered bytewise by entity name; assignments are enumerated in lexicographic order of the resulting value tuples, the first choice most significant. The check stops at the first assignment that yields a violation or an error, and reports the violations (or the error) of that assignment only.
 
-The number of choice assignments is the product of the domain sizes. If it exceeds 1,000,000, the check ends with the error `resource` before evaluating anything. The work budget (5.2) is shared across all assignments.
+The number of choice assignments is the product of the domain sizes. If it exceeds 1,000,000, a check of every assignment ends with the error `resource` before evaluating anything; the limit does not apply with `--choices`, which evaluates one. The work budget (5.2) is shared across all assignments, and each assignment evaluated counts as at least one unit of work whatever else an implementation counts, so the budget always bounds the enumeration.
 
-`--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. The status then refers to that assignment alone, and the output says so (5.2). It exists for exploring and explaining; only a check without `--choices` establishes consistency.
+`--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. As for a witness file, one that does not parse is `parse`, one that cannot be read is `io`, and an out-of-range literal is `overflow`. Defects are reported in this order: the view, the witness, the choices file, the assignment limit. The status then refers to that assignment alone, and the output says so (5.2). It exists for exploring and explaining; only a check without `--choices` establishes consistency.
 
-Each violation carries a third flag, `choice_dependent`, defined exactly as `witness_dependent` is in 3.4 with "choice" in place of "unknown". When it is false, the same violation is reported under every choice assignment for which the check completes.
+Each violation carries a third flag, `choice_dependent` (always present, `false` in a view without choices), defined exactly as `witness_dependent` is in 3.4 with "choice" in place of "unknown". When it is false, the same violation is reported under every choice assignment for which the check completes.
 
 ## 4. Proofs
 
