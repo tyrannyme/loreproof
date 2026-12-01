@@ -76,6 +76,8 @@ Directives:
 | `@in C` | Kernel statements | Added to continuity `C`. Sorts, predicates, rules and constraints are allowed only in `trunk` and apply to every continuity. Entities, unknowns, facts and closures may be added to any continuity. |
 | `@exclude` | Facts | Directly after an `@in C` for a non-trunk `C`: facts inherited from ancestors that `C`'s view leaves out. Each must exist in an ancestor's view. |
 | `@continuity C from P` | none | Creates continuity `C` whose view inherits `P`'s. |
+| `@continuity M from B merges E1, E2, ...` | none | Creates a merged continuity (section 17): `M` inherits `B`, which must be an ancestor of every `Ei`, and may carry facts from each `Ei`. |
+| `@carry E` | Facts | In a contribution to a merged continuity `M`: facts of `E`'s view, one of the continuities `M` merges, that also hold in `M`. |
 | `@retract C` | Kernel statements | Removes those statements (matched on canonical text) from `C`. Replacing something is a retraction plus an addition in the same contribution. |
 | `@supersedes N` | none | This contribution replaces contribution `N` entirely: all of `N`'s statements are retracted. |
 | `@expect C` | Lines `atom.` or `not atom.`; terms are constants, unknowns, and `_` (in `not` lines only) | Things the contribution's artifacts rely on being true in `C` (section 8). |
@@ -155,7 +157,8 @@ A claim set holds what someone in the world believes, says or wrote: a belief, a
   - `atom if atom, not atom.` A conditional, read as material implication, not as a counterfactual: `entailed` when the conclusion is `entailed`, and `entailed (vacuously)`, reported with those words, when the conclusion is not but some condition is `refuted`; `refuted` when every condition is `entailed` and the conclusion is `refuted`; otherwise `open`. A belief such as "if she had to look, she would stop" is recorded this way; whether the world would in fact have gone so is not something this version can decide, and a condition canon refutes makes the line `entailed` only in that thin sense.
   When a claim set began and ceased to be held is stated with the ordinary facts `claim_from(S, T).` and `claim_until(S, T).` in the continuity; reports show them.
   With choices in the view, a line is `entailed` or `refuted` only when that holds for every choice assignment; a line that canon contradicts for some choices only is `open`, since for the others the belief may be true.
-- **Declared standing.** `accurate` requires every claim line to be `entailed`; `mistaken` requires at least one to be `refuted`; `unsettled` requires nothing. Standing is enforced in the continuity the claim set was declared in. A mismatch there rejects the contribution, and a later change in canon that breaks a declared standing makes the contribution `stale`.
+- **Identity lines.** A claim set may hold `same e1 = e2.`: this source takes the two names for one being. On its own such a line has no status; it takes effect when the claim set is supposed true (section 16).
+- **Declared standing.** `accurate` requires every claim line to be `entailed`; `mistaken` requires at least one to be `refuted`, or the claim set as a whole to be `untenable` with a certificate (section 16); `unsettled` requires nothing. Standing is enforced in the continuity the claim set was declared in. A mismatch there rejects the contribution, and a later change in canon that breaks a declared standing makes the contribution `stale`.
 - **Inheritance.** A descendant continuity inherits its ancestors' claim sets (the entity, the `claimset` fact and the content) unless it excludes the `claimset` fact. Status is computed separately in each continuity that has the claim set, and may differ: a testimony that is `entailed` in the trunk can be `open` or `refuted` in a branch where the event never happened.
 - **Artifacts.** An artifact with stance `in-world S` may assert only the content of `S`. Generated output (`query`, `brief`, `render`) never includes claim-set content unless asked for explicitly, and then always attributed to the claim set with its computed status.
 
@@ -178,6 +181,7 @@ The gate computes each contribution's **class** from its content. The author can
 - `undecided`, `sealed` and `unknowable` unknown declarations; any fact or `before` fact that mentions a sealed or unknowable unknown; any contribution that narrows a sealed unknown and leaves two or more feasible candidates (narrowing it to one is settling, class C; narrowing an `unknowable` unknown at all is rejected, section 5); narrowing an `undecided` unknown to a single candidate, which settles it;
 - settling an `undecided` unknown (section 5);
 - adopting a proposal (`@adopts`), at least; the class is otherwise that of the adopted statements;
+- a `same` statement between entities (it changes what every existing fact about either name means); carrying facts into a merged continuity (`@carry`);
 - turning an unknown into a choice or a choice into an unknown;
 - new continuities and exclusions;
 - retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it.
@@ -187,7 +191,7 @@ The gate computes each contribution's **class** from its content. The author can
 - retraction or replacement of any rule, constraint, closure, sort or predicate, or of a `guarded` or `sealed` marking (a relaxation);
 - resolving a sealed unknown: retracting a fact that mentions it, or its declaration; or adding a fact that may match (kernel specification 4.2, rule 2) an existing fact that mentions a sealed unknown, since stating `culprit(ev_burning, corin_vell).` beside `culprit(ev_burning, ?burner).` answers the mystery, or pre-empts it, without touching the unknown;
 - any change to the system prelude;
-- retiring a continuity;
+- retiring a continuity; creating a merged continuity;
 - adding, changing or removing a telling rule (section 14);
 - retracting an `unknowable` marking;
 - adding, changing or removing an `unreachable` statement.
@@ -245,6 +249,9 @@ loreproof repair-plan WORLD N
 loreproof vocab WORLD [NAME]                 sorts, predicates with column types and markings, and the rules and constraints that mention NAME
 loreproof unknowns WORLD [--in C]            every unknown and choice with its domain and marking, and the facts and `before` facts that mention it (never a witness value)
 loreproof proposals WORLD                    every open proposal with its computed status
+loreproof accounts WORLD [--in C]            each claim set supposed true: tenable or not, and which can be true together (section 16)
+loreproof suppose WORLD S [S ...] [--in C] [--query 'BODY']   what follows if those claim sets were true (section 16)
+loreproof strands WORLD M 'BODY'             a rule body answered in a merged continuity and in each continuity it merges (section 17)
 loreproof telling WORLD                      the telling rules in force
 loreproof history WORLD 'ATOM' | ENTITY      who decided each matching statement and when, and what later retracted or superseded it
 loreproof diff WORLD C                       what continuity C excludes from and adds to its parent
@@ -269,6 +276,7 @@ loreproof replay WORLD                       rebuild and re-verify from the log
 - No lifting from claim sets into canon, no nested claim sets, no inference inside a claim set. A conditional claim is material implication, not a counterfactual.
 - Choices are checked by enumeration and one witness must serve every choice, so choice domains must be small and a world in which what is unknown depends on what is chosen needs separate continuities.
 - A telling rule is checked mechanically only for its forbidden phrases. Whether an artifact honours its meaning is a reviewer's judgement.
+- The system can say which accounts cannot be true together; it cannot say which one is. A world in which a statement and its denial are both true is not something a consistency checker can hold in one view: it can only keep them in separate views (continuities, strands of a merged continuity, hypotheses).
 - Witness search is bounded; `no witness found` is not a proof of inconsistency.
 
 ## 13. Proposals
@@ -295,3 +303,26 @@ Every statement in canon answers "who decided this, and when".
 - By default a statement is attributed to its contribution's author and to the contribution's `date`, or to the time of submission when no date is given.
 - `@by NAME on DATE` attributes the statements that follow it to a named decision. An author may attribute statements only to themselves; the owner may attribute to anyone, which is how an existing bible is imported with its history. Like every identity in this version, an attribution is asserted, not authenticated, and is displayed as "attributed to".
 - `explain`, `brief` and diagnostics show the attribution beside the entry and line. `loreproof history` shows, for a statement or everything about an entity: who decided it and when, and each later retraction or supersession with who decided that and when. Nothing is deleted from the log, so the history of a decision that was later changed stays answerable.
+
+## 16. Hypotheses: supposing an account true
+
+Judging a claim set line by line answers "does canon settle this sentence", and where canon deliberately settles little, every line comes out `open`. The useful questions about a world built from conflicting sources are different: could this account be true at all, and which accounts could be true together. They are answered by supposing.
+
+- The **hypothesis view** of claim sets `S1, ..., Sn` in continuity `C` is `C`'s view plus their content, read as if asserted: plain lines over base predicates are added as facts, with the alleged entities the claim sets declare; `same` lines are added as `same` statements; a `not atom` line, and a plain line over a derived predicate, are added as requirements (a constraint that the atom does not, or does, hold); `or` and `if` lines are handled by trying their cases, up to 64 combinations in all, beyond which the result is `not evaluated`. A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it.
+- A hypothesis is **`tenable`** when its view has a witness under which no world violation of kind `contradiction` occurs, for every reachable choice combination. Violations of kind `missing` do not make it untenable; they are listed as what the account leaves unsupported. It is **`untenable`** otherwise: `proved` when a certificate of a contradiction is accepted by the kernel against the hypothesis view, `checked` when a contradiction that does not hang on the witness is found, and `unresolved` when the witness search merely ran out. An untenable hypothesis is reported with the lines responsible, one or more from each claim set involved.
+- `loreproof accounts` reports, for a continuity: each claim set alone, tenable or not (an account that no single line condemns can still be untenable as a whole); every pair of claim sets that cannot be true together, with the lines that clash; and the **families**, the maximal sets of claim sets that are tenable together. Families are computed exactly while the claim sets number at most 16, and the report says so; above that, only singles and pairs are reported.
+- `loreproof suppose S ... --query 'BODY'` answers a rule body in the hypothesis view. Every line of its output is marked as holding under the hypothesis, names the claim sets supposed, and is never given an assurance word that could be mistaken for a statement about canon.
+- Nothing here reveals a witness value: a hypothesis is tenable or not, and the report is the same whichever witness is stored.
+- What this gives and what it does not: it shows which accounts are compatible with canon and with each other, and so which questions the sources really disagree on. It does not choose between tenable accounts.
+
+## 17. Merged continuities
+
+Continuities are branches that stay apart. Some worlds have branches that come back together: several mutually exclusive courses of events are all held to have happened, and one history continues after them. A merged continuity states that, in a form that keeps the consistency guarantee meaningful.
+
+- `@continuity M from B merges E1, E2, ...` creates `M`. `B`, the base, must be an ancestor of every `Ei` (or equal to it). `M`'s view is: everything `M` would inherit as a child of `B`; plus the facts carried from the merged continuities with `@carry Ei`, each of which must be in `Ei`'s view when carried; plus what is added to `M` itself. `M` is checked like any continuity: it must be consistent under a witness of its own.
+- What is not carried stays in its strand. The merged continuities remain as they were, each consistent on its own; `M` does not inherit their contradictions, and canon about what came after belongs in `M`, not in `B`, so that it does not have to hold in every strand.
+- The system prelude declares `pred merges(continuity, continuity).`, and `M`'s view contains `merges(M, Ei).` for each strand, so a rule can refer to them. These facts belong to the system.
+- A carried fact is the strand's fact, not a copy: if it leaves the strand's view (retracted, quarantined or excluded there), the entry that carried it is quarantined in `M`, as an entry is whose justification is gone.
+- `loreproof strands M 'BODY'` answers a rule body in `M` and in each strand, side by side.
+- Creating a merged continuity is the owner's decision (class C): it declares that incompatible branches are jointly the past. Carrying further facts into one needs a steward.
+- What this does not give: `M` cannot hold a fact and its denial. If the setting insists that both are true in the one history, the two stay in their strands and `M` records only what does not conflict.

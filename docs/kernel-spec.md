@@ -1,6 +1,6 @@
 # Loreproof kernel specification
 
-Version 1.4 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
+Version 1.5 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
 
 ## 1. What the kernel is
 
@@ -25,7 +25,7 @@ A view is the union of the statements of one or more `.lore` files. Each file mu
 - `nat`: `[0-9]+`. An *integer literal* is a `nat` optionally preceded by `-`. Integers are 64-bit signed; a literal or an arithmetic result outside that range is an error (`overflow`), in view, witness and proof files alike. A negative literal is allowed wherever an integer literal is allowed, except inside a guard, where a `-` directly before a `nat` is a literal sign only on the first addend of a sum and is the subtraction operator elsewhere.
 - `unknown`: `?` followed by an `ident`.
 - Punctuation: `( ) [ ] { } , . : :- + - = != < <= > >=`.
-- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed undecided unknowable proof fact absent derive with from using violation qed`.
+- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown choice same closed constraint unreachable not in int time guarded sealed undecided unknowable proof fact absent derive with from using violation qed`.
 
 ### 2.2 Types
 
@@ -40,15 +40,18 @@ Every statement ends with `.`.
 | Sort | `sort s.` | Sort names are unique. |
 | Predicate | `pred p(T1, ..., Tn).` optionally followed by `guarded` before the `.` | `n >= 0`; zero arity is written `p()`. Predicate names are unique. `guarded` is recorded and has no effect in the kernel. |
 | Entity | `entity e : s.` | Entity names are unique across all sorts. `s` is a declared sort. |
+| Same | `same e1 = e2.` | `e1` and `e2` are declared entities of one sort. The two names denote one thing (section 2.6). |
 | Unknown | `unknown ?u : time in [lo, hi].` or `unknown ?u : int in [lo, hi].` or `unknown ?u : s in {e1, ..., ek}.`, each optionally followed by one marking, `sealed`, `undecided` or `unknowable`, before the `.` | `lo <= hi`, both integer literals (a leading `-` is allowed). `k >= 1`, each `ei` an entity of sort `s`, no repeats. The marking is recorded and has no effect in the kernel. |
 | Choice | `choice ?c : time in [lo, hi].` or `choice ?c : int in [lo, hi].` or `choice ?c : s in {e1, ..., ek}.` | The same domain rules as an unknown; no marking. Unknowns and choices share one namespace: a name is declared once, as one or the other. |
-| Fact | `p(a1, ..., an).` | Each `ai` is an entity, an integer literal, or an unknown, of the column's type. `p` must be a *base* predicate. Repeating a fact is allowed and has no effect. |
+| Fact | `p(a1, ..., an).` | Each `ai` is an entity, an integer literal, an unknown, or an offset term (below), of the column's type. `p` must be a *base* predicate. Repeating a fact is allowed and has no effect. |
 | Rule | `p(h1, ..., hn) :- L1, ..., Lk.` | `k >= 1`. Head arguments are variables, entities or integer literals, never `_` and never unknowns. A predicate that is the head of any rule is *derived*; all others are *base*. A derived predicate may not have facts. |
 | Constraint | `constraint c(V1, ..., Vm) :- L1, ..., Lk.` | `m >= 0`, `k >= 1`. The `Vi` are distinct variables. Constraint names are unique and distinct from predicate names. |
 | Unreachable | `unreachable u(V1, ..., Vm) :- L1, ..., Lk.` | The same form and static checks as a constraint, and the same namespace as predicates and constraints. It describes choice assignments that cannot occur (section 3.5). In a view without choices it is checked statically and never evaluated, so it can neither skip anything nor raise an evaluation error. |
 | Closure | `closed p(a1, ..., an).` | `p` is a base predicate. Each `ai` is an entity, an integer literal or `_`. It states that the facts of `p` matching the pattern are completely listed in the view. Closures do not affect `check`. |
 
 Identical duplicate declarations (the same `sort`, `pred`, `entity`, `unknown`, `choice` or `closed` statement twice, equal in canonical form, so `[01, 2]` and `[1, 2]` are the same domain) are allowed and have no effect. Any other redeclaration of a name is an error, including a second constraint with an existing name even if identical. Sorts, entities, unknowns together with choices, and predicates together with constraints, are four separate namespaces.
+
+**Offset terms.** Wherever a numeric unknown or choice may be written as a term (in facts, in constraint and `unreachable` bodies as an atom's term, in `before` facts, in proofs), it may be followed by `+ n` or `- n` with `n` a `nat`: `happened(battle, ?first_era + 668).` The term stands for the symbol's value plus or minus `n`, computed in checked arithmetic. This is how a date is given relative to something whose own date is unknown, such as the start of an era of unknown length. An offset term is not allowed on an entity-valued symbol, in a domain, or as a guard addend (a guard already has sums).
 
 **Choices are written like unknowns.** A choice is a value that canon does not fix because someone chooses it: a player's decision, the order in which a reader meets two chapters. Wherever this document allows an unknown as a term (in facts, in constraint bodies, in `before` facts, in proofs), a choice is allowed too, and sections 4.2 and 4.3 treat a choice exactly as they treat an unknown. The two differ only in a check (section 3): the witness gives each unknown one value, and the check must hold for every value of each choice.
 
@@ -76,7 +79,13 @@ constraint before_violated(A, B, G) :- before(A, B, G), A + G > B.
 
 `before(a, b, g)` states that `a` is at least `g` before `b`. `before` is a base predicate and cannot be redeclared (not even identically) or used as a rule head. `before_violated` cannot be redeclared. Both are `name` errors.
 
-### 2.6 Static checks
+### 2.6 One thing under several names
+
+By default, distinct entity names denote distinct things. `same e1 = e2.` says that two names denote one. The statements of a view partition its entities into classes (the reflexive, symmetric and transitive closure); the *representative* of a class is its bytewise smallest name. Before anything else is done with a view, every occurrence of an entity, in facts, rules, constraints, `unreachable` statements, closures, the domains of unknowns and choices, witness and choices files, and proofs, is read as its representative; a domain that then lists a representative twice lists it once. From there on the view is treated as if it had been written with representatives only, and all output uses them.
+
+`same` is static: it states an identity, it does not leave one open. Whether two names might denote one thing is explored outside the kernel, by checking the view with and without the statement.
+
+### 2.7 Static checks
 
 A view is *well-formed* when all of these hold. Otherwise the kernel reports an error and evaluates nothing. Error codes are in section 5.
 
@@ -177,7 +186,7 @@ A proof is valid for a view when the view is well-formed and every step is valid
 
 A proof is valid when all steps are valid, the last step is a `fact` or `derive` step, and its conclusion equals the goal.
 
-Unknowns in proofs are opaque symbols. Two terms are equal only when they are the same constant or the same unknown name.
+Unknowns in proofs are opaque symbols. Two terms are equal only when they are the same constant, or the same unknown name with the same offset. In a guard, an offset term counts as its symbol plus or minus the constant. For the separation test of an `absent` step: an offset term and a constant separate when the constant minus the offset lies outside the symbol's domain; two offset terms on the same symbol with different offsets separate; otherwise terms involving symbols do not separate.
 
 ### 4.3 Certain guards
 
@@ -211,7 +220,7 @@ Exit status: `0` success (consistent; all proofs valid), `1` violations found or
 
 ### 5.1 Canonical atom form
 
-`p(a1,a2,...,an)` with no spaces; zero arity is `p()`. Integers in decimal without leading zeros or `+`; negative integers with a leading `-`. Unknowns keep their `?`.
+`p(a1,a2,...,an)` with no spaces; zero arity is `p()`. An offset term is written `?u+5` or `?u-5`. Entities are written as their representatives (2.6). Integers in decimal without leading zeros or `+`; negative integers with a leading `-`. Unknowns keep their `?`.
 
 ### 5.2 `check` text output
 
@@ -315,3 +324,10 @@ After the choices of 1.3 were used on a real story bible:
 - **Reachable assignments (2.3, 3.5, 5).** `unreachable` statements name combinations of choices that cannot occur, so a check no longer has to hold for combinations no player can reach. Without it, dependent choices had to be merged by hand into one choice over every valid combination.
 - **Proofs under one assignment (4.4, 5.4).** `verify-proof --choices`, so that a contradiction arising for one value of a choice can be proved and not only checked.
 - **Evaluation (3.5).** Permission, with its condition, to evaluate once what no choice can affect. With 240 assignments on a world of a thousand statements, re-evaluating everything took about 22 ms per assignment for every command.
+
+### From 1.4 to 1.5
+
+After the system was used on a large body of existing lore built from conflicting in-world sources:
+
+- **`same` (2.3, 2.6).** Two names for one thing. Before this, a being known under several names had to be entered as several entities, and nothing that was true of one transferred to the others.
+- **Offset terms (2.3, 4.2, 5.1).** A date relative to an unknown, so that "year 668 of an era" does not have to assume how long the earlier eras lasted.
