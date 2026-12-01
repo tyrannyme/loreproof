@@ -129,3 +129,57 @@ Not provided:
 - **Two testers were cut short.** Two attempts to run the rules-and-authority tester with different model providers were stopped by the providers' content filters, the first after one submission and the second before any. That role was covered instead by 15 scripted scenarios and a mechanical class sweep over all 41 base predicates, which is exhaustive for the one route the first tester found and says nothing about routes nobody thought of.
 - **The owner's approval in the trial was simulated.** Entry 26 was approved in the owner's name by the process running the trial, to exercise the revision path; no person reviewed it.
 - **The gate's last-round performance figures were measured once.**
+
+## After the first milestone: a real story bible, and what it changed
+
+The system was then used to formalise the lore of an unreleased game from its story bible and design document (kept private; nothing of it is in this repository). The bible has three endings, rules that must hold in all of them, beliefs that contradict the truth, things left open on purpose, rules about how the story is told, and dated decisions that supersede one another.
+
+**First pass.** A world of about 580 facts, 39 rules and 38 constraints over four continuities. All 34 test contributions got the expected verdict, including a character killed in one ending only against a rule that she never dies. Formalising it surfaced about fifteen inconsistencies in the bible. It also showed what the system could not say, and the most important gap was that a player's choice is not an unknown: an unknown needs only one value that breaks nothing, so a player-timed visit was accepted although most of the allowed times broke the lore.
+
+**What was added in response** (kernel specification 1.3 and 1.4, and the gate):
+
+| Gap | Addition |
+|---|---|
+| A choice is not an unknown | **Choices**: variables a check must hold for every value of, checked by enumeration, under one witness |
+| Choices that depend on each other | **`unreachable` statements**: combinations that cannot occur are skipped; owner tier, since they remove combinations from checking |
+| A contradiction for one choice value could only be `checked` | **Proofs under one choice assignment** |
+| No way to say why something is unknown | Markings: `undecided`, `sealed`, `unknowable` (which nobody can settle without first retracting the marking as a separate step) |
+| Rules about the telling | **Telling rules**: forbidden phrases searched for mechanically (`checked`); the meaning judged by a reviewer (`attested`) |
+| Beliefs that are negative, disjunctive, conditional or time-bound | Claim lines `not`, `or`, `if`, and `claim_from` / `claim_until` |
+| Dated decisions and suggestions | `@by NAME on DATE`, `history`, and **proposals** with a computed `adoptable` or `conflicts` |
+| Rules that depend on the ending; endings that were dropped | `in_continuity` facts in every view; retired continuities |
+| Read commands refused wide domains and withheld answers that follow from bounds | Certainty decided from domains and ordering, never by enumerating an unknown's values |
+
+**Evidence for the additions.**
+
+| Evidence | Result |
+|---|---|
+| Kernel 1.4 against the reference, fuzzed (measured twice) | 31,500 cases, zero disagreements, including views where every choice combination is unreachable and 8,000 proofs under a single assignment |
+| Kernel against the reference's hand-worked cases (measured twice) | 255 of 255 |
+| The universal check against a brute-force loop over every assignment, in the reference (measured once) | 5,000 views, about 60,000 single-assignment checks, exact agreement, including which assignment is reported first |
+| Proof soundness with choices (measured once) | 6,002 certificates, no counterexample |
+| The kernel's shortcut (evaluate once what no choice can affect) against plain re-evaluation (measured once) | 600 generated views, every assignment of each, identical |
+| Read commands against brute force over every witness and choice (measured once) | 1,100 random worlds, sound and, within 4,096 combinations, complete |
+| Scenario suite (measured twice) | 164 of 164 rows: the original 85 and 79 new ones on a fresh world |
+
+The new scenarios include attempts to use each feature to get something past the checker. Every attempt through choices failed. Two holes were found in the specification's own wording and closed: an expectation could settle an `unknowable` unknown, and narrowing one to a single candidate needed only a steward.
+
+**Second pass** on the same bible, with the new features: a world with five choices (240 combinations), six continuities of which two are retired, 46 dated decisions, four proposals, ten telling rules and twenty claim sets. Of the eleven gaps the first pass listed, six were closed, three narrowed and two unchanged. The player-timed visit is now rejected with the offending value named.
+
+**Cost of choices.** Every check multiplies by the number of reachable combinations, unless the choices touch little of the world. Kernel alone, about a thousand statements (measured once):
+
+| Combinations | Choices touch little | Choices touch nearly everything |
+|---|---|---|
+| 10 | 25 ms | 212 ms |
+| 100 | 25 ms | 2.1 s |
+| 1,000 | 26 ms | 19.2 s |
+
+Through the gate, on the demonstration world, a dry run with 1,000 combinations takes 0.11 s when the choices touch one predicate and 9.4 s when they touch the predicate most rules depend on; exact read commands then take about 7 ms per combination.
+
+**What is still true after these additions.**
+
+- Choices are enumerated, so their domains must be small, and one witness must serve every combination. A bible's "at any save point" had to become two to five slots per choice.
+- Telling rules are a word filter and a review record. A paraphrase passes the filter.
+- There is one clock per world, no counting or other aggregates, and integers are 64-bit, so a span of 10^24 years does not fit.
+- Above 4,096 combinations, reports about choices are approximate and say so.
+- Nothing here changes the first milestone's central finding. All of this checks the rules that were written.
