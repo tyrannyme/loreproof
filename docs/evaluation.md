@@ -154,7 +154,7 @@ The system was then used to formalise the lore of an unreleased game from its st
 
 | Evidence | Result |
 |---|---|
-| Kernel 1.4 against the reference, fuzzed (measured twice) | 31,500 cases, zero disagreements, including views where every choice combination is unreachable and 8,000 proofs under a single assignment |
+| Kernel 1.4 against the reference, fuzzed (measured twice) | 31,500 cases, zero disagreements, including views where every choice combination is unreachable and nearly 10,000 proofs under a single assignment |
 | Kernel against the reference's hand-worked cases (measured twice) | 255 of 255 |
 | The universal check against a brute-force loop over every assignment, in the reference (measured once) | 5,000 views, about 60,000 single-assignment checks, exact agreement, including which assignment is reported first |
 | Proof soundness with choices (measured once) | 6,002 certificates, no counterexample |
