@@ -1,11 +1,12 @@
 //! Expectations and unknowns their owner does not declare (system spec 8), decided by demonstration. The kernel's
 //! `witness_dependent` flag is coarse, so it decides nothing here. An expectation whose truth is the same in every
 //! completion by the witness-free bounds, or that has a certificate, is settled. Otherwise the unknowns it hangs on are
-//! read from the bounds; if they are all its owner's own, the stored witness decides (the owner's unknowns are the
-//! owner's to choose). If not, the gate looks for a second witness, valid and free of world violations, with the
-//! owner's unknowns kept, under which the expectation's truth differs: for every sealed entity-valued unknown, one per
-//! other candidate (exhaustive); for the other unknowns it hangs on, the other candidates, or values across the
-//! feasible range, within a budget. Finding one means the expectation hangs on someone else's unknown, whichever
+//! read from the bounds; if they are all its owner's own and unmarked or undecided, the stored witness decides (those
+//! are the owner's to choose). A sealed or unknowable unknown is never the owner's to choose, even when the owner
+//! declares it: relying on one of its values would settle it (spec 5, item 4). Otherwise the gate looks for a second
+//! witness, valid and free of world violations, with the owner's other unknowns kept, under which the expectation's
+//! truth differs: for every sealed or unknowable entity-valued unknown, one per other candidate (exhaustive); for the
+//! other unknowns it hangs on, the other candidates, or values across the feasible range, within a budget. Finding one means the expectation hangs on someone else's unknown, whichever
 //! value is stored: at submission that rejects it, and for an accepted entry it is a failure (spec 5, item 3: no
 //! status may reveal the witness). The unknowns named come from the bounds, which do not depend on the witness.
 //!
@@ -35,7 +36,8 @@ pub enum Found {
 }
 
 /// Tests every expectation compiled into an evaluated continuity whose truth is not settled by the bounds;
-/// `own(entry)` gives the unknowns an entry declares. Returns the findings by index into `Canon::expects`.
+/// `own(entry)` gives the unknowns an entry declares (sealed and unknowable ones are never counted as its own).
+/// Returns the findings by index into `Canon::expects`.
 /// `certified(i)` says whether expectation `i` has a certificate.
 pub fn demonstrate(
     canon: &Canon,
@@ -49,6 +51,7 @@ pub fn demonstrate(
     }
     let view = &ev.view;
     let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
+    let protected = |n: &str| view.sym(n).is_some_and(|k| crate::open::Marking::of(&view.syms[k]).protected());
     let expect_preds: BTreeSet<&str> = ev.built.expects.iter().map(|&i| canon.expects[i].item.atom.pred.as_str()).collect();
     let b = Bounds::build(view, &|_| false, &|p| expect_preds.contains(p))?;
     let m = b.model()?;
@@ -72,7 +75,7 @@ pub fn demonstrate(
         for r in possible.iter().filter(|r| bounds::matches(r, &texts)).take(8) {
             h.extend(b.hangs(&m, &a.pred, r).into_iter().filter(|u| !choice(u)));
         }
-        let mine = own(e.owner);
+        let mine: BTreeSet<String> = own(e.owner).into_iter().filter(|u| !protected(u)).collect();
         if !h.is_empty() && h.is_subset(&mine) {
             continue;
         }

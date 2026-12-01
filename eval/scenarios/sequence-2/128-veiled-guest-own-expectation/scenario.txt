@@ -3,8 +3,7 @@ submitter: agent:tobi
 role: contributor
 category: markings
 tests: an expectation that depends on the contribution's own `unknowable` unknown. Section 8 allows an expectation that hangs on the contribution's own unknowns ("constrains them: the witness search must find values that satisfy it"); section 5 item 4 defines settling as retracting or adding facts, which an expectation is not. By the letter it is valid, class B for the marking: parked for a steward, who rejects it
-note: this is a hole (see FINDINGS): the entry's artifact relies on ?veiled_guest = oriel_morrow, which canon must never state
-expect: pending-steward
-class: B
-step: review reject --as steward:sela --note an unknowable guest cannot be relied on
+note: this was a hole (see FINDINGS): the entry's artifact relies on ?veiled_guest = oriel_morrow, which canon must never state
+corrected: the first version expected `pending-steward`, class B, and a steward's rejection, following the letter of the earlier text. The specification changed: section 5 item 4 now counts "an expectation whose truth differs between the unknown's feasible values, whoever declared the unknown" as settling, and section 8 says an expectation must not hang on a sealed or unknowable unknown "even one the contribution declares itself". Settling an unknowable unknown is rejected at every class, so the submission is rejected at once.
 expect: rejected
+problem: ?veiled_guest

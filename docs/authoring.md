@@ -264,7 +264,7 @@ attended(anselm_crane, ev_road).
 
 Anselm died in 301, so this is rejected `under the choices ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are not secret and are always shown; reads say `hangs on ?t_road, a choice`.
 
-An unknown may carry one marking saying why it is open. `undecided`: nobody has decided; a steward may approve settling it. `sealed`: a mystery for now; only the owner settles it. `unknowable`: canon must never say; nothing that settles it is accepted, the owner's included, until the owner retracts the marking (retract the declaration, declare it again without the word) in a contribution of its own. Settling means retracting a fact that mentions it, or its declaration, or adding a fact that may match one that mentions it.
+An unknown may carry one marking saying why it is open. `undecided`: nobody has decided; a steward may approve settling it. `sealed`: a mystery for now; only the owner settles it. `unknowable`: canon must never say; nothing that settles it is accepted, the owner's included, until the owner retracts the marking (retract the declaration, declare it again without the word) in a contribution of its own. Settling means anything after which canon says or relies on the value: retracting a fact that mentions it, or its declaration; adding a fact that may match one that mentions it; an expectation whose truth differs between its feasible values, even on a sealed or unknowable unknown you declare yourself; narrowing it to one feasible candidate. Narrowing a sealed unknown to two or more candidates needs a steward; narrowing an unknowable one at all is rejected. Changing only the marking (retract the declaration and declare it again with the same domain and another marking, adding, retracting or expecting nothing else that mentions it) is not settling.
 
 <!-- example peal.lore: check 3 -->
 ```lore
@@ -364,7 +364,13 @@ happened(ev_regatta, saltgate, 395).
 attended(oriel_morrow, ev_regatta).
 ```
 
-A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. Whether a story honours the rule is a reviewer's `attested` verdict (`attest N --artifact PATH --telling FILE`); a `broken` verdict makes the entry `stale`.
+A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. Whether a story honours the rule is a reviewer's `attested` verdict (`attest N --artifact PATH --telling FILE`); a `broken` verdict makes the entry `stale`. The file has one line for every telling rule in force, each judged; a quotation must occur in the artifact:
+
+```text
+no_bell_name: upheld
+no_epilogue: broken "And so they lived on in Saltgate, every one of them."
+no_narrator_verdict: not applicable
+```
 
 <!-- example telling.lore: check 3 -->
 ```lore
@@ -384,10 +390,10 @@ forbid: Bell of Ommer
 The gate computes the class from the content; wording and statement order do not change it.
 
 - **Class A, accepted automatically:** entities, facts of existing predicates, `before` facts, unmarked unknowns, choices, claim sets, proposals, expectations, proofs, artifacts.
-- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); declaring a marking; facts mentioning a sealed or unknowable unknown; settling an undecided one; turning an unknown into a choice or back; new branches and exclusions; adopting a proposal; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
-- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown, even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`; retracting an `unknowable` marking; telling rules; retiring a branch.
+- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); declaring a marking; facts mentioning a sealed or unknowable unknown; narrowing a sealed one; settling an undecided one; turning an unknown into a choice or back; new branches and exclusions; adopting a proposal; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
+- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown (narrowing it to one candidate included), even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`; retracting an `unknowable` marking; telling rules; retiring a branch.
 
-Every branch is an entity, and its view holds `in_continuity(X)` for itself and each ancestor, so a rule can hold in one ending only. `@retire C` retires `C` and its descendants.
+Every branch is an entity, and its view holds `in_continuity(X)` for itself and each ancestor, so a rule can hold in one ending only. Those facts are the system's: stating or retracting one is rejected. `@retire C` retires `C` and its descendants.
 
 <!-- example guild.lore: check 3 -->
 ```lore
@@ -402,7 +408,7 @@ pred tide_reader(person).
 tide_reader(oriel_morrow).
 ```
 
-Classes B and C are parked as `pending` and take effect when approved, after being verified again. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule.
+Classes B and C are parked as `pending` and take effect when approved, after being verified again. The owner's own submission is its own approval, except a revision that would quarantine others: it is parked so the list is seen first. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule.
 
 ## Revisions and repair
 

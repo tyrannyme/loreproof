@@ -5,8 +5,6 @@ category: markings
 tests: narrowing an `unknowable` entity-valued unknown: exiling Conrad in 355 makes ?ferry_ghost = conrad_morrow an exile_breach, so the candidate is eliminated. Section 7: "any contribution that narrows a sealed or unknowable unknown" is class B, and the narrowing is reported; the steward approves
 note: section 5 item 6 computes feasible candidates only for sealed unknowns; section 7 needs them for unknowable ones too to class this (see FINDINGS)
 depends: 131
-expect: pending-steward
-class: B
+corrected: the first version expected `pending-steward`, class B, and a steward's approval, following section 7 of the earlier text. The specification changed: section 5 item 4 now says that narrowing an `unknowable` unknown is "rejected like settling, since each candidate ruled out is something canon was never to state", even when two or more candidates are left. The submission is rejected at once.
+expect: rejected
 narrowing: ?ferry_ghost conrad_morrow
-step: review approve --as steward:sela
-expect: accepted
