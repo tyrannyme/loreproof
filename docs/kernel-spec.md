@@ -1,6 +1,6 @@
 # Loreproof kernel specification
 
-Version 1.3 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
+Version 1.4 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
 
 ## 1. What the kernel is
 
@@ -25,7 +25,7 @@ A view is the union of the statements of one or more `.lore` files. Each file mu
 - `nat`: `[0-9]+`. An *integer literal* is a `nat` optionally preceded by `-`. Integers are 64-bit signed; a literal or an arithmetic result outside that range is an error (`overflow`), in view, witness and proof files alike. A negative literal is allowed wherever an integer literal is allowed, except inside a guard, where a `-` directly before a `nat` is a literal sign only on the first addend of a sum and is the subtraction operator elsewhere.
 - `unknown`: `?` followed by an `ident`.
 - Punctuation: `( ) [ ] { } , . : :- + - = != < <= > >=`.
-- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown choice closed constraint not in int time guarded sealed undecided unknowable proof fact absent derive with from using violation qed`.
+- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed undecided unknowable proof fact absent derive with from using violation qed`.
 
 ### 2.2 Types
 
@@ -45,6 +45,7 @@ Every statement ends with `.`.
 | Fact | `p(a1, ..., an).` | Each `ai` is an entity, an integer literal, or an unknown, of the column's type. `p` must be a *base* predicate. Repeating a fact is allowed and has no effect. |
 | Rule | `p(h1, ..., hn) :- L1, ..., Lk.` | `k >= 1`. Head arguments are variables, entities or integer literals, never `_` and never unknowns. A predicate that is the head of any rule is *derived*; all others are *base*. A derived predicate may not have facts. |
 | Constraint | `constraint c(V1, ..., Vm) :- L1, ..., Lk.` | `m >= 0`, `k >= 1`. The `Vi` are distinct variables. Constraint names are unique and distinct from predicate names. |
+| Unreachable | `unreachable u(V1, ..., Vm) :- L1, ..., Lk.` | The same form and static checks as a constraint, and the same namespace as predicates and constraints. It describes choice assignments that cannot occur (section 3.5). It has no effect in a view without choices. |
 | Closure | `closed p(a1, ..., an).` | `p` is a base predicate. Each `ai` is an entity, an integer literal or `_`. It states that the facts of `p` matching the pattern are completely listed in the view. Closures do not affect `check`. |
 
 Identical duplicate declarations (the same `sort`, `pred`, `entity`, `unknown`, `choice` or `closed` statement twice, equal in canonical form, so `[01, 2]` and `[1, 2]` are the same domain) are allowed and have no effect. Any other redeclaration of a name is an error, including a second constraint with an existing name even if identical. Sorts, entities, unknowns together with choices, and predicates together with constraints, are four separate namespaces.
@@ -127,11 +128,15 @@ A *choice assignment* gives every declared choice one value from its domain. For
 
 Choice assignments are processed in a fixed order so that two implementations report the same thing: choices are ordered bytewise by name; the values of a numeric choice ascend; the values of an entity-valued choice are ordered bytewise by entity name; assignments are enumerated in lexicographic order of the resulting value tuples, the first choice most significant. The check stops at the first assignment that yields a violation or an error, and reports the violations (or the error) of that assignment only.
 
+**Reachable assignments.** Choices are not always independent: the hour of a visit means nothing if the visit is never made. An `unreachable` statement names the combinations that cannot occur. A choice assignment is *reachable* under the witness when, in the model for that assignment, no `unreachable` body is satisfied. An assignment that is not reachable is skipped: its violations are not reported and do not make the view inconsistent. An error while evaluating an assignment is reported whether or not the assignment would have been reachable, since reachability is not known until evaluation completes. If no assignment at all is reachable, the check ends with the error `unreachable`: a view that rules out every choice says nothing. Unknowns and choices may appear as terms in an `unreachable` body exactly as in a constraint body, and `unreachable` statements sit above every rule in the stratification, as constraints do.
+
 The number of choice assignments is the product of the domain sizes. If it exceeds 1,000,000, a check of every assignment ends with the error `resource` before evaluating anything; the limit does not apply with `--choices`, which evaluates one. The work budget (5.2) is shared across all assignments, and each assignment evaluated counts as at least one unit of work whatever else an implementation counts, so the budget always bounds the enumeration.
 
-`--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. As for a witness file, one that does not parse is `parse`, one that cannot be read is `io`, and an out-of-range literal is `overflow`. Defects are reported in this order: the view, the witness, the choices file, the assignment limit. The status then refers to that assignment alone, and the output says so (5.2). It exists for exploring and explaining; only a check without `--choices` establishes consistency.
+`--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. As for a witness file, one that does not parse is `parse`, one that cannot be read is `io`, and an out-of-range literal is `overflow`. Defects are reported in this order: the view, the witness, the choices file, the assignment limit. The status then refers to that assignment alone, and the output says so (5.2). If that assignment is not reachable, the status is `unreachable`, and the output lists each satisfied `unreachable` head in place of violations. It exists for exploring and explaining; only a check without `--choices` establishes consistency.
 
 Each violation carries a third flag, `choice_dependent` (always present, `false` in a view without choices), defined exactly as `witness_dependent` is in 3.4 with "choice" in place of "unknown". When it is false, the same violation is reported under every choice assignment for which the check completes.
+
+An implementation may evaluate once whatever cannot differ between assignments (a predicate none of whose facts, directly or through the rules that derive it, involves a choice), provided the result is the same as evaluating everything afresh for each assignment.
 
 ## 4. Proofs
 
@@ -185,7 +190,11 @@ An instantiated guard contains integer literals, entities and unknowns.
   - If the instantiated guard has no unknowns it is evaluated exactly as in a check (2.4), in 64-bit arithmetic; if that overflows the guard is not certain. Guards with unknowns are rewritten using exact, unbounded integers.
 - A difference requirement `x - y <= c` is certain when the shortest-path distance from `y` to `x` is at most `c` in this graph: nodes are `z` and every numeric unknown mentioned in the guard or in `U`; for each such unknown `u` with domain `[lo, hi]`, an edge `z -> u` of weight `hi` and an edge `u -> z` of weight `-lo`; for each fact `before(a, b, g)` in `U`, an edge from `b` to `a` of weight `-g`, where an integer argument `n` stands for the node `z` with the weight adjusted (for `a = n`: edge `b -> z` weight `-g - n`; for `b = n`: edge `z -> a` weight `n - g`; both integers: no edge). A `before` fact whose third argument is an unknown contributes no edge. If the graph has a negative cycle, every requirement is certain (the facts are contradictory).
 
-### 4.4 What a valid proof establishes
+### 4.4 Proofs under one choice assignment
+
+`verify-proof --choices FILE` checks proofs for one choice assignment. The file is validated as in 3.5. Every occurrence of a choice, in the view and in the proof file, is replaced by its value before anything else is done; the proofs are then checked as usual against the resulting view, which has no choices. A proof that is valid this way establishes its goal for every valid witness under that one assignment. This is how a contradiction that arises for one value of a choice can be proved: no proof with the choice left opaque could establish it, since it does not hold for the other values.
+
+### 4.5 What a valid proof establishes
 
 For every witness that is valid for the view and every choice assignment, under which the check completes without error and `before_violated` has no violation, the goal (with the witness applied) is in the model, or is a violation, of the view. The same holds for every view obtained by adding facts, provided no added fact may match a pattern used in an `absent` step and the check of the extended view completes without error. (A proof reasons over exact integers; a check that overflows is an error, never a verdict, so the guarantee is stated only for checks that complete.)
 
@@ -195,7 +204,7 @@ Binary name `lpk`.
 
 ```
 lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...
-lpk verify-proof --proof FILE FILE...
+lpk verify-proof --proof FILE [--choices FILE] FILE...
 ```
 
 Exit status: `0` success (consistent; all proofs valid), `1` violations found or some proof invalid, `2` error.
@@ -209,14 +218,16 @@ Exit status: `0` success (consistent; all proofs valid), `1` violations found or
 Lines, in this order:
 
 ```
-status consistent | status violations | status error
+status consistent | status violations | status unreachable | status error
 error CODE MESSAGE            (only when status is error; exactly one line, for the first defect found)
 choices all | choices ?a=1,?b=x   (only when the view declares a choice and the status is not error; see below)
+reachable N of M              (only after `choices all`, when the view has an `unreachable` statement: N reachable assignments out of M)
+unreachable u(v1,...,vm)      (only with status unreachable: the satisfied unreachable heads, sorted, no duplicates)
 violation c(v1,...,vm)        (zero or more, sorted bytewise, no duplicates)
 fact p(a1,...,an)             (only with --dump: every fact of the model, base and derived, witness applied, sorted bytewise, no duplicates)
 ```
 
-Error codes: `parse`, `name`, `type`, `unsafe`, `unstratified`, `witness`, `overflow`, `resource`, `io`. `MESSAGE` is free text on one line and should name the file, the line and the offending item; any control character in it (for instance from a file name) is replaced by `?`.
+Error codes: `parse`, `name`, `type`, `unsafe`, `unstratified`, `witness`, `overflow`, `resource`, `unreachable`, `io`. `MESSAGE` is free text on one line and should name the file, the line and the offending item; any control character in it (for instance from a file name) is replaced by `?`.
 
 **Work budget.** Rules are written by contributors, and a rule with many body atoms can demand work exponential in its width. `check` therefore counts candidate bindings examined during evaluation and stops with the error `resource` when the count exceeds the budget: `--max-work N`, default 2,000,000,000. What exactly is counted is implementation-defined, so the budget is a safety limit, not part of the semantics: a view that ends in `resource` has no verdict. Memory use must stay proportional to the size of the model plus the input, not to the number of bindings examined. Static checks and proof checking must take time polynomial of low degree in the input size, and near-linear for stratification. With `status error`, nothing else is printed.
 
@@ -231,6 +242,8 @@ One JSON object in place of the text output:
 ```
 {"status": "...",
  "choices": "all" | {"?a": "1", "?b": "x"},      (only when the view declares a choice and the status is not error)
+ "reachable": "N", "assignments": "M",            (only with "choices": "all" when the view has an unreachable statement)
+ "unreachable": ["u(v1,...)"],                    (only with status unreachable)
  "errors": [{"code": "...", "message": "..."}],
  "violations": [{"constraint": "c", "args": ["v1", ...], "atom": "c(v1,...)",
                  "witness_dependent": false, "choice_dependent": false, "open_absences": ["p(a,_)"],
@@ -252,7 +265,7 @@ Every JSON value is a string, an array or an object, except the two booleans sho
 
 ### 5.4 `verify-proof` output
 
-One line per proof, in file order: `proof NAME ok` or `proof NAME invalid step N: MESSAGE`. Implementations agree when these lines are equal up to and including the step number; `MESSAGE` is free text. If the view is not well-formed or the proof file does not parse: `status error` and `error CODE MESSAGE` lines, exit `2`. The code for a malformed proof file is `parse`.
+With `--choices`, the first line is `choices ?a=1,?b=x`. Then one line per proof, in file order: `proof NAME ok` or `proof NAME invalid step N: MESSAGE`. Implementations agree when these lines are equal up to and including the step number; `MESSAGE` is free text. If the view is not well-formed or the proof file does not parse: `status error` and `error CODE MESSAGE` lines, exit `2`. The code for a malformed proof file is `parse`.
 
 ## 6. Limits that are deliberate
 
@@ -294,3 +307,11 @@ After an independent audit of the kernel, which found no unsound acceptance and 
 
 - **Choices (2.3, 3.5, 4.4, 5).** A second kind of variable that a check must hold for every value of. Before this, the only variable was the unknown, which needs just one value that breaks nothing, so a player's decision could only be modelled as something canon happened not to know, and a rule that most of the allowed decisions would break was reported as satisfied.
 - **Markings on unknowns (2.3).** `undecided` and `unknowable` join `sealed`. They are recorded for the layer above and have no effect in the kernel.
+
+### From 1.3 to 1.4
+
+After the choices of 1.3 were used on a real story bible:
+
+- **Reachable assignments (2.3, 3.5, 5).** `unreachable` statements name combinations of choices that cannot occur, so a check no longer has to hold for combinations no player can reach. Without it, dependent choices had to be merged by hand into one choice over every valid combination.
+- **Proofs under one assignment (4.4, 5.4).** `verify-proof --choices`, so that a contradiction arising for one value of a choice can be proved and not only checked.
+- **Evaluation (3.5).** Permission, with its condition, to evaluate once what no choice can affect. With 240 assignments on a world of a thousand statements, re-evaluating everything took about 22 ms per assignment for every command.
