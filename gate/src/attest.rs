@@ -28,6 +28,13 @@ pub fn attest(
         return Err(format!("entry {n} does not exist"));
     }
     let (_, verdict) = st.read_entry(n)?;
+    // Same-name rule (spec 7, 14): nobody attests an artifact of an entry they wrote, whatever role they act in.
+    let author = &world.canon.entry(n).author;
+    if crate::authority::party(who) == crate::authority::party(author) {
+        return Err(format!(
+            "{who} is the same party as the author of entry {n} ({author}): a reviewer may not attest an artifact of an entry they wrote"
+        ));
+    }
     let art = verdict.artifacts.iter().find(|a| a.path == artifact).ok_or(format!("entry {n} has no artifact {artifact}"))?;
     let c = &world.canon.entry(n).contrib;
     let stance = c.sections.iter().find_map(|s| match s {
@@ -63,8 +70,17 @@ pub fn attest(
             let q = if quote.is_empty() { String::new() } else { format!(": \"{quote}\"") };
             s += &format!("  telling rule {rule}: {verdict} (attested){q}\n");
             tj.push(json!({"rule": rule, "verdict": verdict, "quote": quote, "assurance": "attested"}));
-            let was = before.iter().find(|v| v.entry == n && v.artifact == artifact && &v.rule == rule).map(|v| v.verdict.as_str());
-            changed |= (verdict == "broken") != (was == Some("broken"));
+            let was = before.iter().find(|v| v.entry == n && v.artifact == artifact && &v.rule == rule);
+            let was_broken = was.is_some_and(|v| v.verdict == "broken");
+            // A broken verdict stands until a steward or the owner records another (spec 14).
+            let stands = was_broken && verdict != "broken" && !crate::telling::overrules(who);
+            if let Some(w) = was.filter(|_| stands) {
+                s += &format!(
+                    "    the broken verdict recorded by {} stands: only a steward or the owner may overrule it (this verdict is recorded, attested, and changes no status)\n",
+                    w.reviewer
+                );
+            }
+            changed |= !stands && (verdict == "broken") != was_broken;
         }
         if verdicts.iter().any(|v| v.1 == "broken") {
             s += "  a broken verdict makes the entry stale, with the rule and the quotation as the reason\n";
@@ -162,8 +178,8 @@ fn compare(
             })
             .collect(),
     };
-    let statuses =
-        crate::claims::statuses(&cert, &model, &witness, &probe, &mut None).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let statuses = crate::claims::statuses(&cert, &model, &witness, &probe, &mut crate::claims::Hyp::default())
+        .map_err(|e| format!("{} error: {}", e.code, e.msg))?;
     let mut results = vec![];
     let mut s = format!("claims extracted by the reviewer, compared with {cont}:\n");
     for f in &facts {

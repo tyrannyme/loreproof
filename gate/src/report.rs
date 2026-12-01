@@ -53,9 +53,19 @@ pub struct VDiag {
     /// In a view with choices: whether the violation depends on the choice assignment (kernel spec 3.5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choice_dependent: Option<bool>,
-    /// The choice assignment it occurs under, when it depends on one. Choice values are not secrets (spec 5, item 5).
+    /// The choice assignment its justification is under, when it does not occur under every reachable one. Choice
+    /// values are not secrets (spec 5, item 5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<BTreeMap<String, String>>,
+    /// In a view with choices: the reachable combinations it occurs under (spec 5, item 5, "Reporting").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub occurs: Option<Occurs>,
+    /// With `proved`: the one choice assignment the certificate is for, when it is not for every one (kernel spec 4.4).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proved_under: Option<BTreeMap<String, String>>,
+    /// The violated constraint's row as the kernel shows it, values applied: what identifies it across assignments.
+    #[serde(skip)]
+    pub atom: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hangs_on: Vec<String>,
     /// The justification is withheld because it would reveal a witness value; `hangs_on` names the unknowns.
@@ -72,6 +82,101 @@ pub struct VDiag {
     pub certificate: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hints: Vec<String>,
+}
+
+/// The choice combinations a violation occurs under (spec 5, item 5, "Reporting").
+#[derive(Clone, Debug, Serialize)]
+pub struct Occurs {
+    /// Under every reachable combination.
+    pub every: bool,
+    /// How many reachable combinations it occurs under, and how many are reachable; absent when approximate.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reachable: Option<u64>,
+    /// The first combinations it occurs under (at most `LISTED`), in the kernel's order.
+    pub under: Vec<BTreeMap<String, String>>,
+    /// More than `just::EXACT` combinations: decided by the kernel's `choice_dependent` flag, and a violation that
+    /// depends on the choices is listed under the one combination it was found under.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub approximate: bool,
+}
+
+/// Combinations listed with a violation that does not occur under every reachable one.
+const LISTED: usize = 5;
+
+impl Occurs {
+    /// From the reachable combinations a violation occurs under, and how many are reachable.
+    pub fn exact(under: &[crate::just::Assignment], reachable: u64) -> Occurs {
+        Occurs {
+            every: under.len() as u64 == reachable,
+            count: Some(under.len() as u64),
+            reachable: Some(reachable),
+            under: under.iter().take(LISTED).map(|a| a.iter().cloned().collect()).collect(),
+            approximate: false,
+        }
+    }
+    /// From the kernel's flag alone: a violation that does not depend on the choices occurs under every combination;
+    /// one that does is known to occur under the one it was found under.
+    pub fn flagged(d: &VDiag) -> Occurs {
+        let every = d.choice_dependent == Some(false);
+        Occurs {
+            every,
+            count: None,
+            reachable: None,
+            under: if every { vec![] } else { d.choices.clone().into_iter().collect() },
+            approximate: true,
+        }
+    }
+    /// In words: "under every reachable choice combination (12)", "under 2 of 12 reachable choice combinations: ...".
+    pub fn text(&self) -> String {
+        let list = |xs: &[BTreeMap<String, String>]| xs.iter().map(assignment_text).collect::<Vec<_>>().join("; ");
+        match (self.every, self.count, self.reachable) {
+            (true, _, Some(r)) => format!("under every reachable choice combination ({r})"),
+            (true, ..) => "under every choice combination".into(),
+            (false, Some(n), Some(r)) => {
+                let more = if n as usize > self.under.len() { format!("; and {} more", n as usize - self.under.len()) } else { String::new() };
+                format!("under {n} of {r} reachable choice combinations: {}{more}", list(&self.under))
+            }
+            (false, ..) => format!(
+                "under the choices {} (approximate: more than {} combinations, so the gate does not list every combination it occurs under)",
+                list(&self.under),
+                crate::just::EXACT
+            ),
+        }
+    }
+}
+
+impl VDiag {
+    /// The combinations it occurs under, as a clause to add to a one-line report (empty without choices).
+    pub fn under_text(&self) -> String {
+        self.occurs
+            .as_ref()
+            .map(|o| format!(", {}", o.text()))
+            .or_else(|| self.choices.as_ref().map(|a| format!(", under the choices {}", assignment_text(a))))
+            .unwrap_or_default()
+    }
+}
+
+/// A certificate of a violation under the one choice assignment of `model`, which a certificate with the choices left
+/// opaque cannot give when the violation arises for particular values (kernel spec 4.4): the violation is justified
+/// in the view with that assignment's values put in, a certificate is built for that view, and it counts only when
+/// the kernel's proof checker accepts it under the assignment (`verify_under`), against the view itself.
+fn certificate_under(model: &Model, v: &Violation) -> Option<String> {
+    let view = model.view;
+    let a = model.choices();
+    let fixed = crate::just::fixed_view(view, &a).ok()?;
+    let w: BTreeMap<String, String> =
+        crate::open::unknowns(view).map(|k| (view.syms[k].name.clone(), view.val(view.syms[k].ty, model.vals[k]))).collect();
+    let (m, vs) = crate::just::check(&fixed, &w).ok()?;
+    let fv = vs.iter().find(|x| x.atom == v.atom)?;
+    let j = justify(&m, fv.pred, fv.row);
+    let Sym::Atom(goal) = &j.sym[0] else { return None };
+    let c = Certifier::new(&fixed);
+    let text = c.for_just(&j, goal, true, "contradiction").or_else(|| c.search(goal, true, "contradiction"))?;
+    let choices: String = a.iter().map(|(k, x)| format!("{k} = {x}.\n")).collect();
+    let (_, verdicts) = loreproof_kernel::verify_under(view, ("choices", choices.as_bytes()), "proof", text.as_bytes()).ok()?;
+    (!verdicts.is_empty() && verdicts.iter().all(|(_, r)| r.is_ok())).then_some(text)
 }
 
 /// Where a kernel position (a generated file and line) came from, in contribution terms.
@@ -423,6 +528,14 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     let j = justify(model, v.pred, v.row);
     let Sym::Atom(goal) = &j.sym[0] else { unreachable!("a violation's root is its constraint") };
     let certificate = cert.for_just(&j, goal, true, "contradiction").or_else(|| cert.search(goal, true, "contradiction"));
+    // A contradiction that arises for particular choice values is proved under that combination, or not at all.
+    let (certificate, proved_under) = match certificate {
+        None if j.flags.choice_dependent => match certificate_under(model, v) {
+            Some(c) => (Some(c), Some(model.choices().into_iter().collect::<BTreeMap<String, String>>())),
+            None => (None, None),
+        },
+        c => (c, None),
+    };
     let taint = Taint::of(cert, &j);
     // The kernel's justification is built under the stored witness; if it would reveal it, it is withheld. With a
     // certificate the violation itself holds in every completion, so its atom is shown, and the certificate with it.
@@ -537,6 +650,9 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         witness_dependent: wd,
         choice_dependent: has_choices.then_some(cd),
         choices: (has_choices && cd).then(|| model.choices().into_iter().collect()),
+        occurs: None,
+        proved_under,
+        atom: v.atom.clone(),
         hangs_on,
         withheld,
         tree: lines(&justification, &mut HashSet::new()),
@@ -555,10 +671,11 @@ pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
     let mut s =
         format!("  {} in {}: {}\n", if d.expectation.is_some() { "expectation failure" } else { "violation" }, d.continuity, d.violation);
     s += &format!("    {}\n", d.message);
+    let under = d.proved_under.as_ref().map(|a| format!("{} under {}", d.assurance, assignment_text(a)));
     let assurance = if d.unresolved {
         "checked: unresolved (no witness found within the search budget; not a proof of inconsistency)"
     } else {
-        &d.assurance
+        under.as_deref().unwrap_or(&d.assurance)
     };
     s += &format!(
         "    kind: {}   assurance: {}   witness_dependent: {}\n",
@@ -567,9 +684,11 @@ pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
         if d.witness_dependent { "yes" } else { "no" }
     );
     if let Some(cd) = d.choice_dependent {
-        s += &match &d.choices {
-            Some(a) if cd => format!("    under the choices {}   choice_dependent: yes\n", assignment_text(a)),
-            _ => "    under every choice assignment   choice_dependent: no\n".to_string(),
+        let flag = if cd { "yes" } else { "no" };
+        s += &match (&d.occurs, &d.choices) {
+            (Some(o), _) => format!("    {}   choice_dependent: {flag}\n", o.text()),
+            (None, Some(a)) if cd => format!("    under the choices {}   choice_dependent: yes\n", assignment_text(a)),
+            _ => format!("    under every choice assignment   choice_dependent: {flag}\n"),
         };
     }
     if !d.hangs_on.is_empty() {
@@ -593,7 +712,10 @@ pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
         s += &format!("    hint: {h}\n");
     }
     if let Some(c) = &d.certificate {
-        s += "    certificate (accepted by the kernel's proof checker):\n";
+        s += &match &d.proved_under {
+            Some(a) => format!("    certificate (accepted by the kernel's proof checker under the choices {}):\n", assignment_text(a)),
+            None => "    certificate (accepted by the kernel's proof checker):\n".to_string(),
+        };
         for l in c.lines() {
             s += &format!("      {l}\n");
         }

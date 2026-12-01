@@ -1,0 +1,4 @@
+pred p().
+p().
+unreachable ignored() :- p(), q().
+constraint hit() :- p().

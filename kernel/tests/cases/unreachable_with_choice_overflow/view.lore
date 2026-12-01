@@ -1,0 +1,5 @@
+pred p().
+choice ?c : int in [1, 2].
+p().
+unreachable ignored() :- p(), 9223372036854775807 + 1 = 0.
+constraint hit() :- p().

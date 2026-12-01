@@ -1,6 +1,7 @@
 //! Semi-naive bottom-up evaluation of the ground program, stratum by stratum (spec 3.2), within a work budget
 //! (spec 5.2), recording for each derived fact the rule and body facts that first derived it.
 use crate::check::{sum, RAtom, RLit, Rule, Val, View, ON_CHOICE, T};
+use crate::syntax::Kind;
 use crate::witness::{ground_atom, ground_rule};
 use crate::Error;
 use std::collections::HashMap;
@@ -388,8 +389,12 @@ fn compute(view: &View, rules: &[Rule], rels: &mut [Rel], vals: &[Val], part: &[
         }
     }
     let mut recursive = vec![false; rels.len()];
+    // In a view without choices an `unreachable` statement is checked statically and never evaluated (spec 2.3). Its
+    // head is in a stratum of its own, which nothing reads.
+    let choices = view.syms.iter().any(|s| s.kind == Kind::Choice);
+    let skip = |head: usize| !choices && view.preds[head].unreachable;
     // The rules of a stratum share their head's component, so the first one's head says whether `part` marks them all.
-    for stratum in view.strata.iter().filter(|s| part[rules[s[0]].head.pred]) {
+    for stratum in view.strata.iter().filter(|s| part[rules[s[0]].head.pred] && !skip(rules[s[0]].head.pred)) {
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = true);
         // The first round runs each rule once, its first positive atom as delta, over all facts. Later rounds see only
         // new facts as delta, which only predicates of this stratum get: one plan per atom of such a predicate.

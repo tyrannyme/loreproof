@@ -1,11 +1,17 @@
 //! Soundness of the read path (system spec 5, item 3): every answer `query` shows without a "hangs on" note is true
-//! under every valid witness and every choice assignment for which the kernel's check completes without world
-//! violations. Many small random worlds are generated (rules with guards that add constants, that compare two
-//! unknowns and that sum two variables, negation, `before` facts, unknowns and choices with tiny domains); `query` is
-//! run for each derived predicate, and every answer it shows is checked by brute force with the kernel over every
-//! witness and every choice assignment. `explain` is run on random ground atoms of the same predicates, with integers
-//! that are written in the world and integers that are not, and what it says holds (or holds under no values) is
-//! checked the same way. A counterexample is a soundness bug in the read path.
+//! under every valid witness and every reachable choice assignment for which the kernel's check completes without
+//! world violations. Many small random worlds are generated (rules with guards that add constants, that compare two
+//! unknowns and that sum two variables, negation, `before` facts, unknowns and choices with tiny domains, and
+//! `unreachable` statements over facts that hold choices); `query` is run for each derived predicate, and every answer
+//! it shows is checked by brute force with the kernel over every witness and every choice assignment. `explain` is run
+//! on random ground atoms of the same predicates, with integers that are written in the world and integers that are
+//! not, and what it says holds (or holds under no values) is checked the same way. A counterexample is a soundness bug
+//! in the read path.
+//!
+//! Completeness in the exact regime (spec 5, item 5): for the predicates whose rules use no negation (`d0`, `d1`), an
+//! answer that holds under every reachable choice assignment in the world without its unknown-bearing facts holds
+//! under every reachable assignment and every admissible completion, and its justification is one the bounds decide
+//! (no unknown in it). Each such answer must be shown.
 mod common;
 use common::*;
 use loreproof_kernel::check::View;
@@ -50,10 +56,27 @@ fn world(r: &mut Rng) -> String {
     } else {
         s += &format!("unknown ?c : time in [{cb}, {}].\n", cb + r.int(0, 3));
     }
-    if r.below(2) == 0 {
+    let c_choice = s.contains("choice ?c");
+    let k_choice = r.below(2) == 0;
+    if k_choice {
         s += "choice ?k : p in {b, c}.\n";
     } else {
         s += "unknown ?k : p in {b, c}.\n";
+    }
+    // Facts that hold only choices, and `unreachable` statements over them: which combinations can occur depends on
+    // the choices alone.
+    s += "pred pick(time).\npred sel(p).\n";
+    if c_choice {
+        s += "pick(?c).\n";
+        if r.below(2) == 0 {
+            s += &format!("unreachable late_pick(T) :- pick(T), T > {}.\n", cb + r.int(0, 3));
+        }
+    }
+    if k_choice {
+        s += "sel(?k).\n";
+        if c_choice && r.below(2) == 0 {
+            s += &format!("unreachable b_early() :- sel(b), pick(T), T < {}.\n", cb + r.int(0, 3));
+        }
     }
     // Facts.
     let consts = [r.int(0, 12), r.int(0, 12), r.int(0, 12)];
@@ -105,6 +128,10 @@ fn world(r: &mut Rng) -> String {
             s += "\n";
         }
     }
+    // A rule that joins two facts holding choices, so that what holds varies between combinations.
+    if r.below(2) == 0 {
+        s += &format!("d1(P, Q) :- sel(P), at(Q, T), pick(S), S {} T.\n", r.pick(&ops));
+    }
     // A constraint now and then, so that some completions are not admissible.
     if r.below(3) == 0 {
         s += &format!("constraint late(P, T) :- at(P, T), T > {}.\n", r.int(6, 14));
@@ -134,6 +161,50 @@ fn completions(view: &View) -> Vec<BTreeMap<String, String>> {
     out
 }
 
+/// The rows of `d0` and `d1` (whose rules use no negation) that hold under every reachable choice assignment of the world
+/// without its unknown-bearing facts: they hold under every reachable assignment and every completion of the world, by
+/// a justification with no unknown in it, which the exact read must decide (spec 5, item 5).
+fn decidable(view: &View, trunk: &str) -> BTreeMap<&'static str, Vec<String>> {
+    let choices = view.choices();
+    let unknowns: Vec<&str> = (0..view.syms.len()).filter(|k| !choices.contains(k)).map(|k| view.syms[k].name.as_str()).collect();
+    let decl = ["sort", "entity", "pred", "unknown", "choice", "constraint", "unreachable"];
+    let free: String = trunk
+        .lines()
+        .filter(|l| {
+            let fact = !l.contains(":-") && !l.split_whitespace().next().is_some_and(|w| decl.contains(&w));
+            !(fact && unknowns.iter().any(|u| l.contains(u)))
+        })
+        .map(|l| format!("{l}\n"))
+        .collect();
+    let fview = loreproof_kernel::load(&[("free.lore".into(), free.into_bytes())]).expect("the world without unknown facts loads");
+    let wit: String = (0..view.syms.len())
+        .filter(|k| !choices.contains(k))
+        .map(|k| format!("{} = {}.\n", view.syms[k].name, view.val(view.syms[k].ty, view.syms[k].dom.values()[0])))
+        .collect();
+    let mut assignments: Vec<String> = vec![String::new()];
+    for &k in &choices {
+        let vals: Vec<String> = view.syms[k].dom.values().into_iter().map(|v| view.val(view.syms[k].ty, v)).collect();
+        assignments = assignments.iter().flat_map(|a| vals.iter().map(move |v| format!("{a}{} = {v}.\n", view.syms[k].name))).collect();
+    }
+    let mut out: BTreeMap<&'static str, Option<Vec<String>>> = BTreeMap::new();
+    for a in &assignments {
+        let ch = (!choices.is_empty()).then_some(("c", a.as_bytes()));
+        let Ok(got) = loreproof_kernel::check(&fview, Some(("w", wit.as_bytes())), ch, 10_000_000) else { return BTreeMap::new() };
+        if !got.unreachable.is_empty() {
+            continue;
+        }
+        let dump = got.model.dump();
+        for d in ["d0", "d1"] {
+            let rows: Vec<String> = dump.iter().filter(|f| f.starts_with(&format!("{d}("))).cloned().collect();
+            let e = out.entry(d).or_insert_with(|| Some(rows.clone()));
+            if let Some(have) = e {
+                have.retain(|x| rows.contains(x));
+            }
+        }
+    }
+    out.into_iter().filter_map(|(d, rows)| Some((d, rows?))).collect()
+}
+
 #[test]
 fn every_shown_answer_holds_in_every_admissible_completion() {
     // `LP_SOUNDNESS=N,SEED` runs N worlds from another seed (the default is a quick run).
@@ -141,7 +212,7 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
     let mut it = env.split(',').map(|x| x.trim().parse::<u64>().ok());
     let (count, seed) = (it.next().flatten().unwrap_or(200), it.next().flatten().unwrap_or(0x5eed_1234));
     let mut r = Rng(seed);
-    let (mut worlds, mut answers, mut checked, mut explained) = (0, 0, 0, 0);
+    let (mut worlds, mut answers, mut checked, mut explained, mut complete) = (0, 0, 0, 0, 0);
     let mut problems: Vec<String> = vec![];
     for n in 0..count {
         let trunk = world(&mut r);
@@ -169,10 +240,12 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
             let ch: String = choices.iter().map(|&k| format!("{} = {}.\n", view.syms[k].name, c[&view.syms[k].name])).collect();
             let ch = (!choices.is_empty()).then_some(("c", ch.as_bytes()));
             let got = loreproof_kernel::check(&view, Some(("w", wit.as_bytes())), ch, 10_000_000).expect("the check completes");
-            if got.violations.is_empty() {
+            // An assignment that is not reachable is no completion at all.
+            if got.violations.is_empty() && got.unreachable.is_empty() {
                 models.push((c, got.model.dump()));
             }
         }
+        let decidable = decidable(&view, &trunk);
         for d in DERIVED {
             let p = view.pred(d).unwrap();
             // `explain` on ground atoms: `holds` true must hold in every admissible completion, false in none.
@@ -196,6 +269,22 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
             let q = format!("{d}({})", vars.join(", "));
             let o = lp(&["query", w.to_str().unwrap(), &q, "--json"]);
             assert_eq!(o.code, 0, "{q} in world {n}:\n{trunk}\n{}{}", o.stdout, o.stderr);
+            let shown: Vec<String> = o.json()["answers"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|a| {
+                    format!("{d}({})", vars.iter().map(|v| a["bindings"][v].as_str().unwrap().to_string()).collect::<Vec<_>>().join(","))
+                })
+                .collect();
+            for row in decidable.get(d).into_iter().flatten() {
+                complete += 1;
+                if !shown.contains(row) {
+                    problems.push(format!(
+                        "world {n}: query {q} does not show {row}, which holds under every reachable assignment without unknowns\n{trunk}"
+                    ));
+                }
+            }
             for a in o.json()["answers"].as_array().unwrap() {
                 answers += 1;
                 for (c, dump) in &models {
@@ -222,7 +311,10 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
             }
         }
     }
-    eprintln!("{worlds} worlds accepted, {answers} answers shown, {checked} answer-completion pairs checked, {explained} atoms explained");
+    eprintln!(
+        "{worlds} worlds accepted, {answers} answers shown, {checked} answer-completion pairs checked, {explained} atoms explained, {complete} decidable answers required"
+    );
+    assert!(complete > 0, "no decidable answer was required: the completeness check checks nothing");
     assert!(worlds >= count / 3, "too few random worlds were accepted ({worlds} of {count})");
     assert!(problems.is_empty(), "{} unsound answers; the first:\n{}", problems.len(), problems[0]);
 }

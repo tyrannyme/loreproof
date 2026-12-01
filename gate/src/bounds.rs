@@ -24,19 +24,27 @@
 //! statements keep their original positions, so places and statements are reported as written; nothing is rendered
 //! as text and parsed again.
 //!
-//! Choices (kernel 1.3) are expanded exactly as unknowns are, in `points`, the one place that decides what values an
-//! open term takes here: the possible copy covers every pair of a witness and a choice assignment, so a certain row
-//! holds under every assignment too, and a row left out names the choices it hangs on beside the unknowns. The
-//! feasible ranges are those some assignment admits (`search::ranges`), which is wider than or equal to what one
-//! witness serving every assignment admits, so the bounds stay sound for both readings.
+//! Choices (kernel 1.3) are read exactly while the view has at most `just::EXACT` combinations of their values (spec
+//! 5, item 5): they stay choices in the rewritten view, which is evaluated once per combination (what no choice can
+//! affect only once, `just::each`), and every value of a numeric choice's domain counts as written, so that the gap
+//! argument below still holds under each combination. `unreachable` statements are kept in the certain copy (negations
+//! over the possible copy, unknowns ranging over values no certain fact gives), so a combination they rule out under
+//! every completion is skipped and the rest are kept: what holds under every one kept holds under every reachable one.
+//! A `Reading` counts, per row, the combinations it is certain and possible under: certain under all of them is shown,
+//! possible under some is left out, possible under none is not mentioned. Above that number, choices are expanded as
+//! unknowns are, in `points`: the possible copy covers every pair of a witness and a choice assignment, so a certain
+//! row holds under every assignment too, and a row left out names the choices it hangs on beside the unknowns; the
+//! `unreachable` statements are left out, so this reading is approximate (it may leave out what holds under every
+//! reachable combination). The feasible ranges are those some assignment admits (`search::ranges`), which is wider
+//! than or equal to what one witness serving every assignment admits, so the bounds stay sound for both readings.
 //!
 //! Why a gap value is enough, whatever the guards (offsets such as `X + 16 <= Y`, two unknowns compared, two variables
 //! summed): in the possible copy a guard is never what keeps a gap value out, since the variant with `gap(X)` in its
 //! place passes whenever any of its variables holds one; and when none does, every value is written or a range end
 //! and the guard is evaluated exactly. So no guard needs a second point inside a gap. The certain copy never sees a
 //! gap value. `gate/tests/soundness.rs` checks this by brute force over random worlds.
-use crate::just::settings;
-use loreproof_kernel::check::{Dom, Ty, View, T};
+use crate::just::{self, settings};
+use loreproof_kernel::check::{Dom, RLit, Ty, View, T};
 use loreproof_kernel::syntax::{Atom, Lit, Located, Pos, Stmt, Term};
 use loreproof_kernel::{Justifier, Model, Node};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -57,6 +65,49 @@ pub struct Bounds {
     back: Vec<(String, String)>,
     /// The gap values: they stand for a gap between written integers and are never shown as a value.
     gaps: BTreeSet<i64>,
+    /// Choices are read exactly: they stay choices here, and each reachable combination is evaluated.
+    pub exact: bool,
+    /// The view has more than `just::EXACT` combinations of choice values, so they are read as unknowns are, and
+    /// what holds under every reachable combination may be left out.
+    pub approximate: bool,
+    /// The unknowns and choices (by name) of the facts of each base predicate of the original view, by its name.
+    fact_syms: HashMap<String, BTreeSet<String>>,
+}
+
+/// What the bounds say over every combination of choice values that is not ruled out (spec 5, item 5): per row of the
+/// predicates read, how many combinations it is certain and possible under, and a model of the first combination for
+/// justifications. Without choices, or above `just::EXACT` combinations, there is one model and one "combination".
+/// Per row (argument texts), how many combinations it is certain under, and possible under, by predicate.
+type Counts = HashMap<String, (BTreeMap<Vec<String>, u64>, BTreeMap<Vec<String>, u64>)>;
+
+pub struct Reading<'b> {
+    pub model: Model<'b>,
+    pub combinations: u64,
+    rows: Counts,
+}
+
+impl Reading<'_> {
+    /// Rows of the certain copy of `p` under every combination, and of its possible copy under some, as argument
+    /// texts, sorted.
+    pub fn rows(&self, p: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
+        let Some((c, u)) = self.rows.get(p) else { return (vec![], vec![]) };
+        (c.iter().filter(|x| *x.1 == self.combinations).map(|x| x.0.clone()).collect(), u.keys().cloned().collect())
+    }
+    /// Whether a row of `p` is certain under every combination.
+    pub fn certain(&self, p: &str, row: &[String]) -> bool {
+        self.rows.get(p).and_then(|x| x.0.get(row)).is_some_and(|&n| n == self.combinations)
+    }
+    /// Whether a row of `p` is possible under some combination.
+    pub fn possible(&self, p: &str, row: &[String]) -> bool {
+        self.rows.get(p).is_some_and(|x| x.1.contains_key(row))
+    }
+    /// Whether whether a row holds differs between combinations: certain under some and not all, or possible under
+    /// some and not all.
+    pub fn varies(&self, p: &str, row: &[String]) -> bool {
+        let Some((c, u)) = self.rows.get(p) else { return false };
+        let (c, u) = (c.get(row).copied().unwrap_or(0), u.get(row).copied().unwrap_or(0));
+        (c > 0 && c < self.combinations) || (u > 0 && u < self.combinations)
+    }
 }
 
 fn ty_name(view: &View, ty: Ty) -> String {
@@ -102,10 +153,16 @@ fn written(view: &View) -> BTreeSet<i64> {
     out
 }
 
-/// The values each unknown takes in the possible copy (see the module comment), and the gap values.
-fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
+/// The values each unknown takes in the possible copy (see the module comment), and the gap values. With `exact`, a
+/// choice takes no points (it stays a choice) and every value of a numeric choice's domain counts as written.
+fn points(view: &View, exact: bool) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
     let ranges = crate::search::ranges(view);
     let mut pts = written(view);
+    for u in view.choices().into_iter().filter(|_| exact) {
+        if let Dom::Range(..) = view.syms[u].dom {
+            pts.extend(view.syms[u].dom.values());
+        }
+    }
     let range = |u: usize| -> Option<(i64, i64)> {
         let Dom::Range(lo, hi) = view.syms[u].dom else { return None };
         Some(ranges.as_ref().map_or((lo, hi), |r| (r[u].0.max(lo), r[u].1.min(hi))))
@@ -122,6 +179,7 @@ fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
     // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
     for (u, k) in view.syms.iter().enumerate() {
         out.push(match &k.dom {
+            _ if exact && crate::open::is_choice(view, u) => vec![],
             Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
             Dom::Range(..) => match range(u).filter(|(lo, hi)| lo <= hi) {
                 Some((lo, hi)) => pts.range(lo..=hi).chain(gaps.range(lo..=hi)).map(|&v| Term::Int(v)).collect(),
@@ -133,24 +191,72 @@ fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
 }
 
 impl Bounds {
+    /// Builds the bounds of a view for reading `preds`, rows for which `relevant` holds: with the choices read
+    /// exactly when there are at most `just::EXACT` combinations of them and the reading needs it.
+    pub fn build(
+        view: &View,
+        keep: &dyn Fn(&str) -> bool,
+        expand: &dyn Fn(&str) -> bool,
+        preds: &[&str],
+        relevant: &dyn Fn(&[String]) -> bool,
+    ) -> Result<Bounds, String> {
+        let choices = !view.choices().is_empty();
+        let many = just::combinations(view) > just::EXACT;
+        let mut b = Self::build_with(view, keep, expand, false)?;
+        b.approximate = choices && many;
+        if !choices || many {
+            return Ok(b);
+        }
+        // Read with the choices as unknowns first: a row certain there is certain under every combination, and one
+        // possible under none holds under none. Only a row left out there whose predicate a choice can reach needs
+        // every combination evaluated.
+        let r = b.read(preds)?;
+        let reached = |p: &str| {
+            let Some(k) = view.pred(p) else { return true };
+            let deps = just::base_deps(view, k);
+            let fact = view
+                .facts
+                .iter()
+                .any(|f| deps.contains(&f.pred) && f.args.iter().any(|t| matches!(t, T::Sym(u) if crate::open::is_choice(view, *u))));
+            let choice = |t: &T| matches!(t, T::Sym(u) if crate::open::is_choice(view, *u));
+            let body = view.rules.iter().filter(|x| x.head.pred == k).flat_map(|x| &x.body).any(|l| match l {
+                RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(choice),
+                RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| choice(&t.1)),
+            });
+            fact || body
+        };
+        let needed = preds.iter().any(|p| {
+            let (c, u) = r.rows(p);
+            u.iter().any(|x| relevant(x) && !c.contains(x)) && reached(p)
+        });
+        drop(r);
+        if !needed {
+            return Ok(b);
+        }
+        Self::build_with(view, keep, expand, true)
+    }
+
     /// Builds the bounds of a view. Constraints are dropped except those for which `keep` holds, which are kept in
     /// the certain copy and become a derived predicate (named with the prefix) in the possible copy. The facts of a
     /// base predicate are expanded into the possible copy when some rule or kept constraint reads it or `expand` holds.
-    pub fn build(view: &View, keep: &dyn Fn(&str) -> bool, expand: &dyn Fn(&str) -> bool) -> Result<Bounds, String> {
+    fn build_with(view: &View, keep: &dyn Fn(&str) -> bool, expand: &dyn Fn(&str) -> bool, exact: bool) -> Result<Bounds, String> {
         let names: BTreeSet<String> = view.preds.iter().map(|p| p.name.clone()).collect();
         let mut pre = "lpu_".to_string();
         while names.iter().any(|n| n.starts_with(&pre)) {
             pre.insert(3, 'u');
         }
         let u = |p: &str| format!("{pre}{p}");
-        let (values, gaps) = points(view);
+        let (values, gaps) = points(view, exact);
         let unk_values = |n: &str| view.sym(n).map(|k| values[k].clone()).unwrap_or_default();
-        // Predicates read by a rule or a kept constraint.
+        // Whether a `?name` takes its points here: every unknown, and a choice unless it is read exactly.
+        let open = |n: &str| !exact || view.sym(n).is_none_or(|k| !crate::open::is_choice(view, k));
+        // Predicates read by a rule, a kept constraint, or (read exactly) an `unreachable` statement.
         let mut read: BTreeSet<&str> = BTreeSet::new();
         for l in &view.stmts {
             let body = match &l.stmt {
                 Stmt::Rule(_, b) => b,
                 Stmt::Constraint(n, _, b) if keep(n) => b,
+                Stmt::Unreachable(_, _, b) if exact => b,
                 _ => continue,
             };
             read.extend(body.iter().filter_map(|x| if let Lit::Pos(a) | Lit::Neg(a) = x { Some(a.pred.as_str()) } else { None }));
@@ -197,9 +303,9 @@ impl Bounds {
                     extra.push(Stmt::Closed(rename(a, true)));
                     Some(st.clone())
                 }
-                Stmt::Symbol(..) => None,
+                Stmt::Symbol(n, ..) => (!open(n)).then(|| st.clone()),
                 Stmt::Fact(a) => {
-                    let unks = unknowns_of(a);
+                    let unks: Vec<String> = unknowns_of(a).into_iter().filter(|n| open(n)).collect();
                     if unks.is_empty() {
                         let t = rename(a, true);
                         origins.entry(t.to_string()).or_default().0 = true;
@@ -212,7 +318,7 @@ impl Bounds {
                         let mut rows: Vec<Vec<Term>> = vec![vec![]];
                         for t in &a.args {
                             let opts: Vec<Term> = match t {
-                                Term::Sym(n) => unk_values(n),
+                                Term::Sym(n) if open(n) => unk_values(n),
                                 other => vec![other.clone()],
                             };
                             expanded = expanded.saturating_add(rows.len().saturating_mul(opts.len()));
@@ -241,14 +347,17 @@ impl Bounds {
                     }
                     Some(Stmt::Rule(h.clone(), c))
                 }
-                Stmt::Constraint(name, vars, body) if keep(name) => {
+                Stmt::Constraint(name, vars, body) | Stmt::Unreachable(name, vars, body)
+                    if (matches!(st, Stmt::Constraint(..)) && keep(name)) || (matches!(st, Stmt::Unreachable(..)) && exact) =>
+                {
+                    let unreachable = matches!(st, Stmt::Unreachable(..));
                     // An unknown in a constraint body becomes a variable ranging over a domain predicate that has
                     // no certain facts and every point of the unknown as possible facts.
                     let mut body = body.clone();
                     let mut map: BTreeMap<String, String> = BTreeMap::new();
                     let fresh = |k: usize| format!("LpU{k}x");
                     let sub = |t: &Term, map: &mut BTreeMap<String, String>| match t {
-                        Term::Sym(n) => {
+                        Term::Sym(n) if open(n) => {
                             let k = map.len();
                             Term::Var(map.entry(n.clone()).or_insert_with(|| fresh(k)).clone())
                         }
@@ -286,6 +395,12 @@ impl Bounds {
                     }
                     let c: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Neg(a) = l { Lit::Neg(rename(a, true)) } else { l.clone() }).collect();
+                    // An `unreachable` statement is kept in the certain copy only: what it rules out under every
+                    // completion.
+                    if unreachable {
+                        kept_stmts.push(Located { stmt: Stmt::Unreachable(name.clone(), vars.clone(), c), at: l.at.clone() });
+                        continue;
+                    }
                     let p: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
                     // The possible copy of a kept constraint is a derived predicate over its head variables.
@@ -298,7 +413,7 @@ impl Bounds {
                     }
                     Some(Stmt::Constraint(name.clone(), vars.clone(), c))
                 }
-                Stmt::Constraint(..) => None,
+                Stmt::Constraint(..) | Stmt::Unreachable(..) => None,
             };
             if let Some(stmt) = kept {
                 kept_stmts.push(Located { stmt, at: l.at.clone() });
@@ -306,16 +421,51 @@ impl Bounds {
         }
         let file: std::sync::Arc<str> = format!("{pre}copy").into();
         kept_stmts.extend(extra.into_iter().enumerate().map(|(i, stmt)| Located { stmt, at: Pos { file: file.clone(), line: i + 1 } }));
+        let mut fact_syms: HashMap<String, BTreeSet<String>> = HashMap::new();
+        for f in &view.facts {
+            for t in &f.args {
+                if let T::Sym(k) = t {
+                    fact_syms.entry(view.preds[f.pred].name.clone()).or_default().insert(view.syms[*k].name.clone());
+                }
+            }
+        }
         let view = crate::canon::kernel_view(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
-        Ok(Bounds { view, pre, origins, back, gaps })
+        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms })
     }
 
-    /// The model of both copies: no unknowns, so no witness.
-    pub fn model(&self) -> Result<Model<'_>, String> {
-        loreproof_kernel::check(&self.view, None, None, settings::max_work()).map(|c| c.model).map_err(|e| match e.code {
+    /// Reads the predicates `preds` (and their possible copies) over every combination of choice values that the
+    /// certain copy of the `unreachable` statements does not rule out (one model without choices, or when not exact).
+    /// No unknowns, so no witness.
+    pub fn read(&self, preds: &[&str]) -> Result<Reading<'_>, String> {
+        let err = |e: loreproof_kernel::Error| match e.code {
             "resource" => "too expensive to evaluate: the work budget ran out".to_string(),
             c => format!("{c} error: {}", e.msg),
+        };
+        let mut rows: Counts = HashMap::new();
+        let (mut first, mut combinations) = (None, 0u64);
+        just::each(&self.view, &BTreeMap::new(), &mut |a, m, reachable| {
+            if !reachable {
+                return Ok(());
+            }
+            combinations += 1;
+            first.get_or_insert_with(|| a.clone());
+            for p in preds {
+                let e = rows.entry(p.to_string()).or_default();
+                for r in m.facts(p) {
+                    *e.0.entry(r).or_insert(0) += 1;
+                }
+                for r in m.facts(&self.upred(p)) {
+                    *e.1.entry(r).or_insert(0) += 1;
+                }
+            }
+            Ok(())
         })
+        .map_err(err)?;
+        let Some(first) = first else { return Err("no choice combination is reachable".into()) };
+        let choices: String = first.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
+        let ch = (!first.is_empty()).then_some(("choices", choices.as_bytes()));
+        let model = loreproof_kernel::check(&self.view, None, ch, settings::max_work()).map(|c| c.model).map_err(err)?;
+        Ok(Reading { model, combinations, rows })
     }
 
     /// The possible copy's name of a predicate or kept constraint.
@@ -337,18 +487,13 @@ impl Bounds {
         out
     }
 
-    /// Rows of the certain and the possible copy of `p`, as argument texts, sorted.
-    pub fn rows(&self, m: &Model, p: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-        let mut c = m.facts(p);
-        let mut u = m.facts(&self.upred(p));
-        c.sort();
-        u.sort();
-        (c, u)
-    }
-
-    /// The unknowns a possible row hangs on: those of the possible facts in its derivation that no fact without
-    /// unknowns gives, followed through negated atoms whose truth may vary. Witness-free and deterministic.
-    pub fn hangs(&self, m: &Model, p: &str, args: &[String]) -> BTreeSet<String> {
+    /// The unknowns and choices a possible row hangs on: those of the possible facts in its derivation (in the
+    /// reading's model) that no fact without them gives, followed through negated atoms whose truth may vary; and, when
+    /// whether it holds differs between combinations of choice values, the choices its predicate depends on. When
+    /// neither names anything, the open terms of the facts its predicate depends on. Witness-free and deterministic.
+    pub fn hangs(&self, r: &Reading, p: &str, args: &[String]) -> BTreeSet<String> {
+        let m = &r.model;
+        let view = m.view;
         let mut out = BTreeSet::new();
         let mut seen: BTreeSet<(usize, u32)> = BTreeSet::new();
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -360,27 +505,48 @@ impl Bounds {
             let tree = Justifier::new(m).tree(pi, row);
             for n in &tree.nodes {
                 match n {
-                    Node::Fact { atom, .. } => {
-                        if let Some((false, us)) = self.origins.get(&m.view.atom(atom)) {
-                            out.extend(us.iter().cloned());
+                    Node::Fact { sources, .. } => {
+                        for src in sources {
+                            if let Some((false, us)) = self.origins.get(&view.atom(src)) {
+                                out.extend(us.iter().cloned());
+                            }
+                            // Read exactly, a choice stays a term of the facts that hold it.
+                            out.extend(
+                                src.args.iter().filter_map(|t| if let T::Sym(k) = t { Some(view.syms[*k].name.clone()) } else { None }),
+                            );
                         }
                     }
-                    Node::Absent { pattern, .. } if !m.view.preds[pattern.pred].name.starts_with(&self.pre) => {
-                        let name = &m.view.preds[pattern.pred].name;
+                    Node::Absent { pattern, .. } if !view.preds[pattern.pred].name.starts_with(&self.pre) => {
+                        let name = &view.preds[pattern.pred].name;
                         let want: Vec<String> = pattern
                             .args
                             .iter()
-                            .zip(&m.view.preds[pattern.pred].cols)
-                            .map(|(t, ty)| if let T::Const(c) = t { m.view.val(*ty, *c) } else { "_".into() })
+                            .zip(&view.preds[pattern.pred].cols)
+                            .map(|(t, ty)| if let T::Const(c) = t { view.val(*ty, *c) } else { "_".into() })
                             .collect();
                         let up = self.upred(name);
-                        let Some(upi) = m.view.pred(&up) else { continue };
-                        for (r, row) in m.facts(&up).iter().enumerate().filter(|(_, r)| matches(r, &want)).take(8) {
-                            let _ = row;
-                            todo.push((upi, r as u32));
+                        let Some(upi) = view.pred(&up) else { continue };
+                        for (k, _) in m.facts(&up).iter().enumerate().filter(|(_, r)| matches(r, &want)).take(8) {
+                            todo.push((upi, k as u32));
                         }
                     }
                     _ => {}
+                }
+            }
+        }
+        // The open terms of the facts the predicate depends on: its choices when combinations differ, all of them
+        // when nothing else was found.
+        let varies = r.varies(p, args);
+        if varies || out.is_empty() {
+            let deps = view.pred(p).map(|pi| just::base_deps(view, pi)).unwrap_or_default();
+            let orig = |q: usize| self.back.iter().find(|b| b.0 == view.preds[q].name).map_or(view.preds[q].name.clone(), |b| b.1.clone());
+            let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
+            for q in deps {
+                for n in self.fact_syms.get(&orig(q)).into_iter().flatten() {
+                    // Read exactly, the choices are symbols of this view; otherwise all open terms count.
+                    if !varies || choice(n) || !self.exact {
+                        out.insert(n.clone());
+                    }
                 }
             }
         }
@@ -389,8 +555,8 @@ impl Bounds {
 
     /// The certain rows' values of a predicate's column, as integers (the years at which a state is evaluated); the
     /// possible rows' when there are no certain ones, without gap values.
-    pub fn column_values(&self, m: &Model, p: &str, col: usize) -> BTreeSet<i64> {
-        let (c, u) = self.rows(m, p);
+    pub fn column_values(&self, r: &Reading, p: &str, col: usize) -> BTreeSet<i64> {
+        let (c, u) = r.rows(p);
         let src = if c.is_empty() { u } else { c };
         src.iter().filter_map(|r| r.get(col)?.parse().ok()).filter(|v| !self.gaps.contains(v)).collect()
     }

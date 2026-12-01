@@ -120,7 +120,8 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
             st if !st.in_view() => st.word().to_string(),
             _ => world.derived.proposals.iter().find(|x| x.entry == p.owner).map_or("open".into(), |x| x.status.clone()),
         };
-        s += &format!("{}  in {} (proposed, not canon)\n", p.src.text, p.cont);
+        let what = if p.retract { "proposed for removal, still canon" } else { "proposed, not canon" };
+        s += &format!("{}  in {} ({what})\n", p.src.text, p.cont);
         s += &format!("  proposed, attributed to {} (entry {} line {}); {status}\n", who(&name, &date), p.owner, p.src.line);
         out.push(json!({"statement": p.src.text, "continuity": p.cont, "entry": p.owner, "line": p.src.line,
             "attributed_to": name, "date": date, "proposal": status}));

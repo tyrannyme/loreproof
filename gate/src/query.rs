@@ -3,7 +3,7 @@
 //! some completions and not others is left out, counted, with the unknowns it hangs on. The stored witness is never
 //! read here, so no output depends on it (spec 5, item 3). Claim-set content appears only when asked for, attributed
 //! and with its computed status.
-use crate::bounds::{self, Bounds};
+use crate::bounds::{self, Bounds, Reading};
 use crate::canon::{Built, Canon};
 use crate::just;
 use crate::pipeline::{kernel_message, World};
@@ -11,7 +11,6 @@ use crate::prover::Certifier;
 use crate::report;
 use loreproof_kernel::check::{RAtom, RLit, Rule, Ty, View, T};
 use loreproof_kernel::syntax::{self, Atom, Lit, Stmt, Term};
-use loreproof_kernel::Model;
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,11 +135,11 @@ pub struct QueryOut {
 const QNAME: &str = "lp_query_answer";
 const FIND: &str = "lp_find_atom";
 
-/// The bounds of a view and their model's rows for `name`: certain rows, and possible rows that are not certain.
+/// The bounds' rows for `name`: rows certain under every combination, and rows possible under some that are not.
 type Split = (Vec<Vec<String>>, Vec<Vec<String>>);
 
-fn split(b: &Bounds, m: &Model, name: &str) -> Split {
-    let (c, u) = b.rows(m, name);
+fn split(r: &Reading, name: &str) -> Split {
+    let (c, u) = r.rows(name);
     let cs: BTreeSet<&Vec<String>> = c.iter().collect();
     let left = u.iter().filter(|r| !cs.contains(r)).cloned().collect();
     (c, left)
@@ -152,9 +151,13 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     let body = body.trim().trim_end_matches('.');
     let line = format!("constraint {QNAME}({}) :- {body}.", vars.join(","));
     let (_, view) = open_plain(world, cont, &[line])?;
-    let b = Bounds::build(&view, &|n| n == QNAME, &|_| false)?;
-    let m = b.model()?;
-    let (certain, left) = split(&b, &m, QNAME);
+    let lits = query_atoms(body);
+    let mut read: Vec<&str> = vec![QNAME];
+    read.extend(lits.iter().map(|a| a.pred.as_str()));
+    let b = Bounds::build(&view, &|n| n == QNAME, &|_| false, &read, &|_| true)?;
+    let r = b.read(&read)?;
+    let m = &r.model;
+    let (certain, left) = split(&r, QNAME);
     let cert = Certifier::new(&view);
     let plain = |t: String| b.plain(&t);
     let mut out = QueryOut {
@@ -168,7 +171,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     let bind = |row: &[String]| vars.iter().cloned().zip(row.iter().cloned()).collect::<BTreeMap<String, String>>();
     for row in &certain {
         let refs: Vec<&str> = row.iter().map(String::as_str).collect();
-        let j = m.lookup(QNAME, &refs).map(|(p, r)| just::justify(&m, p, r));
+        let j = m.lookup(QNAME, &refs).map(|(p, r)| just::justify(m, p, r));
         let relies = j.as_ref().map(|j| j.open_absences(&b.view)).unwrap_or_default();
         let goal = format!("{QNAME}({})", row.join(","));
         let certificate = if prove {
@@ -234,7 +237,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
             None => {
                 out.left_out.count += 1;
                 if k < TRY {
-                    hangs.extend(b.hangs(&m, QNAME, row));
+                    hangs.extend(b.hangs(&r, QNAME, row));
                 }
             }
         }
@@ -243,24 +246,49 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     out.left_out.choices = choices_among(&view, &out.left_out.hangs_on);
     out.answers.sort_by(|a, b| a.bindings.cmp(&b.bindings));
     // A single atom: its facts with unknowns, as written.
-    if let Ok(stmts) = syntax::parse_view("q", format!("constraint q() :- {body}.").as_bytes()) {
-        if let Some(Stmt::Constraint(_, _, lits)) = stmts.first().map(|l| &l.stmt) {
-            if let [Lit::Pos(a)] = lits.as_slice() {
-                if let Some(ra) = pattern(&view, a) {
-                    out.recorded_with_unknowns =
-                        view.facts.iter().filter(|f| just::has_sym(f) && view.may_match(f, &ra)).map(|f| view.atom(f)).collect();
-                }
-            }
-            if out.answers.is_empty() {
-                for l in lits {
-                    if let Lit::Pos(a) = l {
-                        out.notes.extend(moment_note(&view, &b, &m, a));
-                    }
-                }
-            }
+    if let [a] = lits.as_slice() {
+        if let Some(ra) = pattern(&view, a) {
+            out.recorded_with_unknowns =
+                view.facts.iter().filter(|f| just::has_sym(f) && view.may_match(f, &ra)).map(|f| view.atom(f)).collect();
         }
     }
+    if out.answers.is_empty() {
+        for a in &lits {
+            out.notes.extend(moment_note(&view, &b, &r, a));
+        }
+    }
+    if r.combinations > 1 {
+        out.notes.push(combinations_note(r.combinations));
+    } else if b.approximate {
+        out.notes.push(approximate_note());
+    }
     Ok(out)
+}
+
+/// The positive atoms of a query body (for a single-atom query, that atom).
+fn query_atoms(body: &str) -> Vec<Atom> {
+    let Ok(stmts) = syntax::parse_view("q", format!("constraint q() :- {body}.").as_bytes()) else { return vec![] };
+    match stmts.first().map(|l| &l.stmt) {
+        Some(Stmt::Constraint(_, _, lits)) => {
+            lits.iter().filter_map(|l| if let Lit::Pos(a) = l { Some(a.clone()) } else { None }).collect()
+        }
+        _ => vec![],
+    }
+}
+
+/// What a read over choices says it covered (spec 5, item 5).
+fn combinations_note(n: u64) -> String {
+    format!(
+        "read over every combination of choice values that is not ruled out as unreachable ({n}); what is shown holds under each of them"
+    )
+}
+
+/// What a read over too many choice combinations says (spec 5, item 5).
+fn approximate_note() -> String {
+    format!(
+        "approximate: the choices have more than {} combinations, so they are read as unknowns are; an answer that holds under every reachable combination may be left out",
+        just::EXACT
+    )
 }
 
 /// An atom as a pattern: variables and `_` become `_`.
@@ -283,7 +311,7 @@ fn pattern(view: &View, a: &Atom) -> Option<RAtom> {
 
 /// For a derived atom with a year in a time column at which its predicate has no certain row at all: the note that
 /// states are evaluated only at years some fact mentions, with the nearest years at which this one is.
-pub fn moment_note(view: &View, b: &Bounds, m: &Model, a: &Atom) -> Option<String> {
+pub fn moment_note(view: &View, b: &Bounds, r: &Reading, a: &Atom) -> Option<String> {
     let p = view.pred(&a.pred)?;
     let pred = &view.preds[p];
     if !pred.derived || pred.constraint || pred.cols.len() != a.args.len() {
@@ -291,7 +319,7 @@ pub fn moment_note(view: &View, b: &Bounds, m: &Model, a: &Atom) -> Option<Strin
     }
     for (col, (t, ty)) in a.args.iter().zip(&pred.cols).enumerate() {
         let (Term::Int(year), Ty::Time) = (t, ty) else { continue };
-        let years = b.column_values(m, &a.pred, col);
+        let years = b.column_values(r, &a.pred, col);
         if !years.contains(year) {
             let near: Vec<String> = bounds::nearest(&years, *year).iter().map(|y| y.to_string()).collect();
             return Some(format!(
@@ -398,12 +426,13 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
             }
         });
     }
-    let b = Bounds::build(&view, &|n| n == FIND, &|_| false)?;
-    let m = b.model()?;
+    let b = Bounds::build(&view, &|n| n == FIND, &|_| false, &[&a.pred], &|_| true)?;
+    let r = b.read(&[&a.pred])?;
+    let m = &r.model;
     let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let Some((p, row)) = m.lookup(&a.pred, &refs) {
-        let j = just::justify(&m, p, row);
+    if let Some((p, row)) = m.lookup(&a.pred, &refs).filter(|_| r.certain(&a.pred, &args)) {
+        let j = just::justify(m, p, row);
         let plain = |t: String| b.plain(&t);
         // From the witness-free justification in the bounds' certain copy, which has this view's names.
         let certificate = certifier.for_foreign(&b.view, &j, &plain, &view.atom(&goal), false, "goal").or_else(cert);
@@ -411,14 +440,21 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
             return Err(format!("no certificate: {}", b.plain(&certifier.obstacle(&b.view, &j))));
         }
         let json = report::flat(&world.canon, &built, &b.view, &j, 0, limit, &plain);
-        let lines = report::lines(&json, &mut std::collections::HashSet::new());
+        let mut lines = report::lines(&json, &mut std::collections::HashSet::new());
+        if j.flags.choice_dependent {
+            let a: Vec<String> = m.choices().iter().map(|(k, v)| format!("{k}={v}")).collect();
+            lines.insert(
+                0,
+                format!("  (it holds under every reachable combination of choice values; this justification is under {})", a.join(", ")),
+            );
+        }
         return Ok(Found::Holds { assurance: if certificate.is_some() { "proved" } else { "checked" }.into(), lines, json, certificate });
     }
-    if m.lookup(&b.upred(&a.pred), &refs).is_some() {
+    if r.possible(&a.pred, &args) {
         return Ok(match cert() {
             Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
             None => {
-                let hangs: Vec<String> = b.hangs(&m, &a.pred, &args).into_iter().collect();
+                let hangs: Vec<String> = b.hangs(&r, &a.pred, &args).into_iter().collect();
                 Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
             }
         });
@@ -563,9 +599,11 @@ pub fn why_not_lines(canon: &Canon, built: &Built, view: &View, atom: &str) -> V
     let names: BTreeSet<String> = checks.iter().map(|c| c.2.clone()).collect();
     let sat: Result<(BTreeSet<String>, Option<String>), String> =
         crate::canon::kernel_view(stmts).map_err(|e| format!("{} error: {}", e.code, e.msg)).and_then(|v| {
-            let b = Bounds::build(&v, &|n| names.contains(n), &|_| false)?;
-            let m = b.model()?;
-            Ok((names.iter().filter(|n| !m.facts(&b.upred(n)).is_empty()).cloned().collect(), moment_note(&v, &b, &m, &a)))
+            let mut read: Vec<&str> = names.iter().map(String::as_str).collect();
+            read.push(&a.pred);
+            let b = Bounds::build(&v, &|n| names.contains(n), &|_| false, &read, &|_| true)?;
+            let r = b.read(&read)?;
+            Ok((names.iter().filter(|n| !r.rows(n).1.is_empty()).cloned().collect(), moment_note(&v, &b, &r, &a)))
         });
     let (sat, note) = match sat {
         Ok(s) => s,
@@ -661,8 +699,9 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
             b.recorded.push(json!({"fact": text, "stated": stated}));
         }
     }
-    let bnd = Bounds::build(&view, &|_| false, &|_| false)?;
-    let m = bnd.model()?;
+    let derived: Vec<&str> = view.preds.iter().filter(|p| p.derived && !p.constraint).map(|p| p.name.as_str()).collect();
+    let bnd = Bounds::build(&view, &|_| false, &|_| false, &derived, &|row| row.iter().any(|x| x == entity))?;
+    let r = bnd.read(&derived)?;
     let cert = Certifier::new(&view);
     let mut certified: BTreeSet<String> = BTreeSet::new();
     // Derived facts about the entity, grouped over their last time column.
@@ -671,7 +710,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
     let mut left: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
     for pred in view.preds.iter().filter(|p| p.derived && !p.constraint) {
         let tcol = pred.cols.iter().rposition(|t| *t == Ty::Time);
-        let (certain, maybe) = split(&bnd, &m, &pred.name);
+        let (certain, maybe) = split(&r, &pred.name);
         let keep = |args: &Vec<String>| {
             mentions(args)
                 && match (at, tcol) {
@@ -709,7 +748,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
             let e = left.entry(pred.name.clone()).or_default();
             e.0 += 1;
             if k < TRY {
-                e.1.extend(bnd.hangs(&m, &pred.name, args));
+                e.1.extend(bnd.hangs(&r, &pred.name, args));
             }
         }
         for args in proved {

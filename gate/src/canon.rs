@@ -68,6 +68,8 @@ pub struct Proposal {
     pub src: Src,
     /// The entry that adopted it.
     pub adopted: Option<u32>,
+    /// A proposed removal (`@proposed-retract`): adopting it retracts the statement.
+    pub retract: bool,
 }
 
 /// A telling rule (spec 14).
@@ -443,17 +445,22 @@ impl Canon {
     }
 
     /// The contribution with each `@adopts N` also given as `@in` sections holding entry `N`'s open proposed
-    /// statements (at the line of the `@adopts`): what classification and the pipeline count as its own (spec 13).
+    /// statements, and `@retract` sections holding its proposed removals (at the line of the `@adopts`): what
+    /// classification and the pipeline count as its own (spec 13).
     pub fn expand_adoptions(&self, c: &Contribution) -> Contribution {
         let mut x = c.clone();
         for s in &c.sections {
             let Section::Adopts { entry, line } = s else { continue };
-            let mut by: BTreeMap<&str, Vec<Src>> = BTreeMap::new();
+            let mut by: BTreeMap<(&str, bool), Vec<Src>> = BTreeMap::new();
             for p in self.proposals.iter().filter(|p| p.owner == *entry && p.adopted.is_none()) {
-                by.entry(&p.cont).or_default().push(Src { line: *line, ..p.src.clone() });
+                by.entry((&p.cont, p.retract)).or_default().push(Src { line: *line, ..p.src.clone() });
             }
-            for (cont, stmts) in by {
-                x.sections.push(Section::In { cont: cont.to_string(), stmts, excludes: vec![], line: *line });
+            for ((cont, retract), stmts) in by {
+                x.sections.push(if retract {
+                    Section::Retract { cont: cont.to_string(), stmts, line: *line }
+                } else {
+                    Section::In { cont: cont.to_string(), stmts, excludes: vec![], line: *line }
+                });
             }
         }
         x
@@ -465,7 +472,7 @@ impl Canon {
             .stmts_in("trunk")
             .into_iter()
             .map(|i| &self.stmts[i])
-            .filter(|s| matches!(s.src.stmt, Stmt::Rule(..) | Stmt::Constraint(..)))
+            .filter(|s| matches!(s.src.stmt, Stmt::Rule(..) | Stmt::Constraint(..) | Stmt::Unreachable(..)))
             .map(|s| s.src.text.as_str())
             .collect();
         v.sort();
@@ -582,7 +589,26 @@ impl Canon {
                         continue;
                     }
                     for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
-                        self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None });
+                        self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None, retract: false });
+                    }
+                }
+                Section::ProposedRetract { cont, stmts, line } => {
+                    if !known(self, cont, *line, &mut probs) {
+                        continue;
+                    }
+                    for src in stmts {
+                        if !self
+                            .stmts
+                            .iter()
+                            .any(|st| st.cont == *cont && st.src.text == src.text && st.retracted.is_none() && st.owner < n)
+                        {
+                            probs.push(problem(
+                                src.line,
+                                format!("nothing to propose retracting: {} is not a statement of {cont}", src.text),
+                            ));
+                            continue;
+                        }
+                        self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None, retract: true });
                     }
                 }
                 Section::Adopts { entry, line } => {
@@ -604,10 +630,33 @@ impl Canon {
                     }
                     for i in open {
                         let p = self.proposals[i].clone();
-                        if known(self, &p.cont, *line, &mut probs) {
-                            self.stmts.push(CStmt { owner: n, cont: p.cont, src: p.src, retracted: None, adopted_from: Some(*entry) });
-                            self.proposals[i].adopted = Some(n);
+                        if !known(self, &p.cont, *line, &mut probs) {
+                            continue;
                         }
+                        if p.retract {
+                            // A proposed removal is a retraction once adopted: a revision (spec 9, 13).
+                            let mut hit = false;
+                            for st in self
+                                .stmts
+                                .iter_mut()
+                                .filter(|st| st.cont == p.cont && st.src.text == p.src.text && st.retracted.is_none() && st.owner < n)
+                            {
+                                st.retracted = Some(n);
+                                hit = true;
+                            }
+                            if !hit {
+                                probs.push(problem(
+                                    *line,
+                                    format!(
+                                        "entry {entry} proposes retracting {}, which is no longer a statement of {}",
+                                        p.src.text, p.cont
+                                    ),
+                                ));
+                            }
+                        } else {
+                            self.stmts.push(CStmt { owner: n, cont: p.cont, src: p.src, retracted: None, adopted_from: Some(*entry) });
+                        }
+                        self.proposals[i].adopted = Some(n);
                     }
                 }
                 Section::Telling { name, text, forbid, line } => {
@@ -705,16 +754,16 @@ impl Canon {
 /// Whether a statement may be placed in a continuity (spec 3): global statements only in trunk, and no constraint
 /// named like an expectation.
 fn placeable(cont: &str, src: &Src, probs: &mut Vec<Problem>) -> bool {
-    let global = matches!(src.stmt, Stmt::Sort(_) | Stmt::Pred(..) | Stmt::Rule(..) | Stmt::Constraint(..));
+    let global = matches!(src.stmt, Stmt::Sort(_) | Stmt::Pred(..) | Stmt::Rule(..) | Stmt::Constraint(..) | Stmt::Unreachable(..));
     if global && cont != "trunk" {
-        probs.push(problem(src.line, "sorts, predicates, rules and constraints belong in trunk"));
+        probs.push(problem(src.line, "sorts, predicates, rules, constraints and unreachable statements belong in trunk"));
         return false;
     }
     if matches!(&src.stmt, Stmt::Fact(a) if a.pred == "in_continuity") {
         probs.push(problem(src.line, "in_continuity facts are the system's: each continuity's view states its own and its ancestors'"));
         return false;
     }
-    if let Stmt::Constraint(name, ..) = &src.stmt {
+    if let Stmt::Constraint(name, ..) | Stmt::Unreachable(name, ..) = &src.stmt {
         if name.starts_with("expect_") {
             probs.push(problem(src.line, "constraint names starting with expect_ are reserved for expectations"));
             return false;

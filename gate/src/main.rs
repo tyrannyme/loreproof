@@ -152,6 +152,12 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
         Decision::Rejected => format!("REJECTED \"{title}\" (verified against head {})\n", o.head),
     };
     s += extra;
+    for c in &o.combinations {
+        s += &format!(
+            "choice combinations in {}: {} of {} reachable (the unreachable statements rule out the rest; every constraint and expectation holds under each reachable one)\n",
+            c.continuity, c.reachable, c.of
+        );
+    }
     let above: Vec<_> = o.class_reasons.iter().filter(|r| r.class > authority::Class::A).collect();
     if !above.is_empty() {
         s += &format!("class {}: {} statement(s) above class A ({})\n", o.class.word(), above.len(), o.class.needs());
