@@ -56,7 +56,7 @@ fn about(stmt: &Stmt, atom: Option<&Atom>, entity: &str) -> bool {
         (_, Some(_)) => false,
         (Stmt::Fact(f), None) => f.args.iter().any(|t| matches!(t, Term::Ent(e) if e == entity)),
         (Stmt::Entity(e, _), None) => e == entity,
-        (Stmt::Unknown(_, _, Dom::Set(es), _), None) => es.iter().any(|e| e == entity),
+        (Stmt::Symbol(_, _, Dom::Set(es), _), None) => es.iter().any(|e| e == entity),
         _ => false,
     }
 }

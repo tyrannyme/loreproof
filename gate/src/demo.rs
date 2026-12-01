@@ -8,6 +8,10 @@
 //! feasible range, within a budget. Finding one means the expectation hangs on someone else's unknown, whichever
 //! value is stored: at submission that rejects it, and for an accepted entry it is a failure (spec 5, item 3: no
 //! status may reveal the witness). The unknowns named come from the bounds, which do not depend on the witness.
+//!
+//! Choices take no part here: the kernel's universal check already holds every expectation to every choice
+//! assignment, so a choice is never something an expectation "hangs on" in this sense, and no value of one is tried.
+//! An expectation's truth under a witness is its truth under every assignment.
 use crate::bounds::{self, Bounds};
 use crate::canon::Canon;
 use crate::just::{self, is_world};
@@ -44,6 +48,7 @@ pub fn demonstrate(
         return Ok(out);
     }
     let view = &ev.view;
+    let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
     let expect_preds: BTreeSet<&str> = ev.built.expects.iter().map(|&i| canon.expects[i].item.atom.pred.as_str()).collect();
     let b = Bounds::build(view, &|_| false, &|p| expect_preds.contains(p))?;
     let m = b.model()?;
@@ -52,9 +57,10 @@ pub fn demonstrate(
     for &i in &ev.built.expects {
         let e = &canon.expects[i];
         let a = &e.item.atom;
-        let unks: BTreeSet<String> = a.args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.clone()) } else { None }).collect();
+        let unks: BTreeSet<String> =
+            a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).filter(|u| !choice(u)).collect();
         let texts: Vec<String> =
-            a.args.iter().map(|t| if matches!(t, Term::Unk(_) | Term::Any) { "_".into() } else { t.to_string() }).collect();
+            a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Any) { "_".into() } else { t.to_string() }).collect();
         let (certain, possible) = b.rows(&m, &a.pred);
         let any = |rows: &[Vec<String>]| rows.iter().any(|r| bounds::matches(r, &texts));
         // Settled: the same truth in every completion.
@@ -64,7 +70,7 @@ pub fn demonstrate(
         }
         let mut h = unks.clone();
         for r in possible.iter().filter(|r| bounds::matches(r, &texts)).take(8) {
-            h.extend(b.hangs(&m, &a.pred, r));
+            h.extend(b.hangs(&m, &a.pred, r).into_iter().filter(|u| !choice(u)));
         }
         let mine = own(e.owner);
         if !h.is_empty() && h.is_subset(&mine) {
@@ -77,14 +83,24 @@ pub fn demonstrate(
         return Ok(out);
     }
     let w = &ev.witness;
-    let stored = just::check(view, w).map_err(|e| format!("{} error: {}", e.code, e.msg))?.1;
-    let truth = |vs: &[Violation], i: usize| !vs.iter().any(|x| x.constraint == canon.expects[i].name());
-    let mut sealed: Vec<&str> = view.unks.iter().filter(|u| u.sealed && matches!(u.dom, Dom::Set(_))).map(|u| u.name.as_str()).collect();
+    // An expectation's truth under a witness: no choice assignment violates it.
+    let failing = |w: &BTreeMap<String, String>| -> Result<BTreeSet<String>, loreproof_kernel::Error> {
+        let u = just::check_hard(view, w, &|_| false)?;
+        Ok(u.violations.iter().map(|v| v.constraint.clone()).chain(u.elsewhere.into_keys()).collect())
+    };
+    let stored = failing(w).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let truth = |vs: &BTreeSet<String>, i: usize| !vs.contains(&canon.expects[i].name());
+    let mut sealed: Vec<&str> = view
+        .syms
+        .iter()
+        .filter(|u| crate::open::Marking::of(u).protected() && matches!(u.dom, Dom::Set(_)))
+        .map(|u| u.name.as_str())
+        .collect();
     sealed.sort();
     let others_of = |name: &str| -> Vec<String> {
-        let Some(k) = view.unk(name) else { return vec![] };
+        let Some(k) = view.sym(name) else { return vec![] };
         let cur = w.get(name);
-        let vals: Vec<String> = match &view.unks[k].dom {
+        let vals: Vec<String> = match &view.syms[k].dom {
             Dom::Set(c) => c.iter().map(|&e| view.ents[e as usize].0.clone()).collect(),
             // The ends of the feasible range by domains and `before` facts; then, since other constraints may rule
             // the ends out, the neighbours of the current value and the midpoints towards each end.
@@ -133,7 +149,7 @@ pub fn demonstrate(
             if !f.found {
                 continue;
             }
-            let Ok((_, vs)) = just::check(view, &f.witness) else { continue };
+            let Ok(vs) = failing(&f.witness) else { continue };
             for (i, _) in &targets {
                 if !differs.contains_key(i) && truth(&vs, *i) != truth(&stored, *i) {
                     differs.insert(*i, u.clone());

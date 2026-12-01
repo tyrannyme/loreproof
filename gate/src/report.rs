@@ -15,7 +15,12 @@ use loreproof_kernel::syntax::Op;
 use loreproof_kernel::{Model, Node, Violation};
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+
+/// A choice assignment in words: `?a=1, ?b=x`.
+pub fn assignment_text(a: &BTreeMap<String, String>) -> String {
+    a.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ")
+}
 
 /// Nodes of a justification shown by default in diagnostics and `explain`.
 pub const NODE_LIMIT: usize = 200;
@@ -45,6 +50,12 @@ pub struct VDiag {
     /// No witness was found within the search budget and no certificate either: `checked: unresolved`.
     pub unresolved: bool,
     pub witness_dependent: bool,
+    /// In a view with choices: whether the violation depends on the choice assignment (kernel spec 3.5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice_dependent: Option<bool>,
+    /// The choice assignment it occurs under, when it depends on one. Choice values are not secrets (spec 5, item 5).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choices: Option<BTreeMap<String, String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub hangs_on: Vec<String>,
     /// The justification is withheld because it would reveal a witness value; `hangs_on` names the unknowns.
@@ -148,7 +159,9 @@ impl Taint {
         if !j.flags.witness_dependent {
             return t;
         }
-        let unknown_facts: Vec<&RAtom> = view.facts.iter().filter(|f| crate::just::has_unknown(f)).collect();
+        let unknown_facts: Vec<&RAtom> = view.facts.iter().filter(|f| crate::just::has_unknown(view, f)).collect();
+        // Only an unknown can reveal the witness; a choice's value is shown with the assignment.
+        let unknown = |t: &T| matches!(t, T::Sym(k) if !crate::open::is_choice(view, *k));
         // Children have larger indices than their parent, so a forward pass sees every parent first.
         for i in 0..n {
             match (&nodes[i], &j.sym[i]) {
@@ -159,19 +172,19 @@ impl Taint {
                     for (lit, &c) in r.body.iter().zip(body) {
                         let (RLit::Pos(a), Sym::Atom(got)) = (lit, &j.sym[c]) else { continue };
                         let want = subst(a, env);
-                        let mismatch = want.args.iter().zip(&got.args).any(|(w, g)| *w != T::Any && w != g);
+                        let mismatch = want.args.iter().zip(&got.args).any(|(w, g)| *w != T::Any && w != g && (unknown(w) || unknown(g)));
                         t.revealing |= mismatch;
                         t.selected[c] |= t.selected[i] || mismatch;
                         if t.selected[c] {
                             for x in a.args.iter().filter_map(|x| if let T::Var(v) = x { Some(*v) } else { None }) {
-                                vars[x] |= !matches!(env[x], T::Unk(_));
+                                vars[x] |= !matches!(env[x], T::Sym(_));
                             }
                         }
                     }
                     t.vars[i] = vars;
                 }
                 (Node::Guard { .. }, Sym::Guard(g)) => {
-                    if g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Unk(_))) && !cert.certain(g) {
+                    if g.0.iter().chain(&g.2).any(|x| unknown(&x.1)) && !cert.certain(g) {
                         t.revealing = true;
                     }
                 }
@@ -197,7 +210,7 @@ impl Taint {
                 let head = &view.rules[*cr].head;
                 for (k, x) in a.args.iter().enumerate() {
                     if let (T::Var(v), T::Var(hv)) = (x, head.args[k]) {
-                        if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Unk(_)) {
+                        if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Sym(_)) {
                             t.vars[i][*v] = true;
                         }
                     }
@@ -266,7 +279,7 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
             // Only the source the justification uses (a literal one when there is one): listing a literal source
             // beside one with unknowns that the witness maps to the same fact would reveal the witness.
             Node::Fact { sources, .. } => {
-                json!({"id": k, "kind": "fact", "atom": text, "sources": [text.clone()], "stated": stated(canon, built, &text, me).0, "witness_dependent": sources.iter().all(crate::just::has_unknown)})
+                json!({"id": k, "kind": "fact", "atom": text, "sources": [text.clone()], "stated": stated(canon, built, &text, me).0, "witness_dependent": sources.iter().all(|s| crate::just::has_unknown(view, s))})
             }
             Node::Absent { closed, .. } => json!({"id": k, "kind": "absent", "pattern": text, "closed": closed}),
             Node::Guard { .. } => json!({"id": k, "kind": "guard", "text": text}),
@@ -490,7 +503,13 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         }
     };
     let wd = j.flags.witness_dependent;
-    let hangs_on = if wd { j.hangs_on(view) } else { vec![] };
+    let hangs_on: Vec<String> = if wd {
+        j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect()
+    } else {
+        vec![]
+    };
+    let has_choices = !view.choices().is_empty();
+    let cd = j.flags.choice_dependent;
     let mut hints = vec![];
     if !all_open.is_empty() {
         hints.push("missing: recording one of the open absences, or a fact that derives it, may resolve this".into());
@@ -516,6 +535,8 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         assurance: if certificate.is_some() { "proved" } else { "checked" }.into(),
         unresolved: wd && certificate.is_none(),
         witness_dependent: wd,
+        choice_dependent: has_choices.then_some(cd),
+        choices: (has_choices && cd).then(|| model.choices().into_iter().collect()),
         hangs_on,
         withheld,
         tree: lines(&justification, &mut HashSet::new()),
@@ -545,6 +566,12 @@ pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
         assurance,
         if d.witness_dependent { "yes" } else { "no" }
     );
+    if let Some(cd) = d.choice_dependent {
+        s += &match &d.choices {
+            Some(a) if cd => format!("    under the choices {}   choice_dependent: yes\n", assignment_text(a)),
+            _ => "    under every choice assignment   choice_dependent: no\n".to_string(),
+        };
+    }
     if !d.hangs_on.is_empty() {
         s += &format!("    hangs on: {}\n", d.hangs_on.join(", "));
     }

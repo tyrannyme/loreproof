@@ -4,6 +4,10 @@
 //! to vary (`Just::responsible`): its guards over unknowns are negated and learned, entity unknowns try their other
 //! candidates, and numeric unknowns reached through facts or absences are pushed to either end of their range.
 //! States are explored best first: fewest hard, then soft, violations of the state they came from.
+//!
+//! Choices (kernel spec 3.5) are never given a value: every check is the kernel's universal one, and one witness must
+//! serve every assignment. Where a choice meets the difference constraints (a `before` fact, a learned guard), it
+//! stands for its worst value, so that what is solved for holds under every value of the choice.
 use crate::just::{self, justify, Sym};
 use loreproof_kernel::check::{Dom, View, T};
 use loreproof_kernel::syntax::Op;
@@ -26,10 +30,36 @@ struct Graph {
     edges: Vec<(usize, usize, i128, Option<String>)>,
 }
 
+/// The worst value of a numeric choice: its highest (`hi`) or lowest.
+fn worst(view: &View, u: usize, hi: bool) -> Option<i128> {
+    match view.syms[u].dom {
+        Dom::Range(lo, h) => Some(if hi { h } else { lo } as i128),
+        Dom::Set(_) => None,
+    }
+}
+
+/// A requirement `x_a - x_b <= c` over unknowns and choices made to hold for every value of its choices: a choice
+/// stands for its worst value. `None` when it names an entity-valued choice.
+fn universal(view: &View, d: Diff) -> Option<Diff> {
+    let choice = |x: Option<usize>| x.filter(|&u| crate::open::is_choice(view, u));
+    let mut d = d;
+    if let Some(u) = choice(d.a) {
+        d = Diff { a: None, b: d.b, c: d.c - worst(view, u, true)? };
+    }
+    if let Some(u) = choice(d.b) {
+        d = Diff { a: d.a, b: None, c: d.c + worst(view, u, false)? };
+    }
+    Some(d)
+}
+
 impl Graph {
-    fn new(view: &View) -> Graph {
-        let mut g = Graph { n: view.unks.len() + 1, edges: vec![] };
-        for (u, k) in view.unks.iter().enumerate() {
+    /// The graph of domains and `before` facts. With `universal`, a choice is no node: in a `before` fact it stands
+    /// for its worst value, so that a solution satisfies the fact under every assignment; otherwise choices are
+    /// nodes like unknowns (what some assignment admits).
+    fn new(view: &View, universal: bool) -> Graph {
+        let mut g = Graph { n: view.syms.len() + 1, edges: vec![] };
+        let fixed = |u: usize| universal && crate::open::is_choice(view, u);
+        for (u, k) in view.syms.iter().enumerate().filter(|(u, _)| !fixed(*u)) {
             if let Dom::Range(lo, hi) = k.dom {
                 g.edges.push((0, u + 1, hi as i128, None));
                 g.edges.push((u + 1, 0, -(lo as i128), None));
@@ -37,19 +67,22 @@ impl Graph {
         }
         let bp = view.pred("before");
         for f in view.facts.iter().filter(|f| Some(f.pred) == bp) {
-            let node = |t: T| {
-                if let T::Unk(u) = t {
-                    (u + 1, 0)
-                } else if let T::Const(c) = t {
-                    (0, c as i128)
-                } else {
-                    (0, 0)
-                }
+            // `a + gap <= b`: the worst value of a choice is the highest for `a` and the gap, the lowest for `b`.
+            let node = |t: T, hi: bool| match t {
+                T::Sym(u) if fixed(u) => (0, worst(view, u, hi).unwrap_or(0)),
+                T::Sym(u) => (u + 1, 0),
+                T::Const(c) => (0, c as i128),
+                _ => (0, 0),
             };
-            let T::Const(gap) = f.args[2] else { continue };
-            let ((a, na), (b, nb)) = (node(f.args[0]), node(f.args[1]));
+            let gap = match f.args[2] {
+                T::Const(c) => c as i128,
+                T::Sym(u) if fixed(u) => worst(view, u, true).unwrap_or(0),
+                _ => continue,
+            };
+            let ((a, na), (b, nb)) = (node(f.args[0], true), node(f.args[1], false));
+            // Between two constants there is nothing to solve: the kernel's check reports a fact that fails.
             if a != 0 || b != 0 {
-                g.edges.push((b, a, nb - na - gap as i128, Some(view.atom(f))));
+                g.edges.push((b, a, nb - na - gap, Some(view.atom(f))));
             }
         }
         g
@@ -96,7 +129,7 @@ impl Graph {
     fn solve(&self, view: &View, learned: &[Diff], prefs: &BTreeMap<usize, i64>) -> Option<BTreeMap<usize, i64>> {
         let mut extra = learned.to_vec();
         let mut out = BTreeMap::new();
-        for (u, k) in view.unks.iter().enumerate().filter(|(_, k)| k.ty.numeric()) {
+        for (u, k) in view.syms.iter().enumerate().filter(|(u, k)| k.ty.numeric() && !crate::open::is_choice(view, *u)) {
             let hi = self.shortest(false, &extra).ok()?[u + 1];
             let lo = -self.shortest(true, &extra).ok()?[u + 1];
             let Dom::Range(dlo, _) = k.dom else { continue };
@@ -157,19 +190,21 @@ fn diffs(coef: &BTreeMap<usize, i128>, k: i128, op: Op) -> Option<Vec<Diff>> {
     })
 }
 
-/// The learned constraints that make a guard over unknowns fail: one set per alternative.
-fn learn(sym: &Sym) -> Option<Vec<Vec<Diff>>> {
+/// The learned constraints that make a guard over unknowns fail, under every value of its choices: one set per
+/// alternative.
+fn learn(view: &View, sym: &Sym) -> Option<Vec<Vec<Diff>>> {
     let Sym::Guard((l, op, r, false)) = sym else { return None };
     let (mut k, mut coef) = (0i128, BTreeMap::new());
     for (sg, t) in l.iter().map(|x| (x.0 as i128, x.1)).chain(r.iter().map(|x| (-(x.0 as i128), x.1))) {
         match t {
             T::Const(c) => k += sg * c as i128,
-            T::Unk(u) => *coef.entry(u).or_insert(0) += sg,
+            T::Sym(u) => *coef.entry(u).or_insert(0) += sg,
             _ => {}
         }
     }
     coef.retain(|_, c| *c != 0);
-    Some(negations(*op).iter().filter_map(|&nop| diffs(&coef, k, nop)).collect())
+    let alts = negations(*op).iter().filter_map(|&nop| diffs(&coef, k, nop));
+    Some(alts.filter_map(|ds| ds.into_iter().map(|d| universal(view, d)).collect()).collect())
 }
 
 /// The alternatives that make a guard `E op 0` fail.
@@ -188,9 +223,9 @@ impl Search<'_> {
     /// Runs the search. An error is a kernel error (such as `resource`) of some check.
     pub fn run(&self) -> Result<Found, Error> {
         let view = self.view;
-        let g = Graph::new(view);
+        let g = Graph::new(view, true);
         let (mut prefs, mut ents) = (BTreeMap::new(), BTreeMap::new());
-        for (u, k) in view.unks.iter().enumerate() {
+        for (u, k) in view.syms.iter().enumerate().filter(|(u, _)| !crate::open::is_choice(view, *u)) {
             let v = self.fixed.get(&k.name).or(self.start.get(&k.name));
             match &k.dom {
                 Dom::Range(..) => {
@@ -206,13 +241,14 @@ impl Search<'_> {
         }
         let text = |s: &State, nums: &BTreeMap<usize, i64>| -> BTreeMap<String, String> {
             let mut w: BTreeMap<String, String> =
-                s.ents.iter().map(|(&u, &e)| (view.unks[u].name.clone(), view.ents[e as usize].0.clone())).collect();
-            w.extend(nums.iter().map(|(&u, v)| (view.unks[u].name.clone(), v.to_string())));
+                s.ents.iter().map(|(&u, &e)| (view.syms[u].name.clone(), view.ents[e as usize].0.clone())).collect();
+            w.extend(nums.iter().map(|(&u, v)| (view.syms[u].name.clone(), v.to_string())));
             w
         };
         if let Err(facts) = g.shortest(false, &[]) {
             // No completion exists; report the violations under the domain-clamped preferences.
-            let nums = view.unks.iter().enumerate().filter_map(|(u, k)| match k.dom {
+            let nums = view.syms.iter().enumerate().filter_map(|(u, k)| match k.dom {
+                Dom::Range(..) if crate::open::is_choice(view, u) => None,
                 Dom::Range(lo, hi) => Some((u, prefs.get(&u).copied().unwrap_or(lo).clamp(lo, hi))),
                 _ => None,
             });
@@ -221,7 +257,7 @@ impl Search<'_> {
         }
         // A fixed numeric unknown is pinned to its value for the whole search.
         let mut pins = vec![];
-        for (u, k) in view.unks.iter().enumerate() {
+        for (u, k) in view.syms.iter().enumerate().filter(|(u, _)| !crate::open::is_choice(view, *u)) {
             if let (Dom::Range(..), Some(v)) = (&k.dom, self.fixed.get(&k.name).and_then(|x| x.parse::<i128>().ok())) {
                 pins.push(Diff { a: Some(u), b: None, c: v });
                 pins.push(Diff { a: None, b: Some(u), c: -v });
@@ -242,7 +278,8 @@ impl Search<'_> {
             p.extend(&s.push);
             let Some(nums) = g.solve(view, &s.learned, &p) else { continue };
             let w = text(&s, &nums);
-            let (model, vs) = just::check(view, &w)?;
+            // The kernel's universal check: a witness counts only when every choice assignment is free of hard violations.
+            let just::Universal { model, violations: vs, .. } = just::check_hard(view, &w, self.hard)?;
             checks += 1;
             let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(v)).collect();
             let soft: Vec<&Violation> = vs.iter().filter(|v| (self.soft)(v)).collect();
@@ -253,9 +290,13 @@ impl Search<'_> {
             if score == (0, 0) {
                 break;
             }
-            // A violation that is not witness-dependent is reported under every witness: no search can remove it.
+            // A violation that is not witness-dependent is reported under every witness: no search can remove it. With
+            // choices it may arise under another assignment than earlier states reported, so it is what is reported.
             let mut flags = Justifier::new(&model);
             if hard.iter().any(|v| !flags.flags(v.pred, v.row).witness_dependent) {
+                if !view.choices().is_empty() {
+                    best = Some((score, w.clone()));
+                }
                 break;
             }
             let Some(t) = hard.first().or(soft.first()) else { break };
@@ -271,12 +312,12 @@ impl Search<'_> {
                 }
                 let (guards, unks) = j.responsible(view);
                 // One guard, and every unknown it rests on is in that guard: learning its negation repairs it.
-                let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| x.1 == T::Unk(*u))));
+                let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| x.1 == T::Sym(*u))));
                 if let [g] = guards.as_slice().iter().filter(|g| covered(g)).collect::<Vec<_>>()[..] {
                     if guards.len() > 1 {
                         continue;
                     }
-                    if let Some(ds) = learn(&j.sym[*g]).filter(|alts| alts.len() == 1).and_then(|mut alts| alts.pop()) {
+                    if let Some(ds) = learn(view, &j.sym[*g]).filter(|alts| alts.len() == 1).and_then(|mut alts| alts.pop()) {
                         all.learned.extend(ds);
                         several += 1;
                     }
@@ -291,7 +332,7 @@ impl Search<'_> {
             let j = justify(&model, t.pred, t.row);
             let (guards, unks) = if j.flags.witness_dependent { j.responsible(view) } else { (vec![], vec![]) };
             for gi in guards {
-                for ds in learn(&j.sym[gi]).unwrap_or_default() {
+                for ds in learn(view, &j.sym[gi]).unwrap_or_default() {
                     let mut t = s.clone();
                     t.learned.extend(ds);
                     t.learned.sort();
@@ -300,7 +341,7 @@ impl Search<'_> {
                 }
             }
             for u in unks {
-                let k = &view.unks[u];
+                let k = &view.syms[u];
                 match &k.dom {
                     Dom::Set(cands) if !self.fixed.contains_key(&k.name) => {
                         for &c in cands.iter().filter(|&&c| s.ents.get(&u) != Some(&c)) {
@@ -340,18 +381,20 @@ impl Search<'_> {
 /// The feasible range of a numeric unknown given the domains and the `before` facts of the view, if they are
 /// consistent: the ends a demonstration tries (spec 8).
 pub fn range(view: &View, u: usize) -> Option<(i64, i64)> {
-    let g = Graph::new(view);
+    let g = Graph::new(view, true);
     let hi = g.shortest(false, &[]).ok()?[u + 1];
     let lo = -g.shortest(true, &[]).ok()?[u + 1];
     Some((i64::try_from(lo).ok()?, i64::try_from(hi).ok()?))
 }
 
-/// The feasible range of every numeric unknown (an entity-valued one gets `(0, 0)`), from one pair of shortest-path
-/// computations; `None` when the domains and `before` facts are contradictory.
+/// The feasible range of every numeric unknown and choice (an entity-valued one gets `(0, 0)`) under some choice
+/// assignment, from one pair of shortest-path computations; `None` when the domains and `before` facts are
+/// contradictory. Choices are nodes here: a value outside these ranges violates a `before` fact under every
+/// assignment it occurs in.
 pub fn ranges(view: &View) -> Option<Vec<(i64, i64)>> {
-    let g = Graph::new(view);
+    let g = Graph::new(view, false);
     let hi = g.shortest(false, &[]).ok()?;
     let lo = g.shortest(true, &[]).ok()?;
     let clamp = |x: i128| x.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
-    Some((0..view.unks.len()).map(|u| (clamp(-lo[u + 1]), clamp(hi[u + 1]))).collect())
+    Some((0..view.syms.len()).map(|u| (clamp(-lo[u + 1]), clamp(hi[u + 1]))).collect())
 }

@@ -22,9 +22,30 @@ pub struct FactStatus {
     pub assurance: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hangs_on: Vec<String>,
+    /// Those of `hangs_on` that are choices (spec 5, item 5).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
     pub note: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ill_formed: bool,
+    /// A conditional that is `entailed` only because a condition is refuted: reported `entailed (vacuously)` (spec 6).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vacuously: bool,
+}
+
+impl FactStatus {
+    /// What it hangs on, in words, choices said to be choices.
+    pub fn hangs_text(&self) -> String {
+        crate::open::hangs_words(&self.hangs_on, &|n| self.choices.iter().any(|c| c == n))
+    }
+    /// The status as reported: `entailed (vacuously)` for a conditional entailed only through a refuted condition.
+    pub fn word(&self) -> String {
+        if self.vacuously {
+            format!("{} (vacuously)", self.status)
+        } else {
+            self.status.clone()
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +63,8 @@ pub struct ClaimReport {
     pub held: Vec<String>,
 }
 
-/// The one wording for a fact that some completion of the unknowns may make true and another not.
+/// The one wording for a fact that some completion of the unknowns, or some choice assignment, may make true and another
+/// not.
 const OPEN_NOTE: &str = "may hold or not depending on values canon leaves open";
 
 fn status(fact: &str, s: &str, assurance: Option<&str>, hangs: Vec<String>, note: impl Into<String>) -> FactStatus {
@@ -51,9 +73,16 @@ fn status(fact: &str, s: &str, assurance: Option<&str>, hangs: Vec<String>, note
         status: s.into(),
         assurance: assurance.map(str::to_string),
         hangs_on: hangs,
+        choices: vec![],
         note: note.into(),
         ill_formed: false,
+        vacuously: false,
     }
+}
+
+/// Whether a justification holds whatever the witness and the choice assignment (kernel spec 3.4, 3.5).
+fn fixed(j: &just::Just) -> bool {
+    !j.flags.witness_dependent && !j.flags.choice_dependent
 }
 
 /// A ground fact over a base predicate of the view, resolved: the kernel's static rules for a fact (kernel spec 2.6,
@@ -122,7 +151,9 @@ pub fn statuses(
                 if_status(&concl, &c.to_string(), &parts, &shown)
             }
         };
-        out.push(FactStatus { fact: l.text.clone(), ..st });
+        let choices =
+            st.hangs_on.iter().filter(|n| cert.view.sym(n).is_some_and(|k| crate::open::is_choice(cert.view, k))).cloned().collect();
+        out.push(FactStatus { fact: l.text.clone(), choices, ..st });
     }
     Ok(out)
 }
@@ -165,8 +196,9 @@ fn or_status(parts: &[FactStatus], shown: &[String]) -> FactStatus {
     status("", "open", None, hangs, note)
 }
 
-/// `atom if conditions`, read as material implication: entailed when the conclusion is entailed or some condition is
-/// refuted; refuted when every condition is entailed and the conclusion is refuted; otherwise open.
+/// `atom if conditions`, read as material implication: entailed when the conclusion is entailed, and entailed
+/// (vacuously) when it is not but some condition is refuted; refuted when every condition is entailed and the conclusion
+/// is refuted; otherwise open (spec 6).
 fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: &[String]) -> FactStatus {
     let all: Vec<&FactStatus> = std::iter::once(concl).chain(conds).collect();
     if all.iter().all(|p| p.status == "alleged") {
@@ -180,17 +212,22 @@ fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: 
     let proved = |p: &FactStatus| p.assurance.as_deref() == Some("proved");
     let refuted_cond = (0..conds.len()).filter(|&k| conds[k].status == "refuted");
     let best_cond = refuted_cond.clone().find(|&k| proved(&conds[k])).or(refuted_cond.clone().next());
-    if concl.status == "entailed" && (proved(concl) || best_cond.is_none_or(|k| !proved(&conds[k]))) {
+    if concl.status == "entailed" {
         return status("", "entailed", proved_if(proved(concl)), vec![], format!("its conclusion {concl_text} is entailed"));
     }
     if let Some(k) = best_cond {
-        return status(
+        let mut st = status(
             "",
             "entailed",
             proved_if(proved(&conds[k])),
             vec![],
-            format!("its condition {} is refuted, so the conditional holds only in that thin sense", shown[k]),
+            format!(
+                "entailed (vacuously): its condition {} is refuted, so the conditional holds only in that thin sense; its conclusion is not entailed",
+                shown[k]
+            ),
         );
+        st.vacuously = true;
+        return st;
     }
     if conds.iter().all(|c| c.status == "entailed") && concl.status == "refuted" {
         let all_p = proved(concl) && conds.iter().all(proved);
@@ -238,8 +275,8 @@ fn derived_unknowns(view: &View, pred: usize) -> Vec<String> {
     let mut out: Vec<String> = view
         .facts
         .iter()
-        .filter(|f| deps.contains(&f.pred) && just::has_unknown(f))
-        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Unk(u) = t { Some(view.unks[*u].name.clone()) } else { None }))
+        .filter(|f| deps.contains(&f.pred) && just::has_sym(f))
+        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u) = t { Some(view.syms[*u].name.clone()) } else { None }))
         .collect();
     out.sort();
     out.dedup();
@@ -273,7 +310,7 @@ fn atom_status(
         if let Some((p, row)) = model.lookup(&a.pred, &refs) {
             let j = just::justify(model, p, row);
             let c = cert.for_just(&j, &goal, false, "entailed").or_else(|| cert.search(&goal, false, "entailed"));
-            if c.is_some() || !j.flags.witness_dependent {
+            if c.is_some() || fixed(&j) {
                 return Ok(status(&atom, "entailed", proved_if(c.is_some()), vec![], "derived in canon"));
             }
         }
@@ -290,7 +327,7 @@ fn atom_status(
     Ok(match model.lookup(&a.pred, &refs) {
         Some((p, row)) => {
             let j = just::justify(model, p, row);
-            if j.flags.witness_dependent {
+            if !fixed(&j) {
                 open_on(maybe)
             } else {
                 let proved = cert.for_just(&j, &ra, false, "entailed").or_else(|| cert.search(&ra, false, "entailed")).is_some();
@@ -312,8 +349,8 @@ fn atom_status(
     })
 }
 
-/// Status of `not atom` (spec 6): entailed when the atom's absence is certain, refuted when the atom is entailed,
-/// otherwise open.
+/// Status of `not atom` (spec 6): entailed when the atom taken as a claim line would be refuted (canon contradicts it)
+/// or when its absence is certain, refuted when the atom is entailed, otherwise open.
 fn not_status(
     cert: &Certifier,
     model: &Model,
@@ -327,6 +364,15 @@ fn not_status(
     match pos.status.as_str() {
         "alleged" => return Ok(pos),
         "entailed" => return Ok(status("", "refuted", pos.assurance.as_deref(), vec![], format!("{a} is entailed"))),
+        "refuted" => {
+            return Ok(status(
+                "",
+                "entailed",
+                pos.assurance.as_deref(),
+                vec![],
+                format!("{a} is refuted: canon contradicts it ({})", pos.note),
+            ))
+        }
         _ if pos.ill_formed => return Ok(pos),
         _ => {}
     }
@@ -384,8 +430,8 @@ fn unknowns_matching(view: &View, ra: &RAtom) -> Vec<String> {
     let mut out: Vec<String> = view
         .facts
         .iter()
-        .filter(|f| just::has_unknown(f) && view.may_match(f, ra))
-        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Unk(u) = t { Some(view.unks[*u].name.clone()) } else { None }))
+        .filter(|f| just::has_sym(f) && view.may_match(f, ra))
+        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Sym(u) = t { Some(view.syms[*u].name.clone()) } else { None }))
         .collect();
     out.sort();
     out.dedup();
@@ -397,7 +443,7 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
     // The unknowns of facts that may match it: under another witness it might hold.
     let mut hangs = unknowns_matching(base.view, ra);
     let cert = Certifier::sharing(hv, base);
-    let (model, vs) = just::check(hv, witness)?;
+    let just::Universal { model, violations: vs, .. } = just::check_hard(hv, witness, &just::is_world)?;
     let mut contradictions = vec![];
     for v in vs.iter().filter(|v| just::is_world(v)) {
         let j = just::justify(&model, v.pred, v.row);
@@ -409,7 +455,7 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
             contradictions.push(j);
         }
     }
-    if let Some(j) = contradictions.iter().find(|j| !j.flags.witness_dependent) {
+    if let Some(j) = contradictions.iter().find(|j| fixed(j)) {
         return Ok(status(atom, "refuted", Some("checked"), vec![], format!("adding it violates {}", j.root(hv))));
     }
     if contradictions.is_empty() {
@@ -437,14 +483,20 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
             "conflicts under some values of the unknowns and not others; another completion admits it",
         ));
     }
-    let (model, vs) = just::check(hv, &f.witness)?;
-    let persists =
-        vs.iter().filter(|v| just::is_world(v)).map(|v| just::justify(&model, v.pred, v.row)).find(|j| j.open_absences(hv).is_empty());
-    Ok(match persists {
+    let just::Universal { model, violations: vs, .. } = just::check_hard(hv, &f.witness, &just::is_world)?;
+    let left: Vec<just::Just> = vs
+        .iter()
+        .filter(|v| just::is_world(v))
+        .map(|v| just::justify(&model, v.pred, v.row))
+        .filter(|j| j.open_absences(hv).is_empty())
+        .collect();
+    // A contradiction that persists counts only if it holds under every choice assignment (spec 6).
+    Ok(match left.iter().find(|j| !j.flags.choice_dependent) {
         Some(j) => {
-            let shown = report::shown_root(hv, &j, &report::Taint::of(&cert, &j));
+            let shown = report::shown_root(hv, j, &report::Taint::of(&cert, j));
             status(atom, "refuted", Some("checked"), vec![], format!("adding it violates {shown}, and no witness search removed it"))
         }
+        None if !left.is_empty() => status(atom, "open", None, hangs, "conflicts under some choice assignments and not others"),
         None => status(atom, "open", None, hangs, "conflicts only with something canon has not recorded (missing)"),
     })
 }
@@ -468,5 +520,9 @@ pub fn standing_holds(s: Standing, facts: &[FactStatus]) -> bool {
 /// Whether a sealed unknown's domain includes an entity (for `brief`).
 pub fn candidate_of(view: &View, entity: &str) -> Vec<(String, bool)> {
     let Some(id) = view.ent(entity) else { return vec![] };
-    view.unks.iter().filter(|u| matches!(&u.dom, Dom::Set(s) if s.contains(&(id as i64)))).map(|u| (u.name.clone(), u.sealed)).collect()
+    view.syms
+        .iter()
+        .filter(|u| matches!(&u.dom, Dom::Set(s) if s.contains(&(id as i64))))
+        .map(|u| (u.name.clone(), crate::open::Marking::of(u).protected()))
+        .collect()
 }

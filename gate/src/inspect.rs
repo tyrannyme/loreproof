@@ -150,16 +150,18 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
     Ok((s, json!({"sorts": sorts, "predicates": preds, "mentions": about})))
 }
 
-/// `unknowns [--in C]`: every unknown with its domain, marking, and the facts that mention it; never a value.
+/// `unknowns [--in C]`: every unknown and choice with its domain, marking, and the facts that mention it; never a
+/// witness value.
 pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
     let (built, view) = open_plain(world, cont, &[])?;
     let canon = &world.canon;
     let mut s = format!("unknowns in {cont} (a value exists and is not known; the stored witness is never shown):\n");
-    let mut out = vec![];
-    let mut order: Vec<usize> = (0..view.unks.len()).collect();
-    order.sort_by(|a, b| view.unks[*a].name.cmp(&view.unks[*b].name));
+    let mut chosen = format!("choices in {cont} (every constraint and expectation must hold for every value):\n");
+    let (mut out, mut choices) = (vec![], vec![]);
+    let mut order: Vec<usize> = (0..view.syms.len()).collect();
+    order.sort_by(|a, b| view.syms[*a].name.cmp(&view.syms[*b].name));
     for k in order {
-        let u = &view.unks[k];
+        let u = &view.syms[k];
         let ty = match u.ty {
             Ty::Sort(x) => view.sorts[x].clone(),
             Ty::Int => "int".into(),
@@ -169,27 +171,43 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
             Dom::Range(lo, hi) => format!("[{lo}, {hi}]"),
             Dom::Set(es) => format!("{{{}}}", es.iter().map(|&e| view.ents[e as usize].0.clone()).collect::<Vec<_>>().join(", ")),
         };
-        let decl = canon.stmts_in(cont).into_iter().find(|&i| matches!(&canon.stmts[i].src.stmt, Stmt::Unknown(n, ..) if *n == u.name));
+        let decl = canon.stmts_in(cont).into_iter().find(|&i| matches!(&canon.stmts[i].src.stmt, Stmt::Symbol(n, ..) if *n == u.name));
         let at = decl.map(|i| format!("entry {} line {}", canon.stmts[i].owner, canon.stmts[i].src.line)).unwrap_or_default();
-        let facts: Vec<String> = view.facts.iter().filter(|f| f.args.contains(&T::Unk(k))).map(|f| view.atom(f)).collect();
+        let facts: Vec<String> = view.facts.iter().filter(|f| f.args.contains(&T::Sym(k))).map(|f| view.atom(f)).collect();
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u.name)).cloned();
-        let mark = crate::open::Marking::of(u).word();
-        s += &format!("  {} : {ty} in {dom}{}{mark}    [{at}]\n", u.name, if mark.is_empty() { "" } else { " " });
+        let m = crate::open::Marking::of(u);
+        let text = if m.is_choice() { &mut chosen } else { &mut s };
+        let mark = if m.is_choice() { "" } else { m.word() };
+        *text += &format!("  {} : {ty} in {dom}{}{mark}    [{at}]\n", u.name, if mark.is_empty() { "" } else { " " });
         if let Some(f) = &feasible {
-            s += &format!("    candidates still feasible: {}\n", f.join(", "));
+            *text += &format!("    candidates still feasible: {}\n", f.join(", "));
         }
         for f in &facts {
             let (st, _) = report::stated(canon, &built, f, 0);
-            s += &format!("    {f}    [{}]\n", st.join("; "));
+            *text += &format!("    {f}    [{}]\n", st.join("; "));
         }
-        out.push(
-            json!({"unknown": u.name, "type": ty, "domain": dom, "sealed": u.sealed, "declared": at, "feasible": feasible, "facts": facts}),
-        );
+        let mut j = json!({"type": ty, "domain": dom, "declared": at, "feasible": feasible, "facts": facts});
+        if m.is_choice() {
+            j["choice"] = json!(u.name);
+            choices.push(j);
+        } else {
+            j["unknown"] = json!(u.name);
+            j["sealed"] = json!(m == crate::open::Marking::Sealed);
+            if !mark.is_empty() {
+                j["marking"] = json!(mark);
+            }
+            out.push(j);
+        }
     }
     if out.is_empty() {
         s += "  none\n";
     }
-    Ok((s, json!({"continuity": cont, "unknowns": out})))
+    let mut j = json!({"continuity": cont, "unknowns": out});
+    if !choices.is_empty() {
+        s += &chosen;
+        j["choices"] = json!(choices);
+    }
+    Ok((s, j))
 }
 
 /// `proposals`: every open proposal with its computed status (spec 13), and the diagnostics of a conflicting one.
@@ -568,15 +586,15 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
     let mut seen = BTreeSet::new();
     for cont in world.canon.cont_names() {
         let Ok((_, view)) = open_plain(world, &cont, &[]) else { continue };
-        for (k, u) in view.unks.iter().enumerate() {
+        for (k, u) in view.syms.iter().enumerate() {
             if !seen.insert(u.name.clone()) {
                 continue;
             }
-            let facts: Vec<_> = view.facts.iter().filter(|f| f.args.contains(&T::Unk(k))).collect();
+            let facts: Vec<_> = view.facts.iter().filter(|f| f.args.contains(&T::Sym(k))).collect();
             let in_rule = view.rules.iter().any(|ru| ru.body.iter().any(|l| lit_has_unknown(l, k)));
             let read = facts.iter().any(|f| {
                 let name = &view.preds[f.pred].name;
-                name == "before" || f.args.iter().enumerate().any(|(c, t)| *t == T::Unk(k) && rc.read.contains_key(&(name.clone(), c)))
+                name == "before" || f.args.iter().enumerate().any(|(c, t)| *t == T::Sym(k) && rc.read.contains_key(&(name.clone(), c)))
             });
             if !in_rule && !read {
                 let fs: Vec<String> = facts.iter().map(|f| view.atom(f)).collect();
@@ -607,7 +625,7 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
 fn lit_has_unknown(l: &loreproof_kernel::check::RLit, k: usize) -> bool {
     use loreproof_kernel::check::RLit;
     match l {
-        RLit::Pos(a) | RLit::Neg(a) => a.args.contains(&T::Unk(k)),
-        RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| t.1 == T::Unk(k)),
+        RLit::Pos(a) | RLit::Neg(a) => a.args.contains(&T::Sym(k)),
+        RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| t.1 == T::Sym(k)),
     }
 }

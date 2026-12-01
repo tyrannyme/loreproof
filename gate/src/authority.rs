@@ -3,7 +3,7 @@
 //! "new in the same contribution" test is made against the whole contribution first.
 use crate::canon::Canon;
 use crate::contrib::{Contribution, Section, Src};
-use crate::open::Marking;
+use crate::open::{Marking, Settle};
 use loreproof_kernel::syntax::{Dom, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -86,12 +86,14 @@ fn anchored(body: &[Lit], anchoring: &BTreeSet<String>) -> Option<String> {
 struct Before {
     preds: BTreeMap<String, (String, bool)>,
     sorts: BTreeSet<String>,
-    sealed: BTreeSet<String>,
-    domains: BTreeMap<String, Dom>,
+    /// Every unknown and choice with its marking.
+    marks: BTreeMap<String, Marking>,
+    /// Every unknown and choice with its type and domain.
+    domains: BTreeMap<String, (String, Dom)>,
 }
 
 fn before(canon: &Canon) -> Before {
-    let mut b = Before { preds: BTreeMap::new(), sorts: BTreeSet::new(), sealed: BTreeSet::new(), domains: BTreeMap::new() };
+    let mut b = Before { preds: BTreeMap::new(), sorts: BTreeSet::new(), marks: BTreeMap::new(), domains: BTreeMap::new() };
     for l in crate::canon::prelude() {
         match &l.stmt {
             Stmt::Sort(x) => _ = b.sorts.insert(x.clone()),
@@ -106,11 +108,9 @@ fn before(canon: &Canon) -> Before {
             match &s.stmt {
                 Stmt::Pred(p, _, g) => _ = b.preds.insert(p.clone(), (s.text.clone(), *g)),
                 Stmt::Sort(x) => _ = b.sorts.insert(x.clone()),
-                Stmt::Unknown(u, _, d, _) => {
-                    if Marking::of_stmt(&s.stmt).is_some_and(|m| m.1.protected()) {
-                        b.sealed.insert(u.clone());
-                    }
-                    b.domains.insert(u.clone(), d.clone());
+                Stmt::Symbol(u, ty, d, k) => {
+                    b.marks.insert(u.clone(), Marking::of_kind(*k));
+                    b.domains.insert(u.clone(), (ty.clone(), d.clone()));
                 }
                 _ => {}
             }
@@ -120,14 +120,14 @@ fn before(canon: &Canon) -> Before {
 }
 
 fn unknowns(args: &[Term]) -> Vec<&str> {
-    args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.as_str()) } else { None }).collect()
+    args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.as_str()) } else { None }).collect()
 }
 
 /// Whether a closure pattern may match a fact (no column separates them, spec kernel 4.2).
-fn may_match(closure: &[Term], fact: &[Term], domains: &BTreeMap<String, Dom>) -> bool {
+fn may_match(closure: &[Term], fact: &[Term], domains: &BTreeMap<String, (String, Dom)>) -> bool {
     closure.iter().zip(fact).all(|(c, f)| match (c, f) {
         (Term::Any, _) => true,
-        (Term::Unk(u), k) | (k, Term::Unk(u)) => match (domains.get(u), k) {
+        (Term::Sym(u), k) | (k, Term::Sym(u)) => match (domains.get(u).map(|d| &d.1), k) {
             (Some(Dom::Set(s)), Term::Ent(e)) => s.contains(e),
             (Some(Dom::Range(lo, hi)), Term::Int(n)) => lo <= n && n <= hi,
             _ => true,
@@ -203,31 +203,92 @@ pub fn free_exemptions<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<St
 /// Reasons for every statement of `c`, against the canon `canon` as it was before `c` (entry `n`).
 /// `own_free` lowers supersession of the author's own entries to class A (nothing else depends on them).
 pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool) -> Vec<Reason> {
+    analyse(canon, c, n, author, own_free).0
+}
+
+/// What no class allows (spec 5, item 4; spec 7): settling an `unknowable` unknown. Each is (line, message), and the
+/// message names the only way out.
+pub fn forbidden(canon: &Canon, c: &Contribution, n: u32, author: &str) -> Vec<(usize, String)> {
+    analyse(canon, c, n, author, false).1
+}
+
+/// The words for settling an unknowable unknown (`what` says how), whether or not this contribution also retracts its
+/// marking.
+fn never(u: &str, what: &str, retracting: bool) -> String {
+    if retracting {
+        format!(
+            "{what}: this settles {u}, and this contribution also retracts its unknowable marking; a contribution that both retracts the marking and settles the unknown is rejected. Retract the marking in a contribution of its own (class C, the owner's approval), and settle {u} in a later one"
+        )
+    } else {
+        format!(
+            "{what}: {u} is unknowable: canon must never state it, and no contribution that settles it is accepted at any class, the owner's included. The only way out is to retract the marking first (retract the declaration and declare it again without unknowable), in a contribution of its own that the owner approves (class C)"
+        )
+    }
+}
+
+/// The unknowns among some terms that settling needs more than class A for (spec 7), with their markings, strictest
+/// first.
+fn settled<'a>(args: &'a [Term], marks: &BTreeMap<String, Marking>) -> Vec<(&'a str, Marking)> {
+    let mut out: Vec<(&str, Marking)> =
+        unknowns(args).into_iter().filter_map(|u| marks.get(u).filter(|m| m.settling() != Settle::Free).map(|m| (u, *m))).collect();
+    out.sort_by_key(|(u, m)| (std::cmp::Reverse(*m), *u));
+    out.dedup();
+    out
+}
+
+fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool) -> (Vec<Reason>, Vec<(usize, String)>) {
     let b = before(canon);
     let mut out = vec![];
+    let mut forbid: Vec<(usize, String)> = vec![];
     // Adopted statements are classed as this contribution's own (spec 7, 13).
     let expanded = canon.expand_adoptions(c);
     let c = &expanded;
     // Everything new in this contribution, whatever the order of its statements.
     let mut new_preds: BTreeMap<String, bool> = BTreeMap::new();
-    let mut sealed = b.sealed.clone();
+    let mut marks = b.marks.clone();
     let mut domains = b.domains.clone();
+    // Unknowns and choices declared here, with their type and domain: an existing name declared again (after its
+    // declaration is retracted) changes only its marking or kind when the type and domain are the same.
+    let mut declared: BTreeMap<String, (String, Dom, Marking)> = BTreeMap::new();
     for s in &c.sections {
         if let Section::In { stmts, .. } = s {
             for src in stmts {
                 match &src.stmt {
                     Stmt::Pred(p, _, g) if !b.preds.contains_key(p) => _ = new_preds.insert(p.clone(), *g),
-                    Stmt::Unknown(u, _, d, _) => {
-                        if Marking::of_stmt(&src.stmt).is_some_and(|m| m.1.protected()) {
-                            sealed.insert(u.clone());
-                        }
-                        domains.insert(u.clone(), d.clone());
+                    Stmt::Symbol(u, ty, d, k) => {
+                        marks.insert(u.clone(), Marking::of_kind(*k));
+                        domains.insert(u.clone(), (ty.clone(), d.clone()));
+                        declared.insert(u.clone(), (ty.clone(), d.clone(), Marking::of_kind(*k)));
                     }
                     _ => {}
                 }
             }
         }
     }
+    // An existing unknown whose declaration is retracted and declared again with the same type and domain: only its
+    // marking or kind changes (the new marking), which settles nothing.
+    let reshaped = |u: &str| -> Option<Marking> {
+        let (ty, d) = b.domains.get(u)?;
+        declared.get(u).filter(|x| &x.0 == ty && &x.1 == d).map(|x| x.2)
+    };
+    let retracted_decls: BTreeSet<String> = c
+        .sections
+        .iter()
+        .flat_map(|s| match s {
+            Section::Retract { stmts, .. } => stmts.iter().map(|x| &x.stmt).collect::<Vec<_>>(),
+            Section::Supersedes { entry, .. } => {
+                canon.stmts.iter().filter(|x| x.owner == *entry && x.retracted.is_none()).map(|x| &x.src.stmt).collect()
+            }
+            _ => vec![],
+        })
+        .filter_map(|st| if let Stmt::Symbol(u, ..) = st { Some(u.clone()) } else { None })
+        .collect();
+    // Unknowable unknowns whose marking this contribution retracts.
+    let unmarking: BTreeSet<String> = retracted_decls
+        .iter()
+        .filter(|u| b.marks.get(*u) == Some(&Marking::Unknowable) && reshaped(u).is_some_and(|m| m != Marking::Unknowable))
+        .cloned()
+        .collect();
     // Predicates that anchor a constraint: new base predicates, and new derived ones every rule of which has a positive
     // body atom over an anchoring predicate.
     let rules: Vec<(&String, &Vec<Lit>)> = c
@@ -258,18 +319,77 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
         c.sections.iter().filter_map(|s| if let Section::In { stmts, .. } = s { Some(stmts) } else { None }).flatten().map(|s| &s.stmt);
     let free = free_exemptions(trunk.into_iter().chain(own));
     let guarded = |p: &str| new_preds.get(p).copied().unwrap_or(false) || b.preds.get(p).is_some_and(|x| x.1);
-    let sealed_in = |args: &[Term]| unknowns(args).into_iter().filter(|u| sealed.contains(*u)).map(str::to_string).collect::<Vec<_>>();
-    let retraction = |src: &Src, what: &str, out: &mut Vec<Reason>, lower: bool| {
+    // Unknowns a fact mentions whose mention needs class B (sealed, unknowable), as `sealed ?x, unknowable ?y`.
+    let protected_in = |args: &[Term]| {
+        let mut v: Vec<String> = unknowns(args)
+            .into_iter()
+            .filter_map(|u| marks.get(u).filter(|m| m.protected()).map(|m| format!("{} {u}", m.word())))
+            .collect();
+        v.dedup();
+        v.join(", ")
+    };
+    // The reason for settling an existing unknown (spec 7), or a rejection for an unknowable one.
+    let settle = |src: &Src, u: &str, m: Marking, how: String, forbid: &mut Vec<(usize, String)>| -> Option<Reason> {
+        match m.settling() {
+            Settle::Free => None,
+            Settle::Class(class) if m == Marking::Undecided => {
+                Some(r(class, src, format!("{how}: settles undecided {u} (an invitation: a steward may approve it)")))
+            }
+            Settle::Class(class) => Some(r(class, src, format!("{how}: resolves a sealed unknown"))),
+            Settle::Never => {
+                forbid.push((src.line, never(u, &how, unmarking.contains(u))));
+                Some(r(Class::C, src, format!("{how}: settles unknowable {u}, which no class allows")))
+            }
+        }
+    };
+    let retraction = |src: &Src, what: &str, out: &mut Vec<Reason>, forbid: &mut Vec<(usize, String)>, lower: bool| {
         let rev = if lower { Class::A } else { Class::B };
         let lowered = if lower { " (the author's own entry, and nothing else depends on it)" } else { "" };
-        out.push(match &src.stmt {
-            Stmt::Fact(a) if !sealed_in(&a.args).is_empty() => {
-                r(Class::C, src, format!("{what} a fact that mentions sealed {}: resolves a sealed unknown", sealed_in(&a.args).join(", ")))
+        if let Stmt::Fact(a) = &src.stmt {
+            let st = settled(&a.args, &b.marks);
+            if !st.is_empty() {
+                for (u, m) in st {
+                    let said = if m == Marking::Sealed { format!("sealed {u}") } else { u.to_string() };
+                    out.extend(settle(src, u, m, format!("{what} a fact that mentions {said}"), forbid));
+                }
+                return;
             }
-            Stmt::Unknown(u, _, _, true) => r(Class::C, src, format!("{what} the declaration of sealed {u}: resolves a sealed unknown")),
+        }
+        if let Stmt::Symbol(u, ..) = &src.stmt {
+            let old = b.marks.get(u).copied().unwrap_or(Marking::Unmarked);
+            match reshaped(u) {
+                // Only the marking or the kind changes.
+                Some(new) if old == Marking::Unknowable && new != old => out.push(r(
+                    Class::C,
+                    src,
+                    format!("{what} the unknowable marking of {u} (a relaxation; nothing may settle {u} in the same contribution)"),
+                )),
+                Some(new) if old == Marking::Sealed && new != old => {
+                    out.push(r(Class::C, src, format!("{what} the sealed marking of {u} (a relaxation)")))
+                }
+                Some(new) if old.is_choice() != new.is_choice() => out.push(r(
+                    Class::B,
+                    src,
+                    format!("{what} {u} to declare it again as {}", if new.is_choice() { "a choice" } else { "an unknown" }),
+                )),
+                Some(_) => out.push(r(rev, src, format!("{what} the declaration of {u} to declare it again (a revision){lowered}"))),
+                None => match settle(
+                    src,
+                    u,
+                    old,
+                    format!("{what} the declaration of {}{u}", if old == Marking::Sealed { "sealed " } else { "" }),
+                    forbid,
+                ) {
+                    Some(x) => out.push(x),
+                    None => out.push(r(rev, src, format!("{what} an unknown (a revision){lowered}"))),
+                },
+            }
+            return;
+        }
+        out.push(match &src.stmt {
             Stmt::Fact(_) => r(rev, src, format!("{what} a fact (a revision){lowered}")),
             Stmt::Entity(..) => r(rev, src, format!("{what} an entity (a revision){lowered}")),
-            Stmt::Unknown(..) => r(rev, src, format!("{what} an unknown (a revision){lowered}")),
+            Stmt::Symbol(..) => r(rev, src, format!("{what} an unknown (a revision){lowered}")),
             Stmt::Rule(..) => r(Class::C, src, format!("{what} a rule (a relaxation)")),
             Stmt::Constraint(..) => r(Class::C, src, format!("{what} a constraint (a relaxation)")),
             Stmt::Closed(_) => r(Class::C, src, format!("{what} a closure (a relaxation)")),
@@ -288,11 +408,12 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
                     .into_iter()
                     .filter_map(|s| if let Stmt::Closed(a) = &s.stmt { Some((&a.pred, &a.args)) } else { None })
                     .collect();
-                // Existing facts that mention a sealed unknown, in the views this continuity's facts come from or reach.
+                // Existing facts that mention an unknown whose settling needs more than class A, in the views this
+                // continuity's facts come from or reach.
                 let reach: Vec<String> = chain.iter().cloned().chain(canon.descendants(cont)).collect();
-                let sealed_facts: Vec<&Src> = stmts_of(&reach)
+                let marked_facts: Vec<&Src> = stmts_of(&reach)
                     .into_iter()
-                    .filter(|s| matches!(&s.stmt, Stmt::Fact(a) if unknowns(&a.args).iter().any(|u| b.sealed.contains(*u))))
+                    .filter(|s| matches!(&s.stmt, Stmt::Fact(a) if !settled(&a.args, &b.marks).is_empty()))
                     .collect();
                 for src in stmts {
                     out.push(match &src.stmt {
@@ -304,19 +425,36 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
                             None => r(Class::B, src, format!("new predicate {p}")),
                         },
                         Stmt::Entity(..) => r(Class::A, src, "entity declaration"),
-                        Stmt::Unknown(..) => {
+                        Stmt::Symbol(..) => {
                             let (u, m) = Marking::of_stmt(&src.stmt).expect("an unknown declaration");
                             let (class, why) = m.declaration(u);
-                            r(class, src, why)
+                            match b.marks.get(u) {
+                                Some(old) if old.is_choice() != m.is_choice() && retracted_decls.contains(u) => r(
+                                    Class::B,
+                                    src,
+                                    format!("turns {u} from {} into {}", if old.is_choice() { "a choice" } else { "an unknown" }, if m.is_choice() { "a choice" } else { "an unknown" }),
+                                ),
+                                _ => r(class, src, why),
+                            }
                         }
                         Stmt::Fact(a) => {
-                            let sl = sealed_in(&a.args);
+                            let sl = protected_in(&a.args);
                             let closed = closures.iter().find(|(p, pat)| **p == a.pred && may_match(pat, &a.args, &domains));
-                            let answers = sealed_facts.iter().find(|f| matches!(&f.stmt, Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains)));
-                            if let Some(f) = answers {
-                                r(Class::C, src, format!("may match {}, which mentions a sealed unknown: it answers or pre-empts the mystery", f.text.trim_end_matches('.')))
+                            let answers = marked_facts.iter().find_map(|f| match &f.stmt {
+                                Stmt::Fact(x) if x.pred == a.pred && may_match(&x.args, &a.args, &domains) => Some((f, settled(&x.args, &b.marks))),
+                                _ => None,
+                            });
+                            if let Some((f, st)) = answers {
+                                let how = format!("may match {}", f.text.trim_end_matches('.'));
+                                let mut rs: Vec<Reason> = st.into_iter().filter_map(|(u, m)| settle(src, u, m, how.clone(), &mut forbid)).collect();
+                                rs.sort_by_key(|x| std::cmp::Reverse(x.class));
+                                let mut first = rs.swap_remove(0);
+                                if first.class == Class::C && !first.reason.contains("unknowable") {
+                                    first.reason = format!("{how}, which mentions a sealed unknown: it answers or pre-empts the mystery");
+                                }
+                                first
                             } else if !sl.is_empty() {
-                                r(Class::B, src, format!("mentions sealed {}", sl.join(", ")))
+                                r(Class::B, src, format!("mentions {sl}"))
                             } else if let Some(cs) = free.get(&a.pred).filter(|_| !new_preds.contains_key(&a.pred)) {
                                 r(Class::B, src, format!(
                                     "fact of {}, a free exemption: constraints depend on it only negatively ({}), so a fact of it can only switch them off and nothing checks it",
@@ -359,7 +497,7 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
             }),
             Section::Retract { stmts, .. } => {
                 for src in stmts {
-                    retraction(src, "retracts", &mut out, false);
+                    retraction(src, "retracts", &mut out, &mut forbid, false);
                 }
             }
             Section::Proposed { stmts, .. } => {
@@ -429,6 +567,7 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
                         &Src { line: *line, ..st.src.clone() },
                         &format!("supersession of entry {entry} retracts"),
                         &mut out,
+                        &mut forbid,
                         own && own_free,
                     );
                 }
@@ -436,5 +575,7 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
             _ => {}
         }
     }
-    out
+    forbid.sort();
+    forbid.dedup();
+    (out, forbid)
 }

@@ -5,7 +5,8 @@
 //! substitutes the symbolic binding instead. No output presents a witness value as a fact (system spec 5).
 use loreproof_kernel::check::{RAtom, RLit, View, T};
 use loreproof_kernel::justify::Guard;
-use loreproof_kernel::{Error, Flags, Justifier, Model, Node, Tree, Violation};
+use loreproof_kernel::syntax::Stmt;
+use loreproof_kernel::{Checked, Error, Flags, Justifier, Model, Node, Tree, Violation};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Settings of one command, from its options (`--max-work`, `--search-budget`, `--lock-wait`).
@@ -34,15 +35,81 @@ pub mod settings {
     }
 }
 
-/// The witness file for a view from a value map; `None` if some unknown has no value.
+/// The witness file for a view from a value map: every unknown (choices take no value in a witness); `None` if some
+/// unknown has no value.
 pub fn witness_text(view: &View, map: &BTreeMap<String, String>) -> Option<String> {
-    view.unks.iter().map(|u| map.get(&u.name).map(|v| format!("{} = {v}.\n", u.name))).collect()
+    crate::open::unknowns(view).map(|k| &view.syms[k].name).map(|u| map.get(u).map(|v| format!("{u} = {v}.\n"))).collect()
 }
 
-/// A kernel check under a witness given as a value map.
-pub fn check<'v>(view: &'v View, w: &BTreeMap<String, String>) -> Result<(Model<'v>, Vec<Violation>), Error> {
+/// A choice assignment as (choice, value text), bytewise by name: the kernel's `Model::choices`.
+pub type Assignment = Vec<(String, String)>;
+
+fn kernel_check<'v>(view: &'v View, w: &BTreeMap<String, String>, choices: Option<&Assignment>) -> Result<Checked<'v>, Error> {
     let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
-    loreproof_kernel::check(view, Some(("witness", text.as_bytes())), settings::max_work())
+    let ch: Option<String> = choices.map(|a| a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect());
+    let ch = ch.as_ref().map(|c| ("choices", c.as_bytes()));
+    loreproof_kernel::check(view, Some(("witness", text.as_bytes())), ch, settings::max_work())
+}
+
+/// A kernel check under a witness given as a value map, for every choice assignment (kernel spec 3.5): the model and
+/// violations of the first assignment that yields a violation, or of the last assignment when none does.
+pub fn check<'v>(view: &'v View, w: &BTreeMap<String, String>) -> Result<(Model<'v>, Vec<Violation>), Error> {
+    kernel_check(view, w, None).map(|c| (c.model, c.violations))
+}
+
+/// A kernel check of one choice assignment (the kernel's `--choices`): for explaining, never for consistency.
+pub fn check_under<'v>(view: &'v View, w: &BTreeMap<String, String>, a: &Assignment) -> Result<(Model<'v>, Vec<Violation>), Error> {
+    kernel_check(view, w, Some(a)).map(|c| (c.model, c.violations))
+}
+
+/// A universal check in which violations of the constraints that do not count (`hard` false: others' expectations)
+/// do not hide those that do. The kernel stops at the first assignment that violates anything; when that assignment
+/// violates only constraints that do not count, they are taken out of a copy of the view and the kernel's universal
+/// check is repeated, until it reports every assignment consistent or a violation that counts. Without choices there
+/// is one assignment, so one check says everything.
+pub struct Universal<'v> {
+    /// The model and violations of the original view under one assignment: the one with a violation that counts, if
+    /// any; otherwise the first the kernel reported.
+    pub model: Model<'v>,
+    pub violations: Vec<Violation>,
+    /// Constraints that do not count, found violated under a later assignment, with that assignment.
+    pub elsewhere: BTreeMap<String, Assignment>,
+}
+
+impl Universal<'_> {
+    /// The assignment under which a constraint is violated, if it is (empty: the reported one, or no choices).
+    pub fn fails(&self, constraint: &str) -> Option<Assignment> {
+        if self.violations.iter().any(|v| v.constraint == constraint) {
+            return Some(self.model.choices());
+        }
+        self.elsewhere.get(constraint).cloned()
+    }
+}
+
+pub fn check_hard<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: &dyn Fn(&Violation) -> bool) -> Result<Universal<'v>, Error> {
+    let first = kernel_check(view, w, None)?;
+    let mut out = Universal { model: first.model, violations: first.violations, elsewhere: BTreeMap::new() };
+    if first.all || view.choices().is_empty() || out.violations.iter().any(hard) {
+        return Ok(out);
+    }
+    let mut removed: BTreeSet<String> = out.violations.iter().map(|v| v.constraint.clone()).collect();
+    loop {
+        let stmts = view.stmts.iter().filter(|l| !matches!(&l.stmt, Stmt::Constraint(n, ..) if removed.contains(n))).cloned();
+        let peeled = crate::canon::kernel_view(stmts)?;
+        let c = kernel_check(&peeled, w, None)?;
+        if c.all {
+            return Ok(out);
+        }
+        let a = c.model.choices();
+        if c.violations.iter().any(hard) {
+            let (model, violations) = check_under(view, w, &a)?;
+            return Ok(Universal { model, violations, elsewhere: out.elsewhere });
+        }
+        for v in &c.violations {
+            out.elsewhere.entry(v.constraint.clone()).or_insert_with(|| a.clone());
+            removed.insert(v.constraint.clone());
+        }
+    }
 }
 
 /// Whether a violation is a world violation rather than an expectation failure (spec 4).
@@ -50,8 +117,14 @@ pub fn is_world(v: &Violation) -> bool {
     !v.constraint.starts_with("expect_")
 }
 
-pub fn has_unknown(a: &RAtom) -> bool {
-    a.args.iter().any(|t| matches!(t, T::Unk(_)))
+/// Whether an atom as written has an unknown or a choice: it is not stated literally.
+pub fn has_sym(a: &RAtom) -> bool {
+    a.args.iter().any(|t| matches!(t, T::Sym(_)))
+}
+
+/// Whether an atom as written has an unknown (not only choices): what it gives may depend on the witness.
+pub fn has_unknown(view: &View, a: &RAtom) -> bool {
+    a.args.iter().any(|t| matches!(t, T::Sym(k) if !crate::open::is_choice(view, *k)))
 }
 
 /// The symbolic form of a node: an atom (fact source, rule head, seen atom), an absent pattern, or a guard.
@@ -99,7 +172,7 @@ pub fn justify(m: &Model, pred: usize, row: u32) -> Just {
         let atom_of = |s: &Option<Sym>| if let Some(Sym::Atom(a)) = s { Some(a.clone()) } else { None };
         sym[i] = Some(match &tree.nodes[i] {
             // A literal source holds whatever the witness; otherwise the first source as written.
-            Node::Fact { atom, sources } => Sym::Atom(sources.iter().find(|s| !has_unknown(s)).or(sources.first()).unwrap_or(atom).clone()),
+            Node::Fact { atom, sources } => Sym::Atom(sources.iter().find(|s| !has_sym(s)).or(sources.first()).unwrap_or(atom).clone()),
             Node::Seen { atom } => Sym::Atom(target.get(atom).and_then(|&t| atom_of(&sym[t])).unwrap_or_else(|| atom.clone())),
             Node::Absent { written, .. } => Sym::Absent(written.clone()),
             Node::Guard { written, .. } => Sym::Guard(written.clone()),
@@ -111,7 +184,7 @@ pub fn justify(m: &Model, pred: usize, row: u32) -> Just {
                     for (t, v) in a.args.iter().zip(&s.args) {
                         if let T::Var(x) = t {
                             // An unknown beats the literal value the witness happens to make it equal to.
-                            if e[*x].is_none() || (matches!(e[*x], Some(T::Const(_))) && matches!(v, T::Unk(_))) {
+                            if e[*x].is_none() || (matches!(e[*x], Some(T::Const(_))) && matches!(v, T::Sym(_))) {
                                 e[*x] = Some(*v);
                             }
                         }
@@ -205,55 +278,66 @@ impl Just {
         }
         out
     }
-    /// What the witness search may vary for this justification (spec 5, step 3): the guards over unknowns (node
-    /// indices), and the unknowns of facts with no literal source and of the facts that could fill an absence (for a
-    /// base pattern, those that may match it; for a derived one, the unknown-bearing facts of what it depends on).
-    pub fn responsible(&self, view: &View) -> (Vec<usize>, Vec<usize>) {
+    /// What this justification rests on that canon leaves open: the guards over unknowns or choices (node indices), and
+    /// the symbols of facts with no literal source and of the facts that could fill an absence (for a base pattern,
+    /// those that may match it; for a derived one, the symbol-bearing facts of what it depends on).
+    fn open_parts(&self, view: &View) -> (Vec<usize>, Vec<usize>) {
         let mut guards = vec![];
-        let mut unks: Vec<usize> = vec![];
-        let add = |a: &RAtom, unks: &mut Vec<usize>| {
+        let mut syms: Vec<usize> = vec![];
+        let add = |a: &RAtom, syms: &mut Vec<usize>| {
             for t in &a.args {
-                if let T::Unk(u) = t {
-                    if !unks.contains(u) {
-                        unks.push(*u);
+                if let T::Sym(u) = t {
+                    if !syms.contains(u) {
+                        syms.push(*u);
                     }
                 }
             }
         };
         for (i, n) in self.tree.nodes.iter().enumerate() {
             match n {
-                Node::Fact { sources, .. } if sources.iter().all(has_unknown) => sources.iter().for_each(|s| add(s, &mut unks)),
-                Node::Guard { .. } if matches!(&self.sym[i], Sym::Guard((l, _, r, _)) if l.iter().chain(r).any(|x| matches!(x.1, T::Unk(_)))) => {
+                Node::Fact { sources, .. } if sources.iter().all(has_sym) => sources.iter().for_each(|s| add(s, &mut syms)),
+                Node::Guard { .. } if matches!(&self.sym[i], Sym::Guard((l, _, r, _)) if l.iter().chain(r).any(|x| matches!(x.1, T::Sym(_)))) => {
                     guards.push(i)
                 }
                 Node::Absent { pattern, .. } => {
                     let deps = if view.preds[pattern.pred].derived { base_deps(view, pattern.pred) } else { BTreeSet::new() };
-                    for f in view.facts.iter().filter(|f| has_unknown(f)) {
+                    for f in view.facts.iter().filter(|f| has_sym(f)) {
                         if (deps.is_empty() && view.may_match(f, pattern)) || deps.contains(&f.pred) {
-                            add(f, &mut unks);
+                            add(f, &mut syms);
                         }
                     }
                 }
                 _ => {}
             }
         }
-        (guards, unks)
+        (guards, syms)
     }
-    /// The unknowns this justification hangs on: those of `responsible`, guards included.
+    /// What the witness search may vary for this justification (spec 5, step 3): the guards over unknowns (node
+    /// indices), and the unknowns of `open_parts`. Choices are never varied: every value of a choice must be served.
+    pub fn responsible(&self, view: &View) -> (Vec<usize>, Vec<usize>) {
+        let (guards, syms) = self.open_parts(view);
+        let unknown = |t: &T| matches!(t, T::Sym(k) if !crate::open::is_choice(view, *k));
+        let guards = guards
+            .into_iter()
+            .filter(|&g| matches!(&self.sym[g], Sym::Guard((l, _, r, _)) if l.iter().chain(r).any(|x| unknown(&x.1))))
+            .collect();
+        (guards, syms.into_iter().filter(|&k| !crate::open::is_choice(view, k)).collect())
+    }
+    /// The unknowns and choices this justification hangs on: those of `open_parts`, guards included, sorted by name.
     pub fn hangs_on(&self, view: &View) -> Vec<String> {
-        let (guards, mut unks) = self.responsible(view);
+        let (guards, mut syms) = self.open_parts(view);
         for g in guards {
             if let Sym::Guard((l, _, r, _)) = &self.sym[g] {
                 for (_, t) in l.iter().chain(r) {
-                    if let T::Unk(u) = t {
-                        if !unks.contains(u) {
-                            unks.push(*u);
+                    if let T::Sym(u) = t {
+                        if !syms.contains(u) {
+                            syms.push(*u);
                         }
                     }
                 }
             }
         }
-        let mut out: Vec<String> = unks.into_iter().map(|u| view.unks[u].name.clone()).collect();
+        let mut out: Vec<String> = syms.into_iter().map(|u| view.syms[u].name.clone()).collect();
         out.sort();
         out
     }
@@ -270,7 +354,7 @@ pub fn resolve(view: &View, a: &loreproof_kernel::syntax::Atom) -> Option<RAtom>
     let args = a.args.iter().zip(cols).map(|(t, ty)| match t {
         Term::Ent(e) if !ty.numeric() => view.ent(e).map(|x| T::Const(x as i64)),
         Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
-        Term::Unk(u) => view.unk(u).map(T::Unk),
+        Term::Sym(u) => view.sym(u).map(T::Sym),
         _ => None,
     });
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
