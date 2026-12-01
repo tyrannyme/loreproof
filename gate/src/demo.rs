@@ -44,7 +44,8 @@ pub fn demonstrate(
         return Ok(out);
     }
     let view = &ev.view;
-    let b = Bounds::build(view, &|_| false)?;
+    let expect_preds: BTreeSet<&str> = ev.built.expects.iter().map(|&i| canon.expects[i].item.atom.pred.as_str()).collect();
+    let b = Bounds::build(view, &|_| false, &|p| expect_preds.contains(p))?;
     let m = b.model()?;
     // Expectations to test, grouped by the owner's unknowns that must be kept.
     let mut groups: BTreeMap<BTreeSet<String>, Vec<(usize, BTreeSet<String>)>> = BTreeMap::new();

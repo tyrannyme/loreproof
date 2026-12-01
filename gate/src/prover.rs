@@ -423,6 +423,28 @@ impl<'v> Certifier<'v> {
         verify(self.view, &out).ok().map(|_| out)
     }
 
+    /// Every instance of a pattern (`T::Any` where open) that the fallback search proves, each with a certificate the
+    /// kernel accepted, at most `limit`: answers that may name unknowns, which hold for every admissible completion.
+    pub fn instances(&self, pat: &RAtom, violation: bool, name: &str, limit: usize) -> Vec<(RAtom, String)> {
+        let mut p = Prover { c: self, known: HashMap::new(), answers: HashMap::new(), active: HashSet::new(), work: 0 };
+        let mut out = vec![];
+        for g in p.solve(pat, 0) {
+            if out.len() >= limit {
+                break;
+            }
+            if g.args.iter().any(|t| matches!(t, T::Any | T::Var(_))) {
+                continue;
+            }
+            let mut steps = Steps { text: vec![], at: HashMap::new() };
+            let Some(last) = p.emit(&Kid::Atom(g.clone()), &mut steps, violation) else { continue };
+            let c = steps.finish(name, &self.view.atom(&g), last, violation);
+            if verify(self.view, &c).is_ok() {
+                out.push((g, c));
+            }
+        }
+        out
+    }
+
     /// Why a justification gives no certificate: the first absence a proof cannot use, or guard that is not certain
     /// from the domains and `before` facts (spec 5, "Certificate search").
     pub fn obstacle(&self, jview: &View, j: &Just) -> String {

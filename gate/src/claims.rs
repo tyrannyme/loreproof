@@ -1,13 +1,13 @@
 //! Computed status of claim-set content (system spec 6). Claim-set content is never part of a view: each
 //! status that needs a hypothetical addition is computed on a throwaway view that is checked and discarded.
 use crate::canon::ClaimSet;
-use crate::contrib::Standing;
+use crate::contrib::{Claim, Standing};
 use crate::just::{self, Sym};
 use crate::prover::Certifier;
 use crate::report;
 use crate::search::Search;
 use loreproof_kernel::check::{Dom, RAtom, Ty, View, T};
-use loreproof_kernel::syntax::{Atom, Stmt, Term};
+use loreproof_kernel::syntax::{self, Atom, Term};
 use loreproof_kernel::{Error, Model, Violation};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -37,6 +37,9 @@ pub struct ClaimReport {
     /// Whether the declared standing holds here (enforced only where it was declared).
     pub standing_holds: bool,
     pub facts: Vec<FactStatus>,
+    /// The facts `claim_from(S, T)` and `claim_until(S, T)` of the continuity, as written (spec 6).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub held: Vec<String>,
 }
 
 /// The one wording for a fact that some completion of the unknowns may make true and another not.
@@ -70,9 +73,11 @@ pub fn base_fact(view: &View, a: &Atom) -> Option<RAtom> {
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
 }
 
-/// Statuses of a claim set's content in a continuity whose view (through its certifier), model and witness are given.
-/// `hyp` is a copy of the view kept for hypothetical additions: each fact is added to it, checked, and removed, so
-/// the view is never parsed or resolved again (and claim-set content never stays in a view).
+/// Statuses of a claim set's lines in a continuity whose view (through its certifier), model and witness are given
+/// (spec 6). Standing is computed over lines. `hyp` is a copy of the view kept for hypothetical additions: each fact is
+/// added to it, checked, and removed, so the view is never parsed or resolved again (and claim-set content never stays
+/// in a view). Every status is read from the view, never from the value the stored witness gives an unknown, so the
+/// wording is the same for every candidate.
 pub fn statuses(
     cert: &Certifier,
     model: &Model,
@@ -80,67 +85,298 @@ pub fn statuses(
     cs: &ClaimSet,
     hyp: &mut Option<View>,
 ) -> Result<Vec<FactStatus>, Error> {
-    let view = cert.view;
     let mut out = vec![];
-    for src in &cs.facts {
-        let Stmt::Fact(a) = &src.stmt else { continue };
-        let atom = src.text.trim_end_matches('.').to_string();
-        // Alleged: names an entity this continuity's canon does not have.
-        let missing: Vec<&str> =
-            a.args.iter().filter_map(|t| if let Term::Ent(e) = t { view.ent(e).is_none().then_some(e.as_str()) } else { None }).collect();
-        if !missing.is_empty() {
-            let inside = missing.iter().all(|m| cs.entities.iter().any(|e| e.0 == *m));
-            let what = if inside {
-                "declared only inside the claim set: canon has no such thing"
-            } else {
-                "which this continuity's canon does not have"
-            };
-            let mut st = status(&atom, "alleged", None, vec![], format!("names {}, {what}", missing.join(", ")));
-            // An alleged fact must still fit the vocabulary.
-            if view.pred(&a.pred).is_none_or(|p| view.preds[p].derived || view.preds[p].cols.len() != a.args.len()) {
-                st.ill_formed = true;
-                st.note = format!("{}/{} is not a base predicate of the vocabulary", a.pred, a.args.len());
+    for l in &cs.lines {
+        let st = match &l.claim {
+            Claim::Atom(a) => {
+                let st = atom_status(cert, model, witness, cs, a, hyp)?;
+                // A plain claim is a base fact (spec 6); derived atoms may appear in the other forms.
+                if st.status != "alleged" && base_fact(cert.view, a).is_none() {
+                    let mut st = status("", "open", None, vec![], format!("{a}. does not fit the vocabulary as a base fact"));
+                    st.ill_formed = true;
+                    st
+                } else {
+                    st
+                }
             }
-            out.push(st);
-            continue;
-        }
-        let Some(ra) = base_fact(view, a) else {
-            let mut st = status(&atom, "open", None, vec![], format!("{} does not fit the vocabulary as a base fact", src.text));
-            st.ill_formed = true;
-            out.push(st);
-            continue;
+            Claim::Not(a) => not_status(cert, model, witness, cs, a, hyp)?,
+            Claim::Or(xs) => {
+                let mut parts = vec![];
+                for a in xs {
+                    parts.push(atom_status(cert, model, witness, cs, a, hyp)?);
+                }
+                let shown: Vec<String> = xs.iter().map(|a| a.to_string()).collect();
+                or_status(&parts, &shown)
+            }
+            Claim::If(c, conds) => {
+                let concl = atom_status(cert, model, witness, cs, c, hyp)?;
+                let mut parts = vec![];
+                for (neg, a) in conds {
+                    parts.push(if *neg {
+                        not_status(cert, model, witness, cs, a, hyp)?
+                    } else {
+                        atom_status(cert, model, witness, cs, a, hyp)?
+                    });
+                }
+                let shown: Vec<String> = conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" })).collect();
+                if_status(&concl, &c.to_string(), &parts, &shown)
+            }
         };
-        let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
-        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        // The unknowns of facts that may match it, read from the view, not the witness: a fact one of whose
-        // completions it is gets the same report whatever value the stored witness holds (spec 5, item 3).
-        let maybe = unknowns_matching(view, &ra);
-        let open_on = |hangs: Vec<String>| status(&atom, "open", None, hangs, OPEN_NOTE);
-        out.push(match model.lookup(&a.pred, &refs) {
-            Some((p, row)) => {
-                let j = just::justify(model, p, row);
-                if j.flags.witness_dependent {
-                    open_on(maybe)
-                } else {
-                    let proved = cert.for_just(&j, &ra, false, "entailed").or_else(|| cert.search(&ra, false, "entailed")).is_some();
-                    status(&atom, "entailed", Some(if proved { "proved" } else { "checked" }), vec![], "stated in canon")
-                }
-            }
-            None => {
-                let hv = hyp.get_or_insert_with(|| view.clone());
-                hv.facts.push(ra.clone());
-                let h = hypothetical(cert, hv, witness, &atom, &ra);
-                hv.facts.pop();
-                let h = h?;
-                if maybe.is_empty() || (h.status == "refuted" && h.assurance.as_deref() == Some("proved")) {
-                    h
-                } else {
-                    open_on(maybe)
-                }
-            }
-        });
+        out.push(FactStatus { fact: l.text.clone(), ..st });
     }
     Ok(out)
+}
+
+fn proved_if(all: bool) -> Option<&'static str> {
+    Some(if all { "proved" } else { "checked" })
+}
+
+fn union_hangs(parts: &[&FactStatus]) -> Vec<String> {
+    let mut h: Vec<String> = parts.iter().flat_map(|p| p.hangs_on.iter().cloned()).collect();
+    h.sort();
+    h.dedup();
+    h
+}
+
+/// `atom or atom`: entailed when any disjunct is, refuted when all are, otherwise open.
+fn or_status(parts: &[FactStatus], shown: &[String]) -> FactStatus {
+    if parts.iter().all(|p| p.status == "alleged") {
+        return status("", "alleged", None, vec![], "every disjunct names something declared only inside the claim set");
+    }
+    let mut ill = status("", "open", None, vec![], "");
+    if let Some(p) = parts.iter().find(|p| p.ill_formed) {
+        ill.note.clone_from(&p.note);
+        ill.ill_formed = true;
+        return ill;
+    }
+    if let Some(k) = (0..parts.len()).find(|&k| parts[k].status == "entailed" && parts[k].assurance.as_deref() == Some("proved")) {
+        return status("", "entailed", Some("proved"), vec![], format!("its disjunct {} is entailed", shown[k]));
+    }
+    if let Some(k) = (0..parts.len()).find(|&k| parts[k].status == "entailed") {
+        return status("", "entailed", Some("checked"), vec![], format!("its disjunct {} is entailed", shown[k]));
+    }
+    if parts.iter().all(|p| p.status == "refuted") {
+        let all = parts.iter().all(|p| p.assurance.as_deref() == Some("proved"));
+        return status("", "refuted", proved_if(all), vec![], "every disjunct is refuted");
+    }
+    let open: Vec<&FactStatus> = parts.iter().filter(|p| p.status != "refuted").collect();
+    let hangs = union_hangs(&open);
+    let note = if hangs.is_empty() { "no disjunct is entailed, and not every one is refuted" } else { OPEN_NOTE };
+    status("", "open", None, hangs, note)
+}
+
+/// `atom if conditions`, read as material implication: entailed when the conclusion is entailed or some condition is
+/// refuted; refuted when every condition is entailed and the conclusion is refuted; otherwise open.
+fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: &[String]) -> FactStatus {
+    let all: Vec<&FactStatus> = std::iter::once(concl).chain(conds).collect();
+    if all.iter().all(|p| p.status == "alleged") {
+        return status("", "alleged", None, vec![], "every atom names something declared only inside the claim set");
+    }
+    if let Some(p) = all.iter().find(|p| p.ill_formed) {
+        let mut st = status("", "open", None, vec![], p.note.clone());
+        st.ill_formed = true;
+        return st;
+    }
+    let proved = |p: &FactStatus| p.assurance.as_deref() == Some("proved");
+    let refuted_cond = (0..conds.len()).filter(|&k| conds[k].status == "refuted");
+    let best_cond = refuted_cond.clone().find(|&k| proved(&conds[k])).or(refuted_cond.clone().next());
+    if concl.status == "entailed" && (proved(concl) || best_cond.is_none_or(|k| !proved(&conds[k]))) {
+        return status("", "entailed", proved_if(proved(concl)), vec![], format!("its conclusion {concl_text} is entailed"));
+    }
+    if let Some(k) = best_cond {
+        return status(
+            "",
+            "entailed",
+            proved_if(proved(&conds[k])),
+            vec![],
+            format!("its condition {} is refuted, so the conditional holds only in that thin sense", shown[k]),
+        );
+    }
+    if conds.iter().all(|c| c.status == "entailed") && concl.status == "refuted" {
+        let all_p = proved(concl) && conds.iter().all(proved);
+        return status(
+            "",
+            "refuted",
+            proved_if(all_p),
+            vec![],
+            format!("every condition is entailed and its conclusion {concl_text} is refuted"),
+        );
+    }
+    let open: Vec<&FactStatus> = all.into_iter().filter(|p| p.status == "open").collect();
+    let hangs = union_hangs(&open);
+    let note = if hangs.is_empty() {
+        "neither its conclusion is entailed nor a condition refuted, and not every condition holds"
+    } else {
+        OPEN_NOTE
+    };
+    status("", "open", None, hangs, note)
+}
+
+/// The entities an atom names that this continuity's canon does not have, and whether all are declared in the claim set.
+fn alleged(view: &View, cs: &ClaimSet, a: &Atom) -> Option<FactStatus> {
+    let missing: Vec<&str> =
+        a.args.iter().filter_map(|t| if let Term::Ent(e) = t { view.ent(e).is_none().then_some(e.as_str()) } else { None }).collect();
+    if missing.is_empty() {
+        return None;
+    }
+    let inside = missing.iter().all(|m| cs.entities.iter().any(|e| e.0 == *m));
+    let what =
+        if inside { "declared only inside the claim set: canon has no such thing" } else { "which this continuity's canon does not have" };
+    let mut st = status("", "alleged", None, vec![], format!("names {}, {what}", missing.join(", ")));
+    // An alleged atom must still fit the vocabulary.
+    if view.pred(&a.pred).is_none_or(|p| view.preds[p].constraint || view.preds[p].cols.len() != a.args.len()) {
+        st.ill_formed = true;
+        st.note = format!("{}/{} is not a predicate of the vocabulary", a.pred, a.args.len());
+    }
+    Some(st)
+}
+
+/// The unknowns of the unknown-bearing facts of the base predicates a derived predicate depends on, sorted: what its
+/// truth may hang on, read from the view.
+fn derived_unknowns(view: &View, pred: usize) -> Vec<String> {
+    let deps = just::base_deps(view, pred);
+    let mut out: Vec<String> = view
+        .facts
+        .iter()
+        .filter(|f| deps.contains(&f.pred) && just::has_unknown(f))
+        .flat_map(|f| f.args.iter().filter_map(|t| if let T::Unk(u) = t { Some(view.unks[*u].name.clone()) } else { None }))
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Status of one positive atom (spec 6): `alleged`, `entailed`, `refuted` or `open`.
+fn atom_status(
+    cert: &Certifier,
+    model: &Model,
+    witness: &BTreeMap<String, String>,
+    cs: &ClaimSet,
+    a: &Atom,
+    hyp: &mut Option<View>,
+) -> Result<FactStatus, Error> {
+    let view = cert.view;
+    let atom = a.to_string();
+    if let Some(st) = alleged(view, cs, a) {
+        return Ok(st);
+    }
+    let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let Some(ra) = base_fact(view, a) else {
+        // A derived atom: entailed when canon derives it in every completion; it cannot be added, so not refuted.
+        let Some(goal) = just::resolve(view, a).filter(|g| !view.preds[g.pred].constraint) else {
+            let mut st = status(&atom, "open", None, vec![], format!("{atom} does not fit the vocabulary"));
+            st.ill_formed = true;
+            return Ok(st);
+        };
+        let hangs = derived_unknowns(view, goal.pred);
+        if let Some((p, row)) = model.lookup(&a.pred, &refs) {
+            let j = just::justify(model, p, row);
+            let c = cert.for_just(&j, &goal, false, "entailed").or_else(|| cert.search(&goal, false, "entailed"));
+            if c.is_some() || !j.flags.witness_dependent {
+                return Ok(status(&atom, "entailed", proved_if(c.is_some()), vec![], "derived in canon"));
+            }
+        }
+        return Ok(if hangs.is_empty() {
+            status(&atom, "open", None, vec![], "not derived in canon, which is open: a later fact could derive it")
+        } else {
+            status(&atom, "open", None, hangs, OPEN_NOTE)
+        });
+    };
+    // The unknowns of facts that may match it, read from the view, not the witness: a fact one of whose
+    // completions it is gets the same report whatever value the stored witness holds (spec 5, item 3).
+    let maybe = unknowns_matching(view, &ra);
+    let open_on = |hangs: Vec<String>| status(&atom, "open", None, hangs, OPEN_NOTE);
+    Ok(match model.lookup(&a.pred, &refs) {
+        Some((p, row)) => {
+            let j = just::justify(model, p, row);
+            if j.flags.witness_dependent {
+                open_on(maybe)
+            } else {
+                let proved = cert.for_just(&j, &ra, false, "entailed").or_else(|| cert.search(&ra, false, "entailed")).is_some();
+                status(&atom, "entailed", proved_if(proved), vec![], "stated in canon")
+            }
+        }
+        None => {
+            let hv = hyp.get_or_insert_with(|| view.clone());
+            hv.facts.push(ra.clone());
+            let h = hypothetical(cert, hv, witness, &atom, &ra);
+            hv.facts.pop();
+            let h = h?;
+            if maybe.is_empty() || (h.status == "refuted" && h.assurance.as_deref() == Some("proved")) {
+                h
+            } else {
+                open_on(maybe)
+            }
+        }
+    })
+}
+
+/// Status of `not atom` (spec 6): entailed when the atom's absence is certain, refuted when the atom is entailed,
+/// otherwise open.
+fn not_status(
+    cert: &Certifier,
+    model: &Model,
+    witness: &BTreeMap<String, String>,
+    cs: &ClaimSet,
+    a: &Atom,
+    hyp: &mut Option<View>,
+) -> Result<FactStatus, Error> {
+    let view = cert.view;
+    let pos = atom_status(cert, model, witness, cs, a, hyp)?;
+    match pos.status.as_str() {
+        "alleged" => return Ok(pos),
+        "entailed" => return Ok(status("", "refuted", pos.assurance.as_deref(), vec![], format!("{a} is entailed"))),
+        _ if pos.ill_formed => return Ok(pos),
+        _ => {}
+    }
+    let Some(ra) = just::resolve(view, a) else { return Ok(pos) };
+    if view.preds[ra.pred].derived {
+        let hangs = derived_unknowns(view, ra.pred);
+        let deps = just::base_deps(view, ra.pred);
+        let all_closed = deps.iter().all(|&p| view.closures.iter().any(|c| c.pred == p && c.args.iter().all(|t| *t == T::Any)));
+        let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+        let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        return Ok(if hangs.is_empty() && all_closed && model.lookup(&a.pred, &refs).is_none() {
+            status(
+                "",
+                "entailed",
+                Some("checked"),
+                vec![],
+                format!("{a} is not derived, and everything it depends on is closed and free of unknowns"),
+            )
+        } else if !hangs.is_empty() {
+            status("", "open", None, hangs, OPEN_NOTE)
+        } else {
+            status(
+                "",
+                "open",
+                None,
+                vec![],
+                format!("{a} is not derived now, but what it depends on is open: a later fact could derive it"),
+            )
+        });
+    }
+    let maybe = unknowns_matching(view, &ra);
+    let covered = view.closures.iter().find(|c| View::covers(c, &ra));
+    Ok(match covered {
+        Some(c) if maybe.is_empty() && !view.facts.iter().any(|f| view.may_match(f, &ra)) => {
+            let note = format!("closed {} covers it and no fact may match it", view.atom(c));
+            let proved = absence_certificate(view, a).is_some();
+            status("", "entailed", proved_if(proved), vec![], note)
+        }
+        _ if !maybe.is_empty() => status("", "open", None, maybe, OPEN_NOTE),
+        _ => status("", "open", None, vec![], format!("canon does not record {a}, and no closure covers it: silence is not knowledge")),
+    })
+}
+
+/// A certificate that a base atom is absent: a proof of a wrapper constraint `constraint lp_absent() :- not A.` over the
+/// view with that constraint added (constraints do not affect absence), verified by the kernel.
+pub fn absence_certificate(view: &View, a: &Atom) -> Option<String> {
+    let extra = syntax::parse_view("absence", format!("constraint lp_absent() :- not {a}.").as_bytes()).ok()?;
+    let v = crate::canon::kernel_view(view.stmts.iter().cloned().chain(extra)).ok()?;
+    let proof = format!("proof absence: violation lp_absent().\n  1: absent {a}.\n  2: derive violation lp_absent() from 1.\nqed.\n");
+    crate::prover::verify(&v, &proof).ok().map(|_| proof)
 }
 
 /// The unknowns of the facts of the view that may match a ground atom, sorted.
@@ -211,6 +447,13 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
         }
         None => status(atom, "open", None, hangs, "conflicts only with something canon has not recorded (missing)"),
     })
+}
+
+/// The facts saying when a claim set began and ceased to be held, as written (spec 4, 6).
+pub fn held(view: &View, set: &str) -> Vec<String> {
+    let Some(e) = view.ent(set) else { return vec![] };
+    let ps: Vec<usize> = ["claim_from", "claim_until"].iter().filter_map(|p| view.pred(p)).collect();
+    view.facts.iter().filter(|f| ps.contains(&f.pred) && f.args[0] == T::Const(e as i64)).map(|f| view.atom(f)).collect()
 }
 
 /// Whether the statuses satisfy a declared standing.

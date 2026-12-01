@@ -35,7 +35,7 @@ fn the_authoring_guide_examples_run() {
     let (dir, w) = ondermere("guide");
     std::fs::rename(&w, dir.join("ondermere")).unwrap();
     let text = std::fs::read_to_string(root().join("docs/authoring.md")).unwrap();
-    assert!(text.split_whitespace().count() < 2400, "the guide must stay under 2,400 words");
+    assert!(text.split_whitespace().count() < 3100, "the guide must stay under 3,100 words");
     let lines: Vec<&str> = text.lines().collect();
     let run = |args: &[String]| {
         let o = Command::new(env!("CARGO_BIN_EXE_loreproof")).args(args).current_dir(&dir).output().unwrap();
@@ -70,13 +70,22 @@ fn the_authoring_guide_examples_run() {
     assert!(examples >= 6 && commands >= 7, "{examples} examples, {commands} commands");
     // What the guide says about specific outputs.
     let (_, out) = run(&["query".into(), "ondermere".into(), "died(ysolde_vane, D)".into()]);
-    assert!(out.contains("recorded with unknowns, as written: died(ysolde_vane,?d_ysolde)") && out.contains("left out"), "{out}");
+    assert!(
+        out.contains("D = ?d_ysolde    [proved]") && out.contains("recorded with unknowns, as written: died(ysolde_vane,?d_ysolde)"),
+        "{out}"
+    );
     let (_, out) = run(&["check".into(), "ondermere".into(), "masque.lore".into()]);
     assert!(out.contains("dead_actor(anselm_crane,371)") && out.contains("kind: contradiction   assurance: proved"));
     let (_, out) = run(&["check".into(), "ondermere".into(), "reeve.lore".into()]);
     assert!(out.contains("kind: missing") && out.contains("member_at(ilse_crane,salt_compact,310)"));
     let (_, out) = run(&["check".into(), "ondermere".into(), "rumour.lore".into()]);
     assert!(out.contains("refuted (proved)"), "{out}");
+    let (_, out) = run(&["check".into(), "ondermere".into(), "belief.lore".into()]);
+    assert!(out.contains("not rang(aurel_astel,bell_ommer,ev_vigil)  entailed (proved)") && out.contains("refuted (proved)"), "{out}");
+    let (_, out) = run(&["check".into(), "ondermere".into(), "offer.lore".into()]);
+    assert!(out.contains("proposal (entry 2): adoptable"), "{out}");
+    let (_, out) = run(&["check".into(), "ondermere".into(), "telling.lore".into()]);
+    assert!(out.contains("class C"), "{out}");
     let (_, out) = run(&["check".into(), "ondermere".into(), "gil.lore".into()]);
     assert!(out.contains("active(gil_reed,300).  proved"), "{out}");
 }

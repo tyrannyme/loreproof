@@ -38,7 +38,7 @@ fn a_revision_quarantines_the_most_recent_contribution_it_contradicts() {
     let yours: Vec<&str> = item["yours"].as_array().unwrap().iter().map(|f| f["fact"].as_str().unwrap()).collect();
     assert!(yours.contains(&"attended(tamsin_fell,ev_y)"));
     assert_eq!(item["canon"][0]["fact"], "died(tamsin_fell,340)");
-    assert_eq!(item["canon"][0]["stated"][0], "entry 4 line 11");
+    assert!(item["canon"][0]["stated"][0].as_str().unwrap().starts_with("entry 4 line 11, attributed to agent:a on "));
     assert!(item["bounds"][0].as_str().unwrap().contains("would need to be <= 340"), "{item}");
     assert!(lp(&["repair-plan", &w, "3"]).has("@supersedes 3"));
     assert_eq!(lp(&["replay", &w]).code, 0);

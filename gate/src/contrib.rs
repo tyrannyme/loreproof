@@ -10,6 +10,37 @@ pub struct Src {
     pub stmt: Stmt,
     pub text: String,
     pub line: usize,
+    /// The `@by` attribution in force at this statement (spec 15), if any.
+    pub by: Option<Attr>,
+}
+
+/// An attribution, `@by NAME on DATE note` (spec 15): who decided the statements that follow it, and when.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Attr {
+    pub name: String,
+    pub date: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    pub line: usize,
+}
+
+/// One claim line (spec 6): a fact, a negative belief, a disjunction, or a conditional (material implication).
+#[derive(Clone, Debug)]
+pub enum Claim {
+    Atom(Atom),
+    Not(Atom),
+    Or(Vec<Atom>),
+    /// Conclusion, and conditions `(negated, atom)`.
+    If(Atom, Vec<(bool, Atom)>),
+}
+
+/// A claim line with its canonical text (no final `.`), its line, and its attribution.
+#[derive(Clone, Debug)]
+pub struct ClaimLine {
+    pub claim: Claim,
+    pub text: String,
+    pub line: usize,
+    pub by: Option<Attr>,
 }
 
 /// A claim set's declared standing (spec 6).
@@ -51,15 +82,77 @@ pub enum Stance {
 /// A directive section.
 #[derive(Clone, Debug)]
 pub enum Section {
-    In { cont: String, stmts: Vec<Src>, excludes: Vec<Src>, line: usize },
-    Continuity { name: String, parent: String, line: usize },
-    Retract { cont: String, stmts: Vec<Src> },
-    Supersedes { entry: u32, line: usize },
-    Expect { cont: String, items: Vec<Expect>, line: usize },
-    Claims { set: String, cont: String, standing: Standing, entities: Vec<(String, String, usize)>, facts: Vec<Src>, line: usize },
-    Witness { cont: String, values: Vec<(String, String)>, line: usize },
-    Proof { cont: String, text: String, goals: Vec<(String, String)>, line: usize },
-    Artifact { path: String, stance: Stance, line: usize },
+    In {
+        cont: String,
+        stmts: Vec<Src>,
+        excludes: Vec<Src>,
+        line: usize,
+    },
+    /// `@proposed C`: statements offered for `C`, not canon (spec 13).
+    Proposed {
+        cont: String,
+        stmts: Vec<Src>,
+        line: usize,
+    },
+    /// `@adopts N`: entry `N`'s proposed statements become canon as this contribution's own (spec 13).
+    Adopts {
+        entry: u32,
+        line: usize,
+    },
+    /// `@telling NAME`: a rule about how the world is told (spec 14).
+    Telling {
+        name: String,
+        text: String,
+        forbid: Vec<String>,
+        line: usize,
+    },
+    /// `@retire C`: retires `C` and its descendants (spec 4).
+    Retire {
+        cont: String,
+        line: usize,
+    },
+    Continuity {
+        name: String,
+        parent: String,
+        line: usize,
+    },
+    Retract {
+        cont: String,
+        stmts: Vec<Src>,
+    },
+    Supersedes {
+        entry: u32,
+        line: usize,
+    },
+    Expect {
+        cont: String,
+        items: Vec<Expect>,
+        line: usize,
+    },
+    Claims {
+        set: String,
+        cont: String,
+        standing: Standing,
+        entities: Vec<(String, String, usize)>,
+        lines: Vec<ClaimLine>,
+        line: usize,
+    },
+    Witness {
+        cont: String,
+        values: Vec<(String, String)>,
+        line: usize,
+    },
+    Proof {
+        cont: String,
+        text: String,
+        goals: Vec<(String, String)>,
+        line: usize,
+    },
+    Artifact {
+        path: String,
+        stance: Stance,
+        line: usize,
+    },
 }
 
 /// A parsed contribution.
@@ -69,6 +162,8 @@ pub struct Contribution {
     pub author: String,
     pub base: u32,
     pub summary: String,
+    /// `date:` (`YYYY-MM-DD`), when the content was decided, if not when it was submitted (spec 15); empty if absent.
+    pub date: String,
     pub sections: Vec<Section>,
     /// `%!` messages by constraint name.
     pub messages: BTreeMap<String, String>,
@@ -95,8 +190,8 @@ fn bad<X>(line: usize, msg: impl Into<String>) -> Result<X, Malformed> {
     Err(Malformed { line, msg: msg.into() })
 }
 
-const RESERVED: &str = "sort pred entity unknown closed constraint not in int time guarded sealed \
-    proof fact absent derive with from using violation qed";
+const RESERVED: &str = "sort pred entity unknown choice closed constraint not in int time guarded sealed \
+    undecided unknowable proof fact absent derive with from using violation qed";
 
 /// Whether `s` is a kernel `ident` that is not reserved.
 pub fn is_ident(s: &str) -> bool {
@@ -132,7 +227,138 @@ fn kernel_err(e: loreproof_kernel::Error) -> Malformed {
 
 fn view_block(file: &str, first: usize, lines: &[&str]) -> Result<Vec<Src>, Malformed> {
     let stmts = syntax::parse_view(file, &padded(first, lines)).map_err(kernel_err)?;
-    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt }).collect())
+    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt, by: None }).collect())
+}
+
+/// Whether `s` is a date `YYYY-MM-DD`.
+pub fn is_date(s: &str) -> bool {
+    let p: Vec<&str> = s.split('-').collect();
+    let num = |x: &str, n: usize| x.len() == n && x.bytes().all(|b| b.is_ascii_digit());
+    matches!(p.as_slice(), [y, m, d] if num(y, 4) && num(m, 2) && num(d, 2)
+        && (1..=12).contains(&m.parse::<u32>().unwrap_or(0)) && (1..=31).contains(&d.parse::<u32>().unwrap_or(0)))
+}
+
+/// Takes the `@by` lines out of a section body (blanking them, so that line numbers stay) and parses them.
+fn take_by(first: usize, body: &[&str]) -> Result<(Vec<String>, Vec<Attr>), Malformed> {
+    let mut lines = vec![];
+    let mut attrs = vec![];
+    for (i, l) in body.iter().enumerate() {
+        let line = first + i;
+        if !l.starts_with("@by") {
+            lines.push(l.to_string());
+            continue;
+        }
+        let toks: Vec<&str> = l.split_whitespace().collect();
+        let ok_name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "_.-:".contains(c));
+        match toks.as_slice() {
+            ["@by", name, "on", date, rest @ ..] if ok_name(name) && is_date(date) => {
+                attrs.push(Attr { name: name.to_string(), date: date.to_string(), note: rest.join(" "), line })
+            }
+            _ => return bad(line, "@by takes NAME on YYYY-MM-DD, optionally followed by free text"),
+        }
+        lines.push(String::new());
+    }
+    Ok((lines, attrs))
+}
+
+/// The attribution in force at `line`: the last `@by` before it.
+fn attr_at(attrs: &[Attr], line: usize) -> Option<Attr> {
+    attrs.iter().rev().find(|a| a.line < line).cloned()
+}
+
+/// Splits `s` at top level (outside parentheses) on the keyword `word` (a whole word not followed by `(`), or on
+/// commas when `word` is `,`.
+fn split_top<'a>(s: &'a str, word: &str) -> Vec<&'a str> {
+    let b = s.as_bytes();
+    let (mut out, mut depth, mut start, mut i) = (vec![], 0i32, 0, 0);
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_' || c == b'?';
+    while i < b.len() {
+        match b[i] {
+            b'(' => depth += 1,
+            b')' => depth -= 1,
+            b',' if word == "," && depth == 0 => {
+                out.push(&s[start..i]);
+                start = i + 1;
+            }
+            _ if depth == 0 && word != "," && s[i..].starts_with(word) && (i == 0 || !ident(b[i - 1])) => {
+                let end = i + word.len();
+                let next = s[end..].trim_start();
+                if (end == b.len() || !ident(b[end])) && !next.starts_with('(') {
+                    out.push(&s[start..i]);
+                    start = end;
+                    i = end;
+                    continue;
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    out.push(&s[start..]);
+    out
+}
+
+/// One literal of a claim line: `atom` or `not atom`, ground.
+fn claim_lit(file: &str, line: usize, text: &str) -> Result<(bool, Atom), Malformed> {
+    let text = text.trim();
+    if text.is_empty() {
+        return bad(line, "an empty part in a claim line");
+    }
+    let src = format!("{}constraint lp_claim() :- {text}.\n", "\n".repeat(line.saturating_sub(1)));
+    let stmts = syntax::parse_view(file, src.as_bytes()).map_err(kernel_err)?;
+    let (neg, a) = match stmts.as_slice() {
+        [l] => match &l.stmt {
+            Stmt::Constraint(_, _, b) => match b.as_slice() {
+                [Lit::Pos(a)] => (false, a.clone()),
+                [Lit::Neg(a)] => (true, a.clone()),
+                _ => return bad(line, format!("`{text}` is not an atom")),
+            },
+            _ => return bad(line, format!("`{text}` is not an atom")),
+        },
+        _ => return bad(line, format!("`{text}` is not an atom")),
+    };
+    if !a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) {
+        return bad(line, "claim lines are ground: entities and integers only, no variables, _ or unknowns");
+    }
+    Ok((neg, a))
+}
+
+/// A claim line: `atom.`, `not atom.`, `atom or atom.`, `atom if atom, not atom.` (spec 6).
+fn claim_line(file: &str, line: usize, text: &str) -> Result<Claim, Malformed> {
+    let pos = |t: &str| -> Result<Atom, Malformed> {
+        match claim_lit(file, line, t)? {
+            (false, a) => Ok(a),
+            (true, _) => bad(line, "only conditions after `if` may be negated inside a line"),
+        }
+    };
+    let cond = split_top(text, "if");
+    if cond.len() > 2 {
+        return bad(line, "a claim line has at most one `if`");
+    }
+    if let [concl, conds] = cond.as_slice() {
+        let conds = split_top(conds, ",").into_iter().map(|c| claim_lit(file, line, c)).collect::<Result<Vec<_>, _>>()?;
+        return Ok(Claim::If(pos(concl)?, conds));
+    }
+    let alts = split_top(text, "or");
+    if alts.len() > 1 {
+        return Ok(Claim::Or(alts.into_iter().map(pos).collect::<Result<_, _>>()?));
+    }
+    Ok(match claim_lit(file, line, text)? {
+        (true, a) => Claim::Not(a),
+        (false, a) => Claim::Atom(a),
+    })
+}
+
+/// Canonical text of a claim (no final `.`).
+pub fn claim_text(c: &Claim) -> String {
+    match c {
+        Claim::Atom(a) => a.to_string(),
+        Claim::Not(a) => format!("not {a}"),
+        Claim::Or(xs) => xs.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" or "),
+        Claim::If(c, conds) => {
+            format!("{c} if {}", conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" })).collect::<Vec<_>>().join(", "))
+        }
+    }
 }
 
 /// Splits an expectation block into `(line, text)` statements ending at `.`; `%` comments are dropped.
@@ -202,7 +428,8 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
     let text = std::str::from_utf8(bytes).map_err(|_| Malformed { line: 0, msg: "the file is not UTF-8".into() })?;
     let lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     // Directive positions.
-    let dirs: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].starts_with('@')).collect();
+    // `@by` lines belong to the section they are in (spec 3).
+    let dirs: Vec<usize> = (0..lines.len()).filter(|&i| lines[i].starts_with('@') && !lines[i].starts_with("@by")).collect();
     if let Some(i) = (0..dirs.first().copied().unwrap_or(lines.len())).find(|&i| {
         let t = lines[i].trim();
         !t.is_empty() && !t.starts_with('%')
@@ -218,6 +445,7 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
         author: String::new(),
         base: 0,
         summary: String::new(),
+        date: String::new(),
         sections: vec![],
         messages: BTreeMap::new(),
     };
@@ -226,6 +454,18 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
         let end = dirs.get(k + 1).copied().unwrap_or(lines.len());
         let body = &lines[d + 1..end];
         let line = d + 1;
+        let attributable = matches!(lines[d].split_whitespace().next(), Some("@in" | "@proposed" | "@claims"));
+        if let Some(j) = body.iter().position(|l| l.starts_with("@by")).filter(|_| !attributable) {
+            return bad(line + 1 + j, "@by is allowed only inside @in, @proposed and @claims sections");
+        }
+        let (by_body, attrs) = if attributable { take_by(line + 1, body)? } else { (vec![], vec![]) };
+        let by_lines: Vec<&str> = by_body.iter().map(String::as_str).collect();
+        let attribute = |mut v: Vec<Src>| {
+            for s in v.iter_mut() {
+                s.by = attr_at(&attrs, s.line);
+            }
+            v
+        };
         let toks: Vec<&str> = lines[d].split_whitespace().collect();
         let blank_body = || body.iter().all(|l| l.trim().is_empty() || l.trim().starts_with('%'));
         match toks[0] {
@@ -245,6 +485,8 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                         "title" => c.title = val,
                         "author" => c.author = val,
                         "summary" => c.summary = val,
+                        "date" if is_date(&val) => c.date = val,
+                        "date" => return bad(line + 1 + j, "date must be YYYY-MM-DD"),
                         "base" => {
                             c.base =
                                 val.parse().map_err(|_| Malformed { line: line + 1 + j, msg: "base must be an entry number".into() })?
@@ -259,12 +501,12 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                 }
             }
             "@contribution" => return bad(line, "@contribution appears twice"),
-            "@in" if toks.len() == 2 => {
+            "@in" | "@proposed" if toks.len() == 2 => {
                 let cont = ident(line, toks[1], "continuity")?;
-                let stmts = view_block(file, line + 1, body)?;
+                let stmts = attribute(view_block(file, line + 1, &by_lines)?);
                 // `%!` messages immediately before constraints.
                 let mut pending: Vec<&str> = vec![];
-                for l in body {
+                for l in &by_lines {
                     let t = l.trim();
                     if let Some(m) = t.strip_prefix("%!") {
                         pending.push(m.trim());
@@ -279,7 +521,11 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                         pending.clear();
                     }
                 }
-                c.sections.push(Section::In { cont, stmts, excludes: vec![], line });
+                c.sections.push(if toks[0] == "@in" {
+                    Section::In { cont, stmts, excludes: vec![], line }
+                } else {
+                    Section::Proposed { cont, stmts, line }
+                });
             }
             "@exclude" if toks.len() == 1 => {
                 let ex = view_block(file, line + 1, body)?;
@@ -326,16 +572,23 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                     _ => return bad(line, "standing is accurate, mistaken or unsettled"),
                 };
                 let mut entities = vec![];
-                let mut facts = vec![];
-                for s in view_block(file, line + 1, body)? {
-                    match &s.stmt {
-                        Stmt::Entity(e, sort) => entities.push((e.clone(), sort.clone(), s.line)),
-                        Stmt::Fact(a) if a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) => facts.push(s),
-                        Stmt::Fact(_) => return bad(s.line, "claim-set facts are ground: no unknowns"),
-                        _ => return bad(s.line, "a claim set holds entity declarations and ground facts only"),
+                let mut claims = vec![];
+                for (l, text) in split_statements(line + 1, &by_lines)? {
+                    if text.starts_with("entity ") || text.starts_with("entity\t") {
+                        let src = format!("{}{text}.\n", "\n".repeat(l.saturating_sub(1)));
+                        match syntax::parse_view(file, src.as_bytes()).map_err(kernel_err)?.as_slice() {
+                            [x] => match &x.stmt {
+                                Stmt::Entity(e, sort) => entities.push((e.clone(), sort.clone(), l)),
+                                _ => return bad(l, "expected an entity declaration"),
+                            },
+                            _ => return bad(l, "expected one entity declaration"),
+                        }
+                        continue;
                     }
+                    let claim = claim_line(file, l, &text)?;
+                    claims.push(ClaimLine { text: claim_text(&claim), claim, line: l, by: attr_at(&attrs, l) });
                 }
-                c.sections.push(Section::Claims { set, cont, standing, entities, facts, line });
+                c.sections.push(Section::Claims { set, cont, standing, entities, lines: claims, line });
             }
             "@witness" if toks.len() == 2 => {
                 let cont = ident(line, toks[1], "continuity")?;
@@ -371,6 +624,42 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                     _ => return bad(line, "stance is 'narration' or 'in-world S'"),
                 };
                 c.sections.push(Section::Artifact { path, stance, line });
+            }
+            "@adopts" if toks.len() == 2 => {
+                if !blank_body() {
+                    return bad(line, "@adopts takes no body");
+                }
+                let Some(entry) = toks[1].parse::<u32>().ok().filter(|&n| n > 0) else { return bad(line, "@adopts needs an entry number") };
+                c.sections.push(Section::Adopts { entry, line });
+            }
+            "@retire" if toks.len() == 2 => {
+                if !blank_body() {
+                    return bad(line, "@retire takes no body");
+                }
+                c.sections.push(Section::Retire { cont: ident(line, toks[1], "continuity")?, line });
+            }
+            "@telling" if toks.len() == 2 => {
+                let name = ident(line, toks[1], "telling rule")?;
+                let (mut text, mut forbid) = (None, vec![]);
+                for (j, l) in body.iter().enumerate() {
+                    let t = l.trim();
+                    if t.is_empty() || t.starts_with('%') {
+                        continue;
+                    }
+                    match t.split_once(':').map(|(k, v)| (k.trim(), v.trim())) {
+                        Some(("text", v)) if text.is_none() && !v.is_empty() => text = Some(v.to_string()),
+                        Some(("forbid", v)) => {
+                            let v = v.strip_prefix('"').and_then(|x| x.strip_suffix('"')).unwrap_or(v).trim();
+                            if v.is_empty() || !v.chars().any(|ch| ch.is_alphanumeric()) {
+                                return bad(line + 1 + j, "forbid: needs a phrase with at least one letter or digit");
+                            }
+                            forbid.push(v.to_string());
+                        }
+                        _ => return bad(line + 1 + j, "a telling rule has one 'text:' line and any number of 'forbid:' lines"),
+                    }
+                }
+                let Some(text) = text else { return bad(line, "@telling needs a 'text:' line") };
+                c.sections.push(Section::Telling { name, text, forbid, line });
             }
             _ => return bad(line, format!("unknown or malformed directive '{}'", lines[d].trim())),
         }
@@ -412,6 +701,34 @@ mod tests {
         let Section::Claims { standing, entities, .. } = &c.sections[2] else { panic!() };
         assert_eq!(*standing, Standing::Mistaken);
         assert_eq!(entities[0].0, "z");
+    }
+
+    #[test]
+    fn parses_claim_lines_attributions_and_new_directives() {
+        let src = "@contribution\ntitle: T\nauthor: agent:a\nbase: 3\ndate: 2019-03-02\n\n@claims s in trunk\n@by agent:a on 2019-04-01 at the table\n\
+                   not p(a).\np(a) or q(b) or r(c).\np(a) if q(b), not r(c).\nor(a).\n@in trunk\np(a).\n@by agent:a on 2020-01-01\nq(b).\n\
+                   @proposed trunk\nr(c).\n@adopts 2\n@retire unburnt\n@telling no_name\ntext: Nobody names the bell.\nforbid: Bell of Ommer\n";
+        let c = parse("t", src.as_bytes()).unwrap();
+        assert_eq!(c.date, "2019-03-02");
+        let Section::Claims { lines, .. } = &c.sections[0] else { panic!() };
+        let texts: Vec<&str> = lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(texts, ["not p(a)", "p(a) or q(b) or r(c)", "p(a) if q(b), not r(c)", "or(a)"]);
+        assert_eq!(lines[0].by.as_ref().unwrap().note, "at the table");
+        let Section::In { stmts, .. } = &c.sections[1] else { panic!() };
+        assert!(stmts[0].by.is_none());
+        assert_eq!(stmts[1].by.as_ref().unwrap().date, "2020-01-01");
+        assert!(matches!(&c.sections[2], Section::Proposed { stmts, .. } if stmts.len() == 1));
+        assert!(matches!(&c.sections[3], Section::Adopts { entry: 2, .. }));
+        assert!(matches!(&c.sections[4], Section::Retire { cont, .. } if cont == "unburnt"));
+        assert!(matches!(&c.sections[5], Section::Telling { forbid, .. } if forbid == &["Bell of Ommer"]));
+        let e = |s: &str| parse("t", s.as_bytes()).unwrap_err().to_string();
+        let h = "@contribution\ntitle: x\nauthor: a\nbase: 1\n";
+        assert!(e(&format!("{h}@claims s in trunk\np(X).\n")).contains("ground"));
+        assert!(e(&format!("{h}@claims s in trunk\nnot p(a) or q(b).\n")).contains("negated"));
+        assert!(e(&format!("{h}@expect trunk\n@by a on 2020-01-01\np(a).\n")).contains("@by is allowed only"));
+        assert!(e(&format!("{h}@in trunk\n@by a on 2020-13-01\np(a).\n")).contains("@by takes"));
+        assert!(e(&format!("{h}date: yesterday\n")).contains("date"));
+        assert!(e(&format!("{h}@telling t\nforbid: x\n")).contains("text:"));
     }
 
     #[test]

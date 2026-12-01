@@ -345,3 +345,13 @@ pub fn range(view: &View, u: usize) -> Option<(i64, i64)> {
     let lo = -g.shortest(true, &[]).ok()?[u + 1];
     Some((i64::try_from(lo).ok()?, i64::try_from(hi).ok()?))
 }
+
+/// The feasible range of every numeric unknown (an entity-valued one gets `(0, 0)`), from one pair of shortest-path
+/// computations; `None` when the domains and `before` facts are contradictory.
+pub fn ranges(view: &View) -> Option<Vec<(i64, i64)>> {
+    let g = Graph::new(view);
+    let hi = g.shortest(false, &[]).ok()?;
+    let lo = g.shortest(true, &[]).ok()?;
+    let clamp = |x: i128| x.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+    Some((0..view.unks.len()).map(|u| (clamp(-lo[u + 1]), clamp(hi[u + 1]))).collect())
+}

@@ -22,9 +22,16 @@ struct Rules {
 }
 
 fn rules_of(canon: &Canon) -> Rules {
-    let mut r = Rules { sorts: vec!["claimset".into()], preds: BTreeMap::new(), rules: vec![], constraints: vec![], closures: vec![] };
+    let mut r = Rules { sorts: vec![], preds: BTreeMap::new(), rules: vec![], constraints: vec![], closures: vec![] };
     r.preds.insert("before".into(), (vec!["time".into(), "time".into(), "int".into()], false));
-    r.preds.insert("claimset".into(), (vec!["claimset".into()], false));
+    for l in crate::canon::prelude() {
+        match &l.stmt {
+            Stmt::Sort(s) => r.sorts.push(s.clone()),
+            Stmt::Pred(p, cols, g) => _ = r.preds.insert(p.clone(), (cols.clone(), *g)),
+            Stmt::Constraint(n, _, b) => r.constraints.push((n.clone(), b.clone())),
+            _ => {}
+        }
+    }
     let v = |n: &str| Term::Var(n.into());
     let before = Atom { pred: "before".into(), args: vec![v("A"), v("B"), v("G")] };
     r.constraints
@@ -166,7 +173,8 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         let at = decl.map(|i| format!("entry {} line {}", canon.stmts[i].owner, canon.stmts[i].src.line)).unwrap_or_default();
         let facts: Vec<String> = view.facts.iter().filter(|f| f.args.contains(&T::Unk(k))).map(|f| view.atom(f)).collect();
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u.name)).cloned();
-        s += &format!("  {} : {ty} in {dom}{}    [{at}]\n", u.name, if u.sealed { " sealed" } else { "" });
+        let mark = crate::open::Marking::of(u).word();
+        s += &format!("  {} : {ty} in {dom}{}{mark}    [{at}]\n", u.name, if mark.is_empty() { "" } else { " " });
         if let Some(f) = &feasible {
             s += &format!("    candidates still feasible: {}\n", f.join(", "));
         }
@@ -182,6 +190,49 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         s += "  none\n";
     }
     Ok((s, json!({"continuity": cont, "unknowns": out})))
+}
+
+/// `proposals`: every open proposal with its computed status (spec 13), and the diagnostics of a conflicting one.
+pub fn proposals(world: &World) -> (String, Value) {
+    let canon = &world.canon;
+    let mut s = String::new();
+    let mut out = vec![];
+    let mut shared = std::collections::HashSet::new();
+    for (entry, idx) in canon.open_proposals() {
+        let e = canon.entry(entry);
+        let st = world.derived.proposals.iter().find(|p| p.entry == entry).cloned().unwrap_or_default();
+        s += &format!(
+            "entry {entry} \"{}\" by {}: {}\n",
+            e.contrib.title,
+            e.author,
+            if st.status.is_empty() { "not evaluated" } else { &st.status }
+        );
+        let mut stmts = vec![];
+        for i in idx {
+            let p = &canon.proposals[i];
+            let (name, date, _) = canon.decided(p.owner, &p.src, None);
+            let when = if date.is_empty() { String::new() } else { format!(" on {date}") };
+            s += &format!("  {}  in {}    [line {}, attributed to {name}{when}]\n", p.src.text, p.cont, p.src.line);
+            stmts.push(json!({"statement": p.src.text, "continuity": p.cont, "line": p.src.line, "attributed_to": name, "date": date}));
+        }
+        let mut diags = vec![];
+        if st.status == "conflicts" {
+            let (_, ds) = crate::pipeline::proposal_status(canon, entry);
+            for d in &ds {
+                s += &report::render(d, &mut shared);
+            }
+            for c in st.conflicts.iter().filter(|_| ds.is_empty()) {
+                s += &format!("  would cause: {c}\n");
+            }
+            diags = ds.iter().map(|d| serde_json::to_value(d).unwrap_or_default()).collect();
+        }
+        out.push(json!({"entry": entry, "title": e.contrib.title, "author": e.author, "status": st.status, "conflicts": st.conflicts, "statements": stmts, "violations": diags}));
+    }
+    if out.is_empty() {
+        s += "no open proposals\n";
+    }
+    s += "proposals are not canon: no rule, constraint or expectation reads them; adopt one with @adopts N (at least a steward), withdraw it with @supersedes N\n";
+    (s, json!({"proposals": out}))
 }
 
 /// `diff C`: what continuity `C` excludes from and adds to its parent.

@@ -85,20 +85,36 @@ pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> 
     }
 }
 
-/// Where a fact (canonical atom as written) was stated, and whether by entry `me`.
+/// Where a statement was stated, with who it is attributed to (spec 15): `entry N line L, attributed to NAME on DATE`;
+/// for this contribution's own statements, the attribution only when it has an `@by`.
+pub fn place_attr(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> String {
+    match built.locate(file, line) {
+        Some(Origin::Stmt(i)) => stmt_place(canon, i, me),
+        _ => place(canon, built, file, line, me),
+    }
+}
+
+fn stmt_place(canon: &Canon, i: usize, me: u32) -> String {
+    let s = &canon.stmts[i];
+    if s.owner == me {
+        match &s.src.by {
+            Some(_) => format!("this contribution, line {}, {}", s.src.line, canon.attribution(i)),
+            None => format!("this contribution, line {}", s.src.line),
+        }
+    } else {
+        format!("entry {} line {}, {}", s.owner, s.src.line, canon.attribution(i))
+    }
+}
+
+/// Where a fact (canonical atom as written) was stated, with its attribution, and whether by entry `me`.
 pub fn stated(canon: &Canon, built: &Built, atom: &str, me: u32) -> (Vec<String>, bool) {
     let mut out = vec![];
     let mut mine = false;
     for o in built.facts.get(atom).into_iter().flatten() {
         out.push(match o {
             Origin::Stmt(i) => {
-                let s = &canon.stmts[*i];
-                mine |= s.owner == me;
-                if s.owner == me {
-                    format!("this contribution, line {}", s.src.line)
-                } else {
-                    format!("entry {} line {}", s.owner, s.src.line)
-                }
+                mine |= canon.stmts[*i].owner == me;
+                stmt_place(canon, *i, me)
             }
             Origin::Claim(i) => {
                 mine |= canon.claimsets[*i].owner == me;
@@ -245,7 +261,7 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
                 let b: serde_json::Map<String, Value> = j.binding(view, i).into_iter().map(|(k, v)| (k, Value::String(plain(v)))).collect();
                 let kids: Vec<Value> = body.iter().map(|&c| id[c].map_or(Value::Null, |x| json!(x))).collect();
                 let kind = if view.preds[r.head.pred].constraint { "constraint" } else { "rule" };
-                json!({"id": k, "kind": kind, "atom": text, "binding": b, "body": kids, "at": place(canon, built, &r.at.file, r.at.line, me)})
+                json!({"id": k, "kind": kind, "atom": text, "binding": b, "body": kids, "at": place_attr(canon, built, &r.at.file, r.at.line, me)})
             }
             // Only the source the justification uses (a literal one when there is one): listing a literal source
             // beside one with unknowns that the witness maps to the same fact would reveal the witness.
@@ -447,7 +463,13 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
             e.item.text
         ),
         None => {
-            let msg = canon.entries.iter().rev().find_map(|en| en.contrib.messages.get(&v.constraint).filter(|_| en.status.in_view()));
+            let msg = canon
+                .entries
+                .iter()
+                .rev()
+                .find_map(|en| en.contrib.messages.get(&v.constraint).filter(|_| en.status.in_view()))
+                .cloned()
+                .or_else(|| crate::canon::PRELUDE_MESSAGES.iter().find(|m| m.0 == v.constraint).map(|m| m.1.to_string()));
             let binding: Vec<(String, String)> = match &j.tree.nodes[0] {
                 Node::Rule { rule, .. } if withheld && !proved => {
                     let vars = &view.rules[*rule].vars;

@@ -9,8 +9,10 @@ mod canon;
 mod claims;
 mod contrib;
 mod demo;
+mod history;
 mod inspect;
 mod just;
+mod open;
 mod packet;
 mod pipeline;
 mod prover;
@@ -18,6 +20,7 @@ mod query;
 mod report;
 mod search;
 mod store;
+mod telling;
 
 use pipeline::{Approval, Decision, Input, Outcome};
 use serde_json::{json, Value};
@@ -40,9 +43,12 @@ const USAGE: &str = "usage:
   loreproof repair-plan WORLD N
   loreproof vocab WORLD [NAME]
   loreproof unknowns WORLD [--in C]
+  loreproof proposals WORLD
+  loreproof telling WORLD
+  loreproof history WORLD 'ATOM' | ENTITY
   loreproof diff WORLD C
   loreproof coverage WORLD
-  loreproof attest WORLD N --artifact PATH --claims FILE --as reviewer:NAME [--in C]
+  loreproof attest WORLD N --artifact PATH [--claims FILE] [--telling FILE] --as reviewer:NAME [--in C]
   loreproof replay WORLD [--write]
 every command takes --json; identities are owner, agent:NAME, steward:NAME (and reviewer:NAME for attest)
 options:
@@ -79,8 +85,19 @@ struct Args {
 }
 
 fn parse_args(raw: &[String]) -> Result<Args, Done> {
-    let valued =
-        ["--as", "--in", "--at", "--note", "--artifact", "--claims-file", "--max-work", "--search-budget", "--lock-wait", "--limit"];
+    let valued = [
+        "--as",
+        "--in",
+        "--at",
+        "--note",
+        "--artifact",
+        "--claims-file",
+        "--telling",
+        "--max-work",
+        "--search-budget",
+        "--lock-wait",
+        "--limit",
+    ];
     let mut a = Args { pos: vec![], flags: Default::default(), json: false };
     let mut it = raw.iter();
     while let Some(x) = it.next() {
@@ -173,8 +190,20 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
             e.assurance.as_deref().unwrap_or("fails")
         );
     }
+    for t in &o.telling {
+        s += &format!("telling rule {}: {} ({})\n", t.rule, t.result, t.assurance);
+    }
+    for p in &o.proposals {
+        s += &format!("proposal (entry {}): {}\n", p.entry, p.status);
+        for c in &p.conflicts {
+            s += &format!("  would cause: {c}\n");
+        }
+    }
     for c in &o.claims {
         s += &format!("claim set {} in {} (declared {} in {}):\n", c.claim_set, c.continuity, c.standing.word(), c.declared_in);
+        if !c.held.is_empty() {
+            s += &format!("  held: {}\n", c.held.join(", "));
+        }
         for f in &c.facts {
             let hang = if f.hangs_on.is_empty() { String::new() } else { format!("; hangs on {}", f.hangs_on.join(", ")) };
             s += &format!(
@@ -272,6 +301,15 @@ fn current_world(store: &Store) -> Result<(pipeline::World, Option<String>), Don
     Ok((w, Some("state.json was written by another gate version; this dry run used the state rebuilt from the log (submit rebuilds it on disk; so does loreproof replay WORLD --write)".to_string())))
 }
 
+/// Loads the artifact texts of the log when the contribution adds a telling rule that they may break (spec 14).
+fn with_texts(store: &Store, world: &mut pipeline::World, c: &contrib::Contribution) -> Result<(), Done> {
+    let adds = c.sections.iter().any(|s| matches!(s, contrib::Section::Telling { .. }));
+    if adds && world.canon.texts.is_empty() {
+        store.load_texts(world).map_err(|e| fail(e, 2))?;
+    }
+    Ok(())
+}
+
 /// The value of a numeric option.
 fn num(a: &Args, k: &str) -> Result<Option<u64>, Done> {
     a.flags.get(k).map(|v| v.parse::<u64>().map_err(|_| usage(&format!("{k} takes a non-negative integer")))).transpose()
@@ -305,7 +343,17 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             let world = store::empty_world();
             let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
-            let mut out = pipeline::run(&world, Input { contrib: &c, author: "owner", approvals: &[], artifacts: recs, replay: None });
+            let today = store::today();
+            let input = Input {
+                contrib: &c,
+                author: "owner",
+                approvals: &[],
+                artifacts: recs,
+                replay: None,
+                date: &today,
+                texts: store::texts_of(&arts),
+            };
+            let mut out = pipeline::run(&world, input);
             if out.decision == Decision::Accepted {
                 store.append(&mut out, &bytes, &arts).map_err(|e| fail(e, 2))?;
             }
@@ -330,10 +378,21 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             // A submission holds the world's lock from reading the head to writing the result (spec 12).
             let lk = if cmd == "submit" { Some(lock(&store)?) } else { None };
-            let (world, rebuilt) =
+            let (mut world, rebuilt) =
                 if cmd == "submit" { (world_of(&store)?, lk.as_ref().and_then(|l| l.rebuilt.clone())) } else { current_world(&store)? };
+            with_texts(&store, &mut world, &c)?;
             let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
-            let mut out = pipeline::run(&world, Input { contrib: &c, author: &author, approvals: &[], artifacts: recs, replay: None });
+            let today = store::today();
+            let input = Input {
+                contrib: &c,
+                author: &author,
+                approvals: &[],
+                artifacts: recs,
+                replay: None,
+                date: &today,
+                texts: store::texts_of(&arts),
+            };
+            let mut out = pipeline::run(&world, input);
             out.notes.extend(rebuilt);
             let mut extra = String::new();
             let mut ej = json!({});
@@ -421,12 +480,20 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                     meta.approvals.push(Approval { by: who.clone(), assurance: "attested".into(), note });
                     let file = store.pending_dir().join(&meta.id).join("contribution.lore");
                     let (bytes, c, arts) = read_contribution(&file)?;
-                    let world = world_of(&store)?;
+                    let mut world = world_of(&store)?;
+                    with_texts(&store, &mut world, &c)?;
                     let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
-                    let mut out = pipeline::run(
-                        &world,
-                        Input { contrib: &c, author: &meta.author, approvals: &meta.approvals, artifacts: recs, replay: None },
-                    );
+                    let today = store::today();
+                    let input = Input {
+                        contrib: &c,
+                        author: &meta.author,
+                        approvals: &meta.approvals,
+                        artifacts: recs,
+                        replay: None,
+                        date: &today,
+                        texts: store::texts_of(&arts),
+                    };
+                    let mut out = pipeline::run(&world, input);
                     out.notes.extend(lk.rebuilt.clone());
                     let mut extra = format!(
                         "approved by {who} (attested: a reviewer's judgement, not a formal result); verified again against head {}\n",
@@ -466,12 +533,11 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             s += "continuities:\n";
             for c in &st.continuities {
                 let n = world.canon.stmts_in(&c.name).len();
-                s += &format!(
-                    "  {}{}: {} statements, consistent (checked) under a stored witness\n",
-                    c.name,
-                    c.parent.as_ref().map(|p| format!(" (from {p})")).unwrap_or_default(),
-                    n
-                );
+                let from = c.parent.as_ref().map(|p| format!(" (from {p})")).unwrap_or_default();
+                s += &match c.retired_by {
+                    Some(r) => format!("  {}{from}: retired by entry {r}; no longer evaluated, accepts no contributions\n", c.name),
+                    None => format!("  {}{from}: {n} statements, consistent (checked) under a stored witness\n", c.name),
+                };
             }
             let mut counts = std::collections::BTreeMap::new();
             for e in &st.entries {
@@ -633,6 +699,24 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let (s, j) = inspect::unknowns(&world, &cont_of(&a)).map_err(|e| fail(e, 2))?;
             done(s, j, 0)
         }
+        "proposals" => {
+            need(2)?;
+            let world = world_of(&store)?;
+            let (s, j) = inspect::proposals(&world);
+            done(s, j, 0)
+        }
+        "telling" => {
+            need(2)?;
+            let world = world_of(&store)?;
+            let (s, j) = telling::list(&world);
+            done(s, j, 0)
+        }
+        "history" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let (s, j) = history::history(&world, a.pos[2].trim().trim_end_matches('.')).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
         "diff" => {
             need(3)?;
             let world = world_of(&store)?;
@@ -657,12 +741,25 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let who = identity(a.flags.get("--as").ok_or_else(|| usage("attest needs --as reviewer:NAME"))?, true)?;
             let n: u32 = a.pos[2].parse().map_err(|_| usage("attest takes an entry number"))?;
             let art = a.flags.get("--artifact").ok_or_else(|| usage("attest needs --artifact PATH"))?;
-            let file = a.flags.get("--claims-file").ok_or_else(|| usage("attest needs --claims FILE"))?;
+            let file = a.flags.get("--claims-file");
+            let tell = a.flags.get("--telling");
+            if file.is_none() && tell.is_none() {
+                return Err(usage("attest needs --claims FILE or --telling FILE"));
+            }
             let lk = lock(&store)?;
             let world = world_of(&store)?;
             let note = lk.rebuilt.clone().map(|n| format!("note: {n}\n")).unwrap_or_default();
-            let (s, j) = attest::attest(&store, &world, n, art, Path::new(file), &who, a.flags.get("--in").map(String::as_str))
-                .map_err(|e| fail(e, 2))?;
+            let (s, j) = attest::attest(
+                &store,
+                &world,
+                n,
+                art,
+                file.map(Path::new),
+                tell.map(Path::new),
+                &who,
+                a.flags.get("--in").map(String::as_str),
+            )
+            .map_err(|e| fail(e, 2))?;
             done(note + &s, j, 0)
         }
         "replay" => {

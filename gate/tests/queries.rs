@@ -5,11 +5,20 @@ use common::*;
 #[test]
 fn query_leaves_out_answers_that_hang_on_unknowns_and_shows_facts_as_written() {
     let (_, w) = ondermere("query_flags");
+    // The answer holds in every completion with B bound to the unknown itself: shown as written, with a certificate.
     let j = lp(&["query", &w, "born(ysolde_vane, B)", "--json"]).json();
-    assert_eq!(j["answers"].as_array().unwrap().len(), 0);
-    assert_eq!(j["left_out"]["count"], 21, "one per year of ?b_ysolde's range");
-    assert_eq!(j["left_out"]["hangs_on"][0], "?b_ysolde");
+    assert_eq!(j["answers"].as_array().unwrap().len(), 1);
+    assert_eq!(j["answers"][0]["bindings"]["B"], "?b_ysolde");
+    assert_eq!(j["answers"][0]["assurance"], "proved");
+    assert_eq!(j["left_out"]["count"], 0);
     assert_eq!(j["recorded_with_unknowns"][0], "born(ysolde_vane,?b_ysolde)");
+    // A sealed candidate is never an answer; the mystery is, as written.
+    let j = lp(&["query", &w, "culprit(ev_burning, P)", "--json"]).json();
+    let ps: Vec<&str> = j["answers"].as_array().unwrap().iter().map(|a| a["bindings"]["P"].as_str().unwrap()).collect();
+    assert_eq!(ps, ["?burner"]);
+    // What hangs on an unknown and has no certificate is left out, named by the unknowns.
+    let j = lp(&["query", &w, "in_office(O, P, 300)", "--json"]).json();
+    assert!(j["left_out"]["count"].as_u64().unwrap() > 0 && j["left_out"]["hangs_on"].to_string().contains("?d_ysolde"), "{j}");
     let j = lp(&["query", &w, "took(sluicewarden, P, T), T > 370", "--json"]).json();
     let ps: Vec<&str> = j["answers"].as_array().unwrap().iter().map(|a| a["bindings"]["P"].as_str().unwrap()).collect();
     assert_eq!(ps, ["halcyon_vane", "wren_vane"]);
@@ -42,7 +51,7 @@ fn explain_gives_the_tree_without_witness_values() {
     let (_, w) = ondermere("explain");
     let o = lp(&["explain", &w, "knew(wren_vane, s_deep_chord, 412)"]);
     assert_eq!(o.code, 0);
-    assert!(o.has("told(aurel_astel,wren_vane,s_deep_chord,399)    [fact: entry 1 line 913]"), "{}", o.stdout);
+    assert!(o.has("told(aurel_astel,wren_vane,s_deep_chord,399)    [fact: entry 1 line 913, attributed to owner on "), "{}", o.stdout);
     let o = lp(&["explain", &w, "in_office(sluicewarden, corvin_vane, 41)"]);
     assert_eq!(o.code, 1, "{}", o.stdout);
     assert!(o.has("left out") && o.has("hangs on ?d_ysolde"), "{}", o.stdout);
@@ -113,7 +122,7 @@ fn queries_run_in_any_continuity() {
     let (_, w) = ondermere("query_branch");
     let j = lp(&["query", &w, "died(anselm_crane, D)", "--in", "unburnt", "--json"]).json();
     assert_eq!(j["recorded_with_unknowns"][0], "died(anselm_crane,?d_anselm_unburnt)");
-    assert_eq!(j["left_out"]["hangs_on"][0], "?d_anselm_unburnt");
+    assert_eq!(j["answers"][0]["bindings"]["D"], "?d_anselm_unburnt");
     let j = lp(&["query", &w, "died(anselm_crane, D)", "--json"]).json();
     assert_eq!(j["answers"][0]["bindings"]["D"], "301");
     assert_eq!(lp(&["query", &w, "died(X, 1)", "--in", "nowhere"]).code, 2);

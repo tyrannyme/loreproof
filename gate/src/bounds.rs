@@ -1,26 +1,42 @@
 //! Witness-free bounds on a view (system spec 5, item 3): what holds under every completion of the unknowns, and
 //! what holds under some completion. Read commands answer from these and never look at the stored witness, so no
-//! output can depend on a witness value.
+//! output can depend on a witness value. No domain is enumerated: what the bounds cost depends on the constants
+//! written in the view, never on how wide a domain is.
 //!
 //! The view is rewritten into two copies of every predicate and evaluated by the kernel once, with no unknowns:
 //! - the *certain* copy keeps the original names: it has the facts without unknowns, and in its rules a negated atom
 //!   `not q(..)` becomes `not U(q)(..)`;
-//! - the *possible* copy `U(p)` has every fact with each unknown replaced by every value of its domain, and in its
-//!   rules a negated atom stays over the certain copy.
+//! - the *possible* copy `U(p)` has every fact, each unknown replaced by each of its *points*, and in its rules a
+//!   negated atom stays over the certain copy.
 //!
-//! By induction over the strata, under any witness `certain(p) ⊆ p ⊆ possible(p)`, so a certain row holds in every
-//! completion and a row outside the possible copy holds in none. Completions here include those that violate
-//! constraints: a row outside `certain` may still hold in every admissible completion, which is what certificates are
-//! for. The rewritten statements keep their original positions, so places and statements are reported as written;
-//! nothing is rendered as text and parsed again.
+//! The points of a numeric unknown are the integers written anywhere in the view and the ends of every unknown's
+//! feasible range (by domains and `before` facts) that lie in its own range, plus one *gap value* for each gap between
+//! consecutive such integers inside the range; an entity-valued unknown's points are its candidates, which are written
+//! out. A gap value stands for every value of its gap: it is not written anywhere in the view, so it joins with no
+//! constant, no certain row contains it, and the only literal whose truth could differ inside the gap is a guard. So in
+//! the possible copy a guard over a variable may also be passed when that variable holds a gap value (a rule variant
+//! with `gap(X)` in place of the guard). Mapping every unknown's value to its point or its gap value then maps any
+//! completion's derivation to one in the possible copy: `certain(p) ⊆ p ⊆ possible(p)` restricted to written values,
+//! under every admissible witness, so a certain row holds in every admissible completion and a written row outside
+//! the possible copy holds in none. Only the facts of predicates that some rule or kept constraint reads, or that the
+//! caller asks for, are expanded. Completions here include those that violate constraints other than `before`: a row
+//! outside `certain` may still hold in every admissible completion, which is what certificates are for. The rewritten
+//! statements keep their original positions, so places and statements are reported as written; nothing is rendered
+//! as text and parsed again.
+//!
+//! Choices (kernel 1.3) will be expanded exactly as unknowns are, in `points`, the one place that decides what values
+//! an open term takes here (`crate::open`).
 use crate::just::settings;
 use loreproof_kernel::check::{Dom, Ty, View, T};
 use loreproof_kernel::syntax::{Atom, Lit, Located, Pos, Stmt, Term};
 use loreproof_kernel::{Justifier, Model, Node};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// Most facts the possible copy may expand to; beyond it, reads that need the bounds are refused.
-const MAX_EXPANSION: usize = 200_000;
+/// Most facts the possible copy may expand to; beyond it, reads that need the bounds are refused. It counts points,
+/// which come from the constants written in the view, so it is reached only by facts with several unknowns each.
+const MAX_EXPANSION: usize = 2_000_000;
+/// Most variants of one rule in the possible copy; beyond it, its guards over numeric variables are dropped there.
+const MAX_VARIANTS: usize = 64;
 
 pub struct Bounds {
     pub view: View,
@@ -30,6 +46,8 @@ pub struct Bounds {
     origins: HashMap<String, (bool, BTreeSet<String>)>,
     /// Possible-copy predicate name -> original name.
     back: Vec<(String, String)>,
+    /// The gap values: they stand for a gap between written integers and are never shown as a value.
+    gaps: BTreeSet<i64>,
 }
 
 fn ty_name(view: &View, ty: Ty) -> String {
@@ -40,47 +58,125 @@ fn ty_name(view: &View, ty: Ty) -> String {
     }
 }
 
-fn values(view: &View, name: &str) -> Vec<String> {
-    let Some(u) = view.unk(name) else { return vec![] };
-    match &view.unks[u].dom {
-        Dom::Range(lo, hi) => (*lo..=*hi).map(|v| v.to_string()).collect(),
-        Dom::Set(es) => es.iter().map(|&e| view.ents[e as usize].0.clone()).collect(),
-    }
-}
-
-fn domain_size(view: &View, name: &str) -> u128 {
-    view.unk(name).map_or(0, |u| match &view.unks[u].dom {
-        Dom::Range(lo, hi) => (*hi as i128 - *lo as i128 + 1) as u128,
-        Dom::Set(es) => es.len() as u128,
-    })
-}
-
 fn unknowns_of(a: &Atom) -> Vec<String> {
     let mut out: Vec<String> = a.args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.clone()) } else { None }).collect();
     out.dedup();
     out
 }
 
+/// The integers written in the view (facts, rules, constraints, closures, domains).
+fn written(view: &View) -> BTreeSet<i64> {
+    fn atom(a: &Atom, out: &mut BTreeSet<i64>) {
+        out.extend(a.args.iter().filter_map(|t| if let Term::Int(n) = t { Some(*n) } else { None }));
+    }
+    fn lits(body: &[Lit], out: &mut BTreeSet<i64>) {
+        for l in body {
+            match l {
+                Lit::Pos(a) | Lit::Neg(a) => atom(a, out),
+                Lit::Guard(x, _, y) => out.extend(x.iter().chain(y).filter_map(|t| if let Term::Int(n) = &t.1 { Some(*n) } else { None })),
+            }
+        }
+    }
+    let mut out = BTreeSet::new();
+    for l in &view.stmts {
+        match &l.stmt {
+            Stmt::Fact(a) | Stmt::Closed(a) => atom(a, &mut out),
+            Stmt::Unknown(_, _, loreproof_kernel::syntax::Dom::Range(lo, hi), _) => out.extend([*lo, *hi]),
+            Stmt::Rule(h, body) => {
+                atom(h, &mut out);
+                lits(body, &mut out);
+            }
+            Stmt::Constraint(_, _, body) => lits(body, &mut out),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The values each unknown takes in the possible copy (see the module comment), and the gap values.
+fn points(view: &View) -> (Vec<Vec<Term>>, BTreeSet<i64>) {
+    let ranges = crate::search::ranges(view);
+    let mut pts = written(view);
+    let range = |u: usize| -> Option<(i64, i64)> {
+        let Dom::Range(lo, hi) = view.unks[u].dom else { return None };
+        Some(ranges.as_ref().map_or((lo, hi), |r| (r[u].0.max(lo), r[u].1.min(hi))))
+    };
+    for u in 0..view.unks.len() {
+        if let Some((lo, hi)) = range(u).filter(|(lo, hi)| lo <= hi) {
+            pts.insert(lo);
+            pts.insert(hi);
+        }
+    }
+    let list: Vec<i64> = pts.iter().copied().collect();
+    let gaps: BTreeSet<i64> = list.windows(2).filter(|w| w[1] - w[0] > 1).map(|w| w[0] + 1).collect();
+    let mut out = vec![];
+    // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
+    for (u, k) in view.unks.iter().enumerate() {
+        out.push(match &k.dom {
+            Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
+            Dom::Range(..) => match range(u).filter(|(lo, hi)| lo <= hi) {
+                Some((lo, hi)) => pts.range(lo..=hi).chain(gaps.range(lo..=hi)).map(|&v| Term::Int(v)).collect(),
+                None => vec![],
+            },
+        });
+    }
+    (out, gaps)
+}
+
 impl Bounds {
     /// Builds the bounds of a view. Constraints are dropped except those for which `keep` holds, which are kept in
-    /// both copies (the possible copy named with the prefix).
-    pub fn build(view: &View, keep: &dyn Fn(&str) -> bool) -> Result<Bounds, String> {
+    /// the certain copy and become a derived predicate (named with the prefix) in the possible copy. The facts of a
+    /// base predicate are expanded into the possible copy when some rule or kept constraint reads it or `expand` holds.
+    pub fn build(view: &View, keep: &dyn Fn(&str) -> bool, expand: &dyn Fn(&str) -> bool) -> Result<Bounds, String> {
         let names: BTreeSet<String> = view.preds.iter().map(|p| p.name.clone()).collect();
         let mut pre = "lpu_".to_string();
         while names.iter().any(|n| n.starts_with(&pre)) {
             pre.insert(3, 'u');
         }
         let u = |p: &str| format!("{pre}{p}");
+        let (values, gaps) = points(view);
+        let unk_values = |n: &str| view.unk(n).map(|k| values[k].clone()).unwrap_or_default();
+        // Predicates read by a rule or a kept constraint.
+        let mut read: BTreeSet<&str> = BTreeSet::new();
+        for l in &view.stmts {
+            let body = match &l.stmt {
+                Stmt::Rule(_, b) => b,
+                Stmt::Constraint(n, _, b) if keep(n) => b,
+                _ => continue,
+            };
+            read.extend(body.iter().filter_map(|x| if let Lit::Pos(a) | Lit::Neg(a) = x { Some(a.pred.as_str()) } else { None }));
+        }
+        let gap_pred = |ty: &str| format!("{pre}gap{ty}");
         let mut kept_stmts: Vec<Located> = vec![];
         let mut extra: Vec<Stmt> = vec![];
         let mut origins: HashMap<String, (bool, BTreeSet<String>)> = HashMap::new();
         let mut back: Vec<(String, String)> = vec![(u("before"), "before".into())];
         extra.push(Stmt::Pred(u("before"), vec!["time".into(), "time".into(), "int".into()], false));
+        for ty in ["int", "time"] {
+            extra.push(Stmt::Pred(gap_pred(ty), vec![ty.into()], false));
+            extra.extend(gaps.iter().map(|&g| Stmt::Fact(Atom { pred: gap_pred(ty), args: vec![Term::Int(g)] })));
+        }
         let mut expanded = 0usize;
         let mut doms: BTreeMap<String, String> = BTreeMap::new();
         let rename = |a: &Atom, to_u: bool| Atom { pred: if to_u { u(&a.pred) } else { a.pred.clone() }, args: a.args.clone() };
-        for l in &view.stmts {
+        for (si, l) in view.stmts.iter().enumerate() {
             let st = &l.stmt;
+            // The numeric variables of a rule or constraint, from its resolved form.
+            let numeric: BTreeMap<String, &str> = view
+                .rules
+                .iter()
+                .find(|r| r.stmt == Some(si))
+                .map(|r| {
+                    r.vars
+                        .iter()
+                        .filter_map(|(n, t)| match t {
+                            Ty::Int => Some((n.clone(), "int")),
+                            Ty::Time => Some((n.clone(), "time")),
+                            Ty::Sort(_) => None,
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
             let kept = match st {
                 Stmt::Sort(_) | Stmt::Entity(..) => Some(st.clone()),
                 Stmt::Pred(p, cols, _) => {
@@ -101,22 +197,21 @@ impl Bounds {
                         extra.push(Stmt::Fact(t));
                         Some(st.clone())
                     } else {
-                        let size: u128 = unks.iter().map(|n| domain_size(view, n)).product();
-                        expanded = expanded.saturating_add(usize::try_from(size).unwrap_or(usize::MAX));
-                        if expanded > MAX_EXPANSION {
-                            return Err(format!(
-                                "the unknowns of {} have too many possible values ({size}) to bound what holds in every completion",
-                                a
-                            ));
+                        if !read.contains(a.pred.as_str()) && !expand(&a.pred) {
+                            continue;
                         }
                         let mut rows: Vec<Vec<Term>> = vec![vec![]];
                         for t in &a.args {
                             let opts: Vec<Term> = match t {
-                                Term::Unk(n) => {
-                                    values(view, n).into_iter().map(|v| v.parse::<i64>().map_or(Term::Ent(v.clone()), Term::Int)).collect()
-                                }
+                                Term::Unk(n) => unk_values(n),
                                 other => vec![other.clone()],
                             };
+                            expanded = expanded.saturating_add(rows.len().saturating_mul(opts.len()));
+                            if expanded > MAX_EXPANSION {
+                                return Err(format!(
+                                    "the unknowns of {a} would expand the bounds beyond {MAX_EXPANSION} facts: too many written values to bound what holds in every completion"
+                                ));
+                            }
                             rows = rows.iter().flat_map(|r| opts.iter().map(move |o| [r.clone(), vec![o.clone()]].concat())).collect();
                         }
                         for r in rows {
@@ -132,12 +227,14 @@ impl Bounds {
                         body.iter().map(|l| if let Lit::Neg(a) = l { Lit::Neg(rename(a, true)) } else { l.clone() }).collect();
                     let p: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
-                    extra.push(Stmt::Rule(rename(h, true), p));
+                    for b in variants(&p, &numeric, &gap_pred) {
+                        extra.push(Stmt::Rule(rename(h, true), b));
+                    }
                     Some(Stmt::Rule(h.clone(), c))
                 }
                 Stmt::Constraint(name, vars, body) if keep(name) => {
                     // An unknown in a constraint body becomes a variable ranging over a domain predicate that has
-                    // no certain facts and every value of the domain as possible facts.
+                    // no certain facts and every point of the unknown as possible facts.
                     let mut body = body.clone();
                     let mut map: BTreeMap<String, String> = BTreeMap::new();
                     let fresh = |k: usize| format!("LpU{k}x");
@@ -158,16 +255,20 @@ impl Bounds {
                             }
                         }
                     }
+                    let mut numeric = numeric.clone();
                     for (n, v) in &map {
                         let k = view.unk(n).ok_or(format!("{n} is not an unknown of this view"))?;
                         let d = doms.len();
                         let dp = doms.entry(n.clone()).or_insert_with(|| format!("{pre}dom{d}")).clone();
+                        let t = ty_name(view, view.unks[k].ty);
+                        if t == "int" || t == "time" {
+                            numeric.insert(v.clone(), if t == "int" { "int" } else { "time" });
+                        }
                         if !extra.iter().any(|x| matches!(x, Stmt::Pred(p, ..) if *p == dp)) {
-                            let t = ty_name(view, view.unks[k].ty);
                             extra.push(Stmt::Pred(dp.clone(), vec![t.clone()], false));
                             extra.push(Stmt::Pred(u(&dp), vec![t], false));
-                            for val in values(view, n) {
-                                let f = Atom { pred: u(&dp), args: vec![val.parse::<i64>().map_or(Term::Ent(val.clone()), Term::Int)] };
+                            for val in &values[k] {
+                                let f = Atom { pred: u(&dp), args: vec![val.clone()] };
                                 origins.entry(f.to_string()).or_default().1.insert(n.clone());
                                 extra.push(Stmt::Fact(f));
                             }
@@ -178,7 +279,14 @@ impl Bounds {
                         body.iter().map(|l| if let Lit::Neg(a) = l { Lit::Neg(rename(a, true)) } else { l.clone() }).collect();
                     let p: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
-                    extra.push(Stmt::Constraint(u(name), vars.clone(), p));
+                    // The possible copy of a kept constraint is a derived predicate over its head variables.
+                    let rule = view.rules.iter().find(|r| r.stmt == Some(si)).ok_or("a kept constraint is not resolved")?;
+                    let cols: Vec<String> = rule.vars.iter().take(vars.len()).map(|(_, t)| ty_name(view, *t)).collect();
+                    extra.push(Stmt::Pred(u(name), cols, false));
+                    let head = Atom { pred: u(name), args: vars.iter().map(|v| Term::Var(v.clone())).collect() };
+                    for b in variants(&p, &numeric, &gap_pred) {
+                        extra.push(Stmt::Rule(head.clone(), b));
+                    }
                     Some(Stmt::Constraint(name.clone(), vars.clone(), c))
                 }
                 Stmt::Constraint(..) => None,
@@ -190,7 +298,7 @@ impl Bounds {
         let file: std::sync::Arc<str> = format!("{pre}copy").into();
         kept_stmts.extend(extra.into_iter().enumerate().map(|(i, stmt)| Located { stmt, at: Pos { file: file.clone(), line: i + 1 } }));
         let view = crate::canon::kernel_view(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
-        Ok(Bounds { view, pre, origins, back })
+        Ok(Bounds { view, pre, origins, back, gaps })
     }
 
     /// The model of both copies: no unknowns, so no witness.
@@ -270,12 +378,54 @@ impl Bounds {
         out
     }
 
-    /// The certain rows' values of a predicate's column, as integers (the years at which a state is evaluated).
+    /// The certain rows' values of a predicate's column, as integers (the years at which a state is evaluated); the
+    /// possible rows' when there are no certain ones, without gap values.
     pub fn column_values(&self, m: &Model, p: &str, col: usize) -> BTreeSet<i64> {
         let (c, u) = self.rows(m, p);
         let src = if c.is_empty() { u } else { c };
-        src.iter().filter_map(|r| r.get(col)?.parse().ok()).collect()
+        src.iter().filter_map(|r| r.get(col)?.parse().ok()).filter(|v| !self.gaps.contains(v)).collect()
     }
+
+    /// Whether a value is a gap value (it stands for a gap between written integers).
+    pub fn is_gap(&self, v: &str) -> bool {
+        v.parse::<i64>().is_ok_and(|v| self.gaps.contains(&v))
+    }
+}
+
+/// The variants of a possible-copy body: each guard over numeric variables is kept, or replaced by `gap(X)` for one of
+/// its variables (a gap value passes every guard). Beyond `MAX_VARIANTS`, those guards are dropped instead.
+fn variants(body: &[Lit], numeric: &BTreeMap<String, &str>, gap: &dyn Fn(&str) -> String) -> Vec<Vec<Lit>> {
+    let mut out: Vec<Vec<Lit>> = vec![vec![]];
+    let gvars = |l: &Lit| -> Vec<(String, &str)> {
+        let Lit::Guard(x, _, y) = l else { return vec![] };
+        let mut v: Vec<(String, &str)> = x
+            .iter()
+            .chain(y)
+            .filter_map(|t| if let Term::Var(n) = &t.1 { numeric.get(n).map(|ty| (n.clone(), *ty)) } else { None })
+            .collect();
+        v.sort();
+        v.dedup();
+        v
+    };
+    let total: usize = body.iter().map(|l| gvars(l).len() + 1).product();
+    for l in body {
+        let vs = gvars(l);
+        if vs.is_empty() {
+            out.iter_mut().for_each(|b| b.push(l.clone()));
+        } else if total > MAX_VARIANTS {
+            continue;
+        } else {
+            let mut next = vec![];
+            for b in &out {
+                next.push([b.clone(), vec![l.clone()]].concat());
+                for (v, ty) in &vs {
+                    next.push([b.clone(), vec![Lit::Pos(Atom { pred: gap(ty), args: vec![Term::Var(v.clone())] })]].concat());
+                }
+            }
+            out = next;
+        }
+    }
+    out
 }
 
 /// Whether a row matches a pattern of argument texts, `_` matching anything.
