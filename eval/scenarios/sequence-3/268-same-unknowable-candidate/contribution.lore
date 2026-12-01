@@ -1,0 +1,8 @@
+@contribution
+title: Ash was Cass
+author: agent:bex
+base: {HEAD}
+summary: Ash Morrel and Cass Wither are one person.
+
+@in trunk
+same ash_morrel = cass_wither.

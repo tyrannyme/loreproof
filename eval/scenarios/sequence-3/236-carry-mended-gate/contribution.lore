@@ -1,0 +1,10 @@
+@contribution
+title: The gate mended in 202
+author: agent:bex
+base: {HEAD}
+summary: Carries the mending of the weir gate from the hold.
+
+@in after
+mended(weir_gate, 213).
+@carry held
+mended(weir_gate, 202).

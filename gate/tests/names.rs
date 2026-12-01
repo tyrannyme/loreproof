@@ -54,17 +54,16 @@ fn a_same_statement_is_class_b_and_one_that_breaks_canon_names_the_joined_names(
     assert_eq!(o.json()["class"], "B");
     assert!(o.stdout.contains("same statement: verran and old_verran become one thing"), "{}", o.stdout);
     assert_eq!(lp(&["review", &w, "p1", "--as", "steward:juno", "approve"]).code, 0);
-    // Every read shows the other names.
+    // Every read shows the other names, and shows the thing under the name it was first declared with (verran, in the
+    // genesis), not the kernel's representative (old_verran, bytewise smaller) (spec 12).
     let f = contribution(&s, "f", "agent:mira", "@in trunk\nattended(old_verran, coronation).\n");
     assert_eq!(submit(&w, &f, "agent:mira").code, 0);
     let b = lp(&["brief", &w, "old_verran"]);
-    assert!(
-        b.has("also known as verran") && b.has("attended(old_verran,coronation)") && b.has("active(old_verran,T)  T: 900"),
-        "{}",
-        b.stdout
-    );
+    assert!(b.has("also known as verran") && b.has("attended(verran,coronation)") && b.has("active(verran,T)  T: 900"), "{}", b.stdout);
     let b = lp(&["brief", &w, "verran"]);
-    assert!(b.has("also known as old_verran") && b.has("active(old_verran,T)  T: 900"), "{}", b.stdout);
+    assert!(b.has("also known as old_verran") && b.has("active(verran,T)  T: 900"), "{}", b.stdout);
+    let q = lp(&["query", &w, "attended(P, coronation)", "--json"]).json();
+    assert_eq!(q["answers"][0]["bindings"]["P"], "verran", "{q}");
     let e = lp(&["explain", &w, "active(old_verran, 900)"]);
     assert!(e.code == 0 && e.has("old_verran (also known as verran)"), "{}", e.stdout);
     let v = lp(&["vocab", &w]);

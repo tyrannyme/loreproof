@@ -1,0 +1,10 @@
+@contribution
+title: The pale ferrier
+author: agent:cato
+base: {HEAD}
+summary: The pale ferrier at the Spring Fair of 120 was Old Maddock.
+
+@in trunk
+entity pale_ferrier : person.
+attended(pale_ferrier, ev_spring_fair).
+same pale_ferrier = old_maddock.

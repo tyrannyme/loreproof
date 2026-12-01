@@ -1,0 +1,15 @@
+title: A merged continuity as a strand of another
+submitter: owner
+role: owner
+category: merged
+tests: section 17 and the authoring guide: M "may be the base or a strand of another merged continuity". Trunk is an ancestor of both after and held; the owner's creation is accepted at once (class C)
+tests: coda's view: merges(coda, after) and merges(coda, held), and nothing of either strand uncarried: Hale's Reckoning (in after) is not in coda
+depends: 238
+expect: accepted
+class: C
+step: run query 'merges(coda, E)' --in coda
+answers: 2
+answer: E=after
+answer: E=held
+step: run query 'attended(hale_orrin, E)' --in coda
+answers: 0

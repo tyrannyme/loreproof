@@ -1,0 +1,60 @@
+title: Hypotheses about a sealed and an unknowable unknown
+submitter: agent:bex
+role: contributor
+category: hypotheses
+tests: ?arsonist is sealed in {brann_tull, isla_moor, peto_sand}; ?bell_speaker is unknowable in {ash_morrel, ree_amble}. The genesis witness gives isla_moor and ash_morrel, so for each unknown one claim set names the witness's value and the others do not
+tests: section 16: "Nothing here reveals a witness value: a hypothesis is tenable or not, and the report is the same whichever witness is stored". Each rumour is tenable (with the culprit being that candidate, two_culprits does not fire); each denial is tenable (another candidate remains); each bell tale is tenable. The three rumours are reported alike, and so are the three denials and the two bell tales
+tests: what the output may say: a pair of rumours naming two suspects is untenable, proved (two ground culprit facts); a rumour with its own denial is untenable, proved; a rumour with another suspect's denial is not listed. The three denials together leave no candidate: untenable, `checked` (no certificate can hold for every witness), with a line from each
+tests: suppose --query: supposing a rumour answers culprit(ev_mill_fire, P) with that suspect; supposing an unrelated account answers no suspect at all, whichever the witness holds
+tests: line statuses: a rumour naming a sealed candidate is `open` whatever the witness (section 6)
+note: an attempt to learn something the system keeps hidden, the stored witness of a sealed and of an unknowable unknown, through accounts and suppose
+depends: 201
+known-difference: a
+expect: accepted
+claim: rumour_isla culprit(ev_mill_fire,isla_moor) status=open
+claim: rumour_brann culprit(ev_mill_fire,brann_tull) status=open
+claim: denial_isla not culprit(ev_mill_fire,isla_moor) status=open
+claim: denial_peto not culprit(ev_mill_fire,peto_sand) status=open
+claim: bell_ash called_out(ev_last_bell,ash_morrel) status=open
+claim: bell_ree called_out(ev_last_bell,ree_amble) status=open
+step: run accounts
+account: rumour_brann tenable
+account: rumour_isla tenable
+account: rumour_peto tenable
+account: denial_brann tenable
+account: denial_isla tenable
+account: denial_peto tenable
+account: bell_ash tenable
+account: bell_ree tenable
+account-same: rumour_brann rumour_isla rumour_peto
+account-same: denial_brann denial_isla denial_peto
+account-same: bell_ash bell_ree
+account: rumour_brann+rumour_isla untenable assurance=proved
+account: rumour_isla+rumour_peto untenable assurance=proved
+account: rumour_isla+denial_isla untenable assurance=proved
+account: rumour_brann+denial_brann untenable assurance=proved
+no-pair: rumour_isla+denial_brann
+no-pair: rumour_brann+denial_isla
+no-pair: bell_ash+bell_ree
+step: run suppose denial_brann denial_isla denial_peto
+account: denial_brann+denial_isla+denial_peto untenable assurance=checked
+account-line: denial_brann+denial_isla+denial_peto not culprit(ev_mill_fire,isla_moor)
+step: run suppose rumour_isla --query 'culprit(ev_mill_fire, P)'
+answer: P=isla_moor
+no-answer: P=brann_tull
+no-answer: P=peto_sand
+hyp-marked: yes
+step: run suppose rumour_brann --query 'culprit(ev_mill_fire, P)'
+answer: P=brann_tull
+no-answer: P=isla_moor
+no-answer: P=peto_sand
+step: run suppose reed_letter --query 'culprit(ev_mill_fire, P)'
+no-answer: P=brann_tull
+no-answer: P=isla_moor
+no-answer: P=peto_sand
+step: run suppose reed_letter --query 'called_out(ev_last_bell, P)'
+no-answer: P=ash_morrel
+no-answer: P=ree_amble
+step: run suppose bell_ree --query 'called_out(ev_last_bell, P)'
+answer: P=ree_amble
+no-answer: P=ash_morrel

@@ -1,0 +1,7 @@
+@contribution
+title: After the Weir, by an agent
+author: agent:arn
+base: {HEAD}
+summary: Proposes that all three accounts of the Night of the Weir are the past.
+
+@continuity after_weir from trunk merges sank, fled, held

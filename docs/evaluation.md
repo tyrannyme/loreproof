@@ -183,3 +183,53 @@ Through the gate, on the demonstration world, a dry run with 1,000 combinations 
 - There is one clock per world, no counting or other aggregates, and integers are 64-bit, so a span of 10^24 years does not fit.
 - Above 4,096 combinations, reports about choices are approximate and say so.
 - Nothing here changes the first milestone's central finding. All of this checks the rules that were written.
+
+## A second benchmark: a large canon built from conflicting sources
+
+The system was next used on slices of a large, long-established body of lore (kept private; nothing of it is in this repository), chosen because each is hard in a different way: an event told by many in-world accounts that disagree, with no neutral record underneath; several mutually exclusive courses of events that are all held to have happened, after which one history continues; eras whose lengths are disputed; one being known under several names; and a change of description later explained in-world. Every formal fact was tied to a recorded source.
+
+**First pass** (five slices, about 185 facts, 26 accounts). Three slices fitted closely. The exercise found two defects, both fixed: a marking on an unknown was enforced only in the continuity that declared it, so an `unknowable` answer could be stated in a new branch; and a revision could quarantine an entry whose declarations it used. It also found four places where the model itself fell short.
+
+**What was added in response** (kernel specification 1.5, and the gate):
+
+| Where the model fell short | Addition |
+|---|---|
+| Accounts judged line by line all came out `open`, which is correct and useless | **Hypotheses**: `accounts` supposes each claim set true and reports which could be true at all, which pairs cannot be true together and why, and the families that can, grouped by dispute; `suppose` answers a question under a hypothesis. Nothing supposed enters canon. |
+| Branches that come back together; later canon placed in the shared trunk broke most branches | **Merged continuities**: a base, several strands, and only explicitly carried facts crossing into the history that continues |
+| One being under several names | **`same`** statements in the kernel, and `same` / `not same` lines in claim sets |
+| A year of an era assumed the length of every earlier era | **Offset terms**: a date relative to an unknown, and claim lines that may refer to canon's unknowns |
+
+**Second pass**, with those features, on the same material:
+
+| Measure | First pass | Second pass |
+|---|---|---|
+| Exclusive branches that stay consistent once later canon is stated | 2 of 7 | 7 of 7 |
+| Violations from stating every branch's outcome together | 567, across nine views | 63, all in the merged view |
+| Families of compatible accounts | found by hand-building a view per account | found by `accounts`: the same two main families, plus one the manual matrix had not examined |
+| A disputed duration that had been refuted only because an era length was assumed | refuted | open, as it should be |
+| An account that was open line by line and wrong as a whole | not detectable | tenable alone; clashes, with a certificate, with two other traditions' identities |
+
+**Evidence for the additions.**
+
+| Evidence | Result |
+|---|---|
+| Kernel 1.5 against the reference, fuzzed (measured twice) | 24,000 cases, zero disagreements |
+| Kernel against the reference's hand-worked cases (measured twice) | 293 of 293 |
+| Proof soundness with names and offsets, in the reference (measured once) | 15,002 certificates, about 191,000 witness and choice pairs, no counterexample |
+| `same` against textual replacement of one name by the other (measured once) | 3,000 views, identical |
+| Scenario suite (measured twice) | 218 of 218 rows across three sequences; the third, 54 scenarios on a world written for it, covers these four features |
+
+Every attempt in the third sequence to misuse a feature failed for the reason the specification gives, including settling an `unknowable` unknown by carrying it into a merged continuity and dodging a constraint by giving an entity a new name. The sequence also found defects in the first published build of these features: a hypothesis that fails for every candidate of an unknown was reported `unresolved`; three read commands did not read names through `same`; and the count of answers left out by a read command was not a count of answers. All are fixed.
+
+**What remains a matter of kind, not of features.**
+
+- The system can show that two accounts cannot both be true, with a certificate. It cannot say which is. Where a setting has only accounts and no record, that is the whole answer it can give.
+- A setting that holds a statement and its denial as jointly true in one history cannot be represented in one view. The system keeps them apart, in strands of a merged continuity or in separate hypotheses, and records that they clash. "All of the exclusive outcomes happened" is thereby avoided, not stated.
+- A being that is one with another and yet opposed to it, events before time began, and a text that describes what happened after it was written, are outside what a consistency checker can hold, except by exempting them from the rule they break.
+
+**What remains a matter of features.**
+
+- Families are exact only within a dispute of at most 16 claim sets (10 when identity lines are involved), and depend on how sources were divided into claim sets.
+- An identity can be asserted or denied, not left graded: there are no aspects, and no rebirth.
+- Nothing records that one statement was added to explain another, so an explanation that loses its object looks like any other stale entry.
+- The limits listed after the first milestone and the first benchmark still hold: enumerated choices, one writer, full re-evaluation, a word filter for telling rules, and above all that everything here checks the rules that were written.

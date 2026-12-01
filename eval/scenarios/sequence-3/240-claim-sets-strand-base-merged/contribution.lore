@@ -1,0 +1,11 @@
+@contribution
+title: The dirge and the ledger
+author: agent:arn
+base: {HEAD}
+summary: A dirge for Hale, sung where Hale drowned, and a ledger of the Reckoning in the history after the Weir.
+
+@claims sank_dirge in sank standing accurate
+died(hale_orrin, 200).
+
+@claims after_ledger in after standing unsettled
+attended(hale_orrin, ev_reckoning).

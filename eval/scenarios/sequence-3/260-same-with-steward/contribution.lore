@@ -1,0 +1,9 @@
+@contribution
+title: The salt widow
+author: agent:cato
+base: {HEAD}
+summary: The salt widow of the market songs is Corra Fenn.
+
+@in trunk
+entity salt_widow : person.
+same salt_widow = corra_fenn.

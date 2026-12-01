@@ -1,0 +1,12 @@
+@contribution
+title: What the Weir left behind
+author: agent:bex
+base: {HEAD}
+summary: Carries the lost bell from the drowning and Hale's road to the high moor from the flight.
+
+@in after
+mended(weir_gate, 210).
+@carry sank
+lost(weir_bell, 200).
+@carry fled
+travelled(hale_orrin, high_moor, 201).

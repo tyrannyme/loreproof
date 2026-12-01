@@ -1,0 +1,9 @@
+@contribution
+title: The far mark
+author: agent:dara
+base: {HEAD}
+summary: An event dated very far into the Lamp Reckoning.
+
+@in trunk
+entity ev_far_mark : event.
+happened(ev_far_mark, weir_hall, ?lamp_era + 9223372036854775800).

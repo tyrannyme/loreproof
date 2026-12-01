@@ -230,6 +230,9 @@ pub struct Built {
     pub reps: HashMap<String, String>,
     /// Each representative with its other names, in bytewise order (`View::aliases`).
     pub aka: BTreeMap<String, Vec<String>>,
+    /// Each representative whose class was first declared under another name, with that name: what output shows
+    /// (spec 12: an entity is shown under the name it was first declared with, followed by its other names).
+    pub display: HashMap<String, String>,
     /// What each statement added with `add_text` is, by its index there (a claim line supposed true, say); empty: "the
     /// fact being tested".
     pub labels: Vec<String>,
@@ -281,11 +284,20 @@ impl Built {
     /// `same` makes aliases, the kernel reads every name as its representative (kernel spec 2.6), so facts are also
     /// found by their text with representatives.
     pub fn view(&mut self) -> Result<View, loreproof_kernel::Error> {
+        let mut first: HashMap<String, usize> = HashMap::new();
+        for (k, l) in self.stmts.iter().enumerate() {
+            if let Stmt::Entity(e, _) = &l.stmt {
+                first.entry(e.clone()).or_insert(k);
+            }
+        }
         let v = kernel_view(std::mem::take(&mut self.stmts))?;
         for class in v.aliases() {
             self.aka.insert(class[0].to_string(), class[1..].iter().map(|s| s.to_string()).collect());
             for n in &class[1..] {
                 self.reps.insert(n.to_string(), class[0].to_string());
+            }
+            if let Some(f) = class.iter().min_by_key(|n| first.get(**n).copied().unwrap_or(usize::MAX)).filter(|f| **f != class[0]) {
+                self.display.insert(class[0].to_string(), f.to_string());
             }
         }
         if !self.reps.is_empty() {
@@ -309,16 +321,58 @@ impl Built {
     pub fn rep_text(&self, atom: &str) -> String {
         rep_atom(atom, &|n| self.rep(n).to_string())
     }
+    /// Every name of an entity's class: the one it was first declared with, then the others in bytewise order.
+    pub fn names_of(&self, name: &str) -> Vec<String> {
+        let r = self.rep(name);
+        let lead = self.display.get(r).map_or(r, String::as_str);
+        let mut all: Vec<String> = vec![lead.to_string()];
+        all.extend(
+            std::iter::once(r).chain(self.aka.get(r).into_iter().flatten().map(String::as_str)).filter(|n| *n != lead).map(str::to_string),
+        );
+        all
+    }
     /// "corin (also known as vell)" for a name with other names, else the name.
     pub fn known_as(&self, name: &str) -> String {
-        let r = self.rep(name);
-        let mut all: Vec<&str> = std::iter::once(r).chain(self.aka.get(r).into_iter().flatten().map(String::as_str)).collect();
-        all.retain(|n| *n != name);
+        let mut all = self.names_of(name);
+        all.retain(|n| n != name);
         if all.is_empty() {
             name.to_string()
         } else {
             format!("{name} (also known as {})", all.join(", "))
         }
+    }
+    /// The name an entity is shown under: the one its class was first declared with (spec 12).
+    pub fn shown_name<'a>(&'a self, name: &'a str) -> &'a str {
+        let r = self.rep(name);
+        self.display.get(r).map_or(r, String::as_str)
+    }
+    /// Text from the kernel's view (atoms, guards, bindings, with every entity as its representative) with every
+    /// representative shown under the name its class was first declared with. Only whole names outside a predicate's
+    /// position are replaced, so predicate names and unknowns are left alone.
+    pub fn shown(&self, text: &str) -> String {
+        if self.display.is_empty() {
+            return text.to_string();
+        }
+        let b = text.as_bytes();
+        let (mut out, mut i, mut copied) = (String::with_capacity(text.len()), 0, 0);
+        let word = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+        while i < b.len() {
+            if b[i].is_ascii_lowercase() && (i == 0 || !(word(b[i - 1]) || b[i - 1] == b'?')) {
+                let start = i;
+                while i < b.len() && word(b[i]) {
+                    i += 1;
+                }
+                if let Some(d) = self.display.get(&text[start..i]).filter(|_| b.get(i) != Some(&b'(')) {
+                    out.push_str(&text[copied..start]);
+                    out.push_str(d);
+                    copied = i;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        out.push_str(&text[copied..]);
+        out
     }
 }
 
@@ -466,15 +520,20 @@ impl Canon {
 
     /// Statements in a continuity's view: indices into `stmts`.
     pub fn stmts_in(&self, cont: &str) -> Vec<usize> {
+        self.stmts_of(cont, false)
+    }
+
+    /// Statements in a continuity's view; with `as_retired`, also those of entries retired with their continuity: the
+    /// view a retired continuity had, which is what happened there (spec 17).
+    fn stmts_of(&self, cont: &str, as_retired: bool) -> Vec<usize> {
         let chain = self.chain(cont);
         let ex = self.exclusions(&chain);
+        let live = |o: u32| self.status(o).in_view() || (as_retired && self.status(o) == Status::Retired);
         (0..self.stmts.len())
             .filter(|&i| {
                 let s = &self.stmts[i];
                 let Some(h) = chain.iter().position(|c| *c == s.cont) else { return false };
-                s.retracted.is_none()
-                    && self.status(s.owner).in_view()
-                    && !(matches!(s.src.stmt, Stmt::Fact(_)) && Self::excluded(&ex, h, &s.src.text))
+                s.retracted.is_none() && live(s.owner) && !(matches!(s.src.stmt, Stmt::Fact(_)) && Self::excluded(&ex, h, &s.src.text))
             })
             .collect()
     }
@@ -935,12 +994,10 @@ impl Canon {
         })
     }
 
-    /// The canonical texts of the statements in strand `e`'s view; empty when it is retired.
-    fn strand_view(&self, e: &str) -> BTreeSet<&str> {
-        if self.retired(e) {
-            return BTreeSet::new();
-        }
-        self.stmts_in(e).into_iter().map(|i| self.stmts[i].src.text.as_str()).collect()
+    /// The statements of strand `e`'s view (indices into `stmts`). A retired strand keeps its facts: it is closed to
+    /// contributions and no longer checked, but it remains what happened (spec 17).
+    fn strand_stmts(&self, e: &str) -> Vec<usize> {
+        self.stmts_of(e, self.retired(e))
     }
 
     /// The carried facts that are no longer the strand's (spec 17), with why: each statement index into `stmts` of a
@@ -951,9 +1008,10 @@ impl Canon {
     pub fn broken_carries(&self) -> Vec<(usize, String)> {
         let mut out = vec![];
         let mut views: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
-        let mut decls: BTreeMap<String, (BTreeMap<String, String>, BTreeSet<String>)> = BTreeMap::new();
-        let mut decls_of = |c: &str| -> (BTreeMap<String, String>, BTreeSet<String>) {
-            decls.entry(c.to_string()).or_insert_with(|| self.declarations(c)).clone()
+        let mut decls: BTreeMap<String, Decls> = BTreeMap::new();
+        let mut decls_of = |c: &str, strand: bool| -> Decls {
+            let k = format!("{c}{}", if strand { " strand" } else { "" });
+            decls.entry(k).or_insert_with(|| self.declarations(&if strand { self.strand_stmts(c) } else { self.stmts_in(c) }, c)).clone()
         };
         for (i, s) in self.stmts.iter().enumerate() {
             let Some(e) = &s.carried else { continue };
@@ -961,12 +1019,14 @@ impl Canon {
                 continue;
             }
             let Stmt::Fact(a) = &s.src.stmt else { continue };
-            let view = views.entry(e.clone()).or_insert_with(|| self.strand_view(e));
+            let view = views
+                .entry(e.clone())
+                .or_insert_with(|| self.strand_stmts(e).into_iter().map(|k| self.stmts[k].src.text.as_str()).collect());
             if !view.contains(s.src.text.as_str()) {
                 out.push((i, format!("{} is not in the view of {e}: {}", s.src.text, self.why_gone(e, &s.src.text))));
                 continue;
             }
-            let ((mu, me), (eu, _)) = (decls_of(&s.cont), decls_of(e));
+            let ((mu, me, mc), (eu, _, ec)) = (decls_of(&s.cont, false), decls_of(e, true));
             for t in &a.args {
                 let why = match t {
                     Term::Sym(u) | Term::Off(u, _) => match (mu.get(u), eu.get(u)) {
@@ -984,6 +1044,31 @@ impl Canon {
                         "it names {x}, which the view of {} does not declare; declare it there (entity {x} : ...) before carrying a fact about it",
                         s.cont
                     ),
+                    // The names joined with it must be the same in both views, so that it denotes in the merged
+                    // continuity what it denotes in the strand.
+                    Term::Ent(x) if mc.get(x) != ec.get(x) => {
+                        let one = |c: &BTreeMap<String, BTreeSet<String>>| c.get(x).cloned().unwrap_or_else(|| BTreeSet::from([x.clone()]));
+                        let (m, e2) = (one(&mc), one(&ec));
+                        let add: Vec<String> = e2.difference(&m).map(|y| format!("same {x} = {y}.")).collect();
+                        let extra: Vec<&String> = m.difference(&e2).collect();
+                        let mut fix = vec![];
+                        if !add.is_empty() {
+                            fix.push(format!("add {} to {}", add.join(" "), s.cont));
+                        }
+                        if !extra.is_empty() {
+                            fix.push(format!(
+                                "{} joins it with {} and {e} does not",
+                                s.cont,
+                                extra.iter().map(|y| y.as_str()).collect::<Vec<_>>().join(", ")
+                            ));
+                        }
+                        format!(
+                            "it names {x}, and the same statements that bear on {x} differ between {e} and {}: {}; a carried fact must denote in {} what it denotes in {e}",
+                            s.cont,
+                            fix.join("; "),
+                            s.cont
+                        )
+                    }
                     _ => continue,
                 };
                 out.push((i, format!("{} cannot be carried from {e} into {}: {why}", s.src.text, s.cont)));
@@ -993,11 +1078,12 @@ impl Canon {
         out
     }
 
-    /// The unknowns and choices declared in a continuity's view, with their declarations' texts, and the entities it
-    /// declares (continuities and claim sets included).
-    fn declarations(&self, cont: &str) -> (BTreeMap<String, String>, BTreeSet<String>) {
+    /// The unknowns and choices declared by some statements of a continuity's view, with their declarations' texts; the
+    /// entities they declare (with every continuity and the claim sets of `cont`); and for each name that their `same`
+    /// statements join with another, every name of its class.
+    fn declarations(&self, stmts: &[usize], cont: &str) -> Decls {
         let (mut us, mut es) = (BTreeMap::new(), BTreeSet::new());
-        for i in self.stmts_in(cont) {
+        for &i in stmts {
             match &self.stmts[i].src.stmt {
                 Stmt::Symbol(u, ..) => _ = us.insert(u.clone(), self.stmts[i].src.text.clone()),
                 Stmt::Entity(x, _) => _ = es.insert(x.clone()),
@@ -1006,15 +1092,18 @@ impl Canon {
         }
         es.extend(self.conts.iter().map(|c| c.name.clone()));
         es.extend(self.claimsets_in(cont).into_iter().map(|i| self.claimsets[i].name.clone()));
-        (us, es)
+        let reps = representatives(stmts.iter().map(|&i| &self.stmts[i].src.stmt));
+        let mut classes: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (n, r) in &reps {
+            classes.entry(r.clone()).or_default().insert(n.clone());
+        }
+        let joined = reps.iter().filter_map(|(n, r)| classes.get(r).map(|c| (n.clone(), c.clone()))).collect();
+        (us, es, joined)
     }
 
-    /// Why a statement text is not in strand `e`'s view: the strand retired, the statement retracted or its entry out
-    /// of view, or an exclusion.
+    /// Why a statement text is not in strand `e`'s view: the statement retracted or its entry out of view, or an
+    /// exclusion.
     fn why_gone(&self, e: &str, text: &str) -> String {
-        if let Some(r) = self.cont(e).and_then(|x| x.retired) {
-            return format!("{e} was retired by entry {r}");
-        }
         let chain = self.chain(e);
         let held: Vec<&CStmt> = self.stmts.iter().filter(|s| s.src.text == text && chain.contains(&s.cont)).collect();
         if let Some(s) = held.iter().find(|s| s.retracted.is_none() && !self.status(s.owner).in_view()) {
@@ -1046,6 +1135,10 @@ impl Canon {
         !conts.is_empty() && conts.iter().all(|c| self.retired(c)) && !self.tellings.iter().any(|t| t.owner == o)
     }
 }
+
+/// What a view declares (`Canon::declarations`): unknowns and choices with their declarations' texts, entities, and
+/// the class of every name that `same` joins with another.
+type Decls = (BTreeMap<String, String>, BTreeSet<String>, BTreeMap<String, BTreeSet<String>>);
 
 /// Whether a statement may be placed in a continuity (spec 3): global statements only in trunk, and no constraint
 /// named like an expectation.

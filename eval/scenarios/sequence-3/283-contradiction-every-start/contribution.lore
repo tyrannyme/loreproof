@@ -1,0 +1,8 @@
+@contribution
+title: Bryn at the Lamp Fair
+author: agent:dara
+base: {HEAD}
+summary: Bryn Alder at the Lamp Fair.
+
+@in trunk
+attended(bryn_alder, ev_lamp_fair).

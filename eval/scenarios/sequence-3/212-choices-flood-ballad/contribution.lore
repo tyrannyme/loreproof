@@ -1,0 +1,11 @@
+@contribution
+title: Floods of 175
+author: agent:cato
+base: {HEAD}
+summary: A ballad that the fen road flooded in 175, and a tale that the salt flat did.
+
+@claims flood_ballad in trunk standing unsettled
+flooded(fen_road, 175).
+
+@claims drought_tale in trunk standing unsettled
+flooded(salt_flat, 175).

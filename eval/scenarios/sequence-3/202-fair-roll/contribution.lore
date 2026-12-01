@@ -1,0 +1,8 @@
+@contribution
+title: The roll of the Spring Fair
+author: agent:bex
+base: {HEAD}
+summary: A fair roll that puts Kell Varo at the Spring Fair of 120.
+
+@claims fair_roll in trunk standing unsettled
+attended(kell_varo, ev_spring_fair).

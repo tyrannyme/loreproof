@@ -1,0 +1,8 @@
+@contribution
+title: The moot before the fair
+author: agent:bex
+base: {HEAD}
+summary: A story that relies on the Tide Moot coming before the Lamp Fair.
+
+@expect trunk
+not earlier(ev_lamp_fair, ev_tide_moot).

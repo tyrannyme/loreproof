@@ -43,7 +43,7 @@ Rules and constraints apply to every continuity. A fact not stated is unknown, n
 
 ### Dates relative to an unknown: `?u + n`
 
-A source that dates events by an era whose start nobody recorded gives each date as an offset from an unknown: `?tides + 40` is year 40 of the reckoning. Offset terms go in facts, `before` facts and expectations, never on an entity-valued unknown. Whatever hangs on `?tides` hangs on `?tides + 40` too, and what follows from its range is proved.
+A source that dates events by an era whose start nobody recorded gives each date as an offset from an unknown: `?tides + 40` is year 40 of the reckoning. Offset terms go in facts, `before` facts, expectations and claim lines, never on an entity-valued unknown. Whatever hangs on `?tides` hangs on `?tides + 40` too, and what follows from its range is proved.
 
 <!-- example tides.lore: check 0 -->
 ```lore
@@ -80,7 +80,7 @@ attended(grey_cantor, ev_masque).
 same grey_cantor = anselm_crane.
 ```
 
-Rejected: the kernel reads every name as the bytewise smallest of its class, so the report shows `dead_actor(anselm_crane,371)`, the fact `written attended(grey_cantor,ev_masque)`, and `names joined: anselm_crane and grey_cantor are one`. `brief`, `explain`, `vocab` and `history` show an entity's other names.
+Rejected: the report shows `dead_actor(anselm_crane,371)`, the fact `written attended(grey_cantor,ev_masque)`, and `names joined: anselm_crane and grey_cantor are one`. Output shows a thing under the name it was first declared with, then its other names. Every read command reads the names you give through `same`: any name gets one answer.
 
 ### Moments: why a state at an in-between year is not found
 
@@ -116,7 +116,7 @@ loreproof telling ondermere
 - `query 'BODY'` answers a rule body (`--prove` for certificates); `explain` shows why an atom holds, `why-not` the first failing condition of each rule, `prove` a certificate.
 - `diff C`: what branch `C` excludes and adds. `history`: who decided each statement, when, and what retracted it.
 
-The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns and choices: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range never matters). What holds for some values only is left out, counted, with what it hangs on. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
+The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns and choices: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range never matters). What holds for some values only is left out, counted, with what it hangs on. The count is of distinct answers (`?tides+40` is one, however many years it may be); one that holds for no value is not counted. `query`, `brief` and `explain` agree. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
 
 ## A contribution
 
@@ -428,8 +428,8 @@ In trunk, `seen(isel, ferrow, 95)` is rejected in `under`, where Isel drowned; i
 A merged continuity cannot hold a fact and its denial. Carrying both crossings is rejected by `one_bank`, each fact marked `carried from east` or `carried from west`; they stay in their strands.
 
 - Creating one is the owner's (class C); carrying needs a steward (B), and a carried fact is also classed as a fact added to `M`.
-- A carried fact stays the strand's: if it leaves the strand's view (retracted, quarantined, excluded, or the strand retired), the entry that carried it is quarantined in `M`.
-- A carried fact's unknown must be declared in `M` exactly as in the strand, marking included, so its protection follows it; its entities must be declared in `M`.
+- A carried fact stays the strand's: if it leaves the strand's view (retracted, quarantined or excluded there), the entry that carried it is quarantined in `M`. Retiring the strand does not: it remains what happened, and what was carried stands.
+- A carried fact's unknown must be declared in `M` exactly as in the strand, marking included, so its protection follows it; its entities must be declared in `M`, with the same `same` statements as in the strand. Otherwise the carry is rejected, naming what to add.
 - `M`'s view states `merges(M, E)` for each strand; `in_continuity` covers `M` and its ancestors, not the strands, and so do inherited claim sets.
 - `M` may have branches, and be the base or a strand of another merged continuity. `diff` lists what it carries.
 
@@ -494,7 +494,9 @@ holds_belief(ezra_holm, ezra_belief, 405).
 claim_from(ezra_belief, 405).
 ```
 
-A claim set may hold `same e1 = e2.`: its source takes two names for one being. Alone the line has no status (`identity`); it takes effect when the claim set is supposed.
+A claim set may hold `same e1 = e2.`: its source takes two names for one being. Alone the line has no status (`identity`); it takes effect when the claim set is supposed. `not same e1 = e2.` denies it: `refuted` when canon states the identity; otherwise it makes any hypothesis that joins the two names untenable.
+
+A claim line may mention canon's unknowns and choices, with offsets (a claim set declares none): `happened(ev_tide_flood, saltgate, ?tides + 40).`, or a period's length as `before` lines. It is `entailed` or `refuted` only if that holds for every admissible value; otherwise `open`, naming the unknowns. It never constrains them.
 
 ## Supposing an account true
 
@@ -506,7 +508,7 @@ loreproof suppose ondermere testimony_of_vey chronicle_of_aumery
 loreproof suppose ondermere lantern_whisper --query 'culprit(ev_burning, P)'
 ```
 
-A *hypothesis* is the view with the claim sets' lines added as if asserted: facts, `same` lines, `not` lines and derived lines as requirements, `or` and `if` lines by trying their cases (at most 64). It lasts one command and never enters canon. `tenable` means some witness leaves no contradiction under every reachable choice combination; `missing` violations are listed as unsupported. `untenable` is `proved under the hypothesis` with a certificate, `checked` without one, `unresolved` when the search ran out, with the lines responsible. Here the chronicle cannot be true even alone: it puts Anselm at an installation in 309, after he died; supposed with the testimony it clashes with the testimony's own `died(anselm_crane,301)` too, while the testimony can be true with every other account. `accounts` lists each claim set, the pairs that cannot be true together, and the *families*, the largest sets that can (exact up to 16 claim sets). Every line of `suppose` says it holds under the hypothesis; nothing says which tenable account is true.
+A *hypothesis* is the view with the claim sets' lines added as if asserted: facts, `same` lines, `not` lines and derived lines as requirements, `or` and `if` lines by trying their cases (at most 64). It lasts one command and never enters canon. `tenable` means some witness leaves no contradiction under every reachable choice combination; `missing` violations are listed as unsupported. `untenable` is `proved under the hypothesis` with a certificate; `checked` when a contradiction holds whatever the witness, or every combination of candidates of the entity-valued unknowns it hangs on (at most 4,096) ends in one; `unresolved` only when the search ran out first. The lines responsible are those in any contradiction, across all cases tried. Here the chronicle cannot be true even alone: it puts Anselm at an installation in 309, after he died; supposed with the testimony it clashes with the testimony's own `died(anselm_crane,301)` too, while the testimony can be true with every other account. `accounts` lists each claim set, the pairs that cannot be true together, and the *families*, the largest sets that can, per *dispute*: claim sets grouped by the clashes that connect them, each dispute's families apart; claim sets that clash with nothing are listed once. Families are exact while a dispute has at most 16 claim sets (10 with identity lines). The grouping depends on how sources were divided into claim sets: one document per claim set reads best. Every line of `suppose` says it holds under the hypothesis; nothing says which tenable account is true.
 
 `mistaken` is also supported by a claim set untenable as a whole with a certificate, even when no line alone is refuted.
 

@@ -1,0 +1,9 @@
+@contribution
+title: The hooded reeve
+author: agent:dara
+base: {HEAD}
+summary: A hooded reeve takes the reeve's chair in 130.
+
+@in trunk
+entity hooded_reeve : person.
+seated(reeve_chair, hooded_reeve, 130).

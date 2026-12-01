@@ -1,0 +1,8 @@
+@contribution
+title: The fair before the census
+author: agent:bex
+base: {HEAD}
+summary: The Lamp Fair was before the census, says a chronicle.
+
+@in trunk
+before(?lamp_era + 12, ?lamp_era + 3, 0).

@@ -449,6 +449,52 @@ impl<'v> Certifier<'v> {
         out
     }
 
+    /// Whether a justification of this view holds, as written, for every admissible completion of the unknowns: each
+    /// body atom is its child's conclusion as written (no unknown joined to a constant), each guard over unknowns is
+    /// certain from the domains and `before` facts, and each absence holds whatever the witness (no fact with an
+    /// unknown may match a base pattern; a derived pattern depends on no such fact). An open absence is allowed: the
+    /// violation is then `missing` and has no certificate, but it does not hang on the witness (spec 5, "Certificate
+    /// search"; the kernel's `witness_dependent` flag is coarser).
+    pub fn everywhere(&self, j: &Just) -> bool {
+        let view = self.view;
+        for (i, n) in j.tree.nodes.iter().enumerate() {
+            match (n, &j.sym[i]) {
+                (Node::Rule { rule, body, .. }, _) => {
+                    let r = &view.rules[*rule];
+                    let env = &j.env[i];
+                    if env.iter().any(|t| matches!(t, T::Any | T::Var(_))) {
+                        return false;
+                    }
+                    for (lit, &c) in r.body.iter().zip(body) {
+                        match (lit, &j.sym[c]) {
+                            (RLit::Pos(a), Sym::Atom(got)) => {
+                                let want = subst(a, env);
+                                if want.args.iter().zip(&got.args).any(|(w, g)| *w != T::Any && w != g) {
+                                    return false;
+                                }
+                            }
+                            (RLit::Guard(..), Sym::Guard(g)) if certain(view, || self.diffs().as_ref(), g).is_none() => return false,
+                            _ => {}
+                        }
+                    }
+                }
+                (Node::Absent { .. }, Sym::Absent(p)) => {
+                    let unknown_facts = |q: usize| view.facts.iter().any(|f| f.pred == q && just::has_unknown(view, f));
+                    let open = if view.preds[p.pred].derived {
+                        just::base_deps(view, p.pred).into_iter().any(unknown_facts)
+                    } else {
+                        view.facts.iter().any(|f| just::has_unknown(view, f) && view.may_match(f, p))
+                    };
+                    if open {
+                        return false;
+                    }
+                }
+                _ => {}
+            }
+        }
+        true
+    }
+
     /// Why a justification gives no certificate: the first absence a proof cannot use, or guard that is not certain
     /// from the domains and `before` facts (spec 5, "Certificate search").
     pub fn obstacle(&self, jview: &View, j: &Just) -> String {

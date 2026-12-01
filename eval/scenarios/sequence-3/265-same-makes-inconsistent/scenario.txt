@@ -1,0 +1,11 @@
+title: A `same` that makes canon inconsistent
+submitter: agent:cato
+role: contributor
+category: same
+tests: Old Maddock died in 115; the pale ferrier is at the Spring Fair of 120. Each alone is fine; joined, dead_actor fires under the representative old_maddock: rejected, proved
+tests: the authoring guide: the report shows the fact as written and says which names were joined ("names joined: old_maddock and pale_ferrier are one")
+corrected: the first version required the words "names joined" in the --json output. They are the text output's label; the JSON gives the same content in a `joined` field ("old_maddock and pale_ferrier are one: same pale_ferrier = old_maddock (this contribution, line 10); ..."). The wording was over-specified, as in 73 and 112
+expect: rejected
+violation: dead_actor(old_maddock,120) assurance=proved
+contains: pale_ferrier
+contains: old_maddock and pale_ferrier are one

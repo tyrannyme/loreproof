@@ -1,0 +1,11 @@
+@contribution
+title: The lamp chronicle
+author: agent:cato
+base: {HEAD}
+summary: A chronicle that dates by the Lamp Reckoning.
+
+@claims lamp_chronicle in trunk standing unsettled
+happened(ev_lamp_census, weir_hall, ?lamp_era + 3).
+died(bel_carrow, ?lamp_era - 70).
+died(wenna_sallow, ?lamp_era - 60).
+died(corra_fenn, ?lamp_era - 50).

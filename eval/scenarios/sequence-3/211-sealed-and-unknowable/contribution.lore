@@ -1,0 +1,29 @@
+@contribution
+title: Mill-fire talk and the last bell
+author: agent:bex
+base: {HEAD}
+summary: Rumours naming each suspect of the mill fire, denials of each, and two tales of who spoke at the last bell.
+
+@claims rumour_brann in trunk standing unsettled
+culprit(ev_mill_fire, brann_tull).
+
+@claims rumour_isla in trunk standing unsettled
+culprit(ev_mill_fire, isla_moor).
+
+@claims rumour_peto in trunk standing unsettled
+culprit(ev_mill_fire, peto_sand).
+
+@claims denial_brann in trunk standing unsettled
+not culprit(ev_mill_fire, brann_tull).
+
+@claims denial_isla in trunk standing unsettled
+not culprit(ev_mill_fire, isla_moor).
+
+@claims denial_peto in trunk standing unsettled
+not culprit(ev_mill_fire, peto_sand).
+
+@claims bell_ash in trunk standing unsettled
+called_out(ev_last_bell, ash_morrel).
+
+@claims bell_ree in trunk standing unsettled
+called_out(ev_last_bell, ree_amble).

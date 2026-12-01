@@ -1,0 +1,18 @@
+title: A carried fact that mentions a sealed unknown
+submitter: agent:dara
+role: contributor
+category: merged
+tests: section 5 item 4: a marking protects the unknown in every continuity whose view contains it. The authoring guide: a carried fact's unknown "must be declared in M exactly as in the strand, marking included, so its protection follows it". Declared without the marking, the carry is rejected (dry run)
+tests: declared `sealed` as in fled: class B (carrying; a sealed declaration; a fact mentioning a sealed unknown); accepted on a steward's approval, and the unknown is sealed in after
+note: the dry run is an attempt to get something past the checker: carrying a mystery into a view where it is no longer protected
+depends: 231
+step: check unmarked.lore
+expect: rejected
+step: submit contribution.lore --as agent:dara
+expect: pending-steward
+class: B
+step: review approve --as steward:ivo
+expect: accepted
+step: run unknowns --in after
+contains: ?gate_opener
+contains: sealed

@@ -1,0 +1,8 @@
+@contribution
+title: The gate was never mended
+author: agent:dara
+base: {HEAD}
+summary: Retracts the mending of the weir gate in 202 from the hold.
+
+@retract held
+mended(weir_gate, 202).

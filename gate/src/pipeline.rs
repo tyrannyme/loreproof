@@ -597,6 +597,17 @@ fn rejected(head: u32, class: Class, reasons: Vec<Reason>) -> Outcome {
 }
 
 /// Verifies a contribution against the world (spec 4 to 9).
+/// Undoes the revision loop's last quarantine (spec 9): restores every status and the list of quarantined entries as
+/// they were before it, and keeps that entry, which the contribution's own statements need.
+fn undo_quarantine(u: (u32, Vec<Status>, usize), cand: &mut Canon, quarantined: &mut Vec<Affected>, kept: &mut BTreeSet<u32>) {
+    let (q, statuses, n) = u;
+    for (e, st) in cand.entries.iter_mut().zip(statuses) {
+        e.status = st;
+    }
+    quarantined.truncate(n);
+    kept.insert(q);
+}
+
 pub fn run(world: &World, input: Input) -> Outcome {
     let head = world.canon.head();
     let me = head + 1;
@@ -748,7 +759,15 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     Problem { line: if st.owner == me { st.src.line } else { 0 }, message }
                 })
                 .collect();
+            // A carried fact of this contribution that breaks only because the loop just quarantined the entry that
+            // declares what it names (spec 17: a carried fact may mention only what the merged view declares) is the
+            // same case as a statement that no longer loads: that quarantine is undone and the entry kept, so that
+            // the violations themselves are reported.
             if !own.is_empty() {
+                if let Some(u) = undo.take() {
+                    undo_quarantine(u, &mut cand, &mut quarantined, &mut kept);
+                    continue 'outer;
+                }
                 out.problems.extend(own);
                 return out;
             }
@@ -785,12 +804,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     continue 'outer;
                 }
                 Err(Fail::Other(..) | Fail::Own(_)) if undo.is_some() => {
-                    let (q, statuses, n) = undo.take().expect("a quarantine to undo");
-                    for (e, st) in cand.entries.iter_mut().zip(statuses) {
-                        e.status = st;
-                    }
-                    quarantined.truncate(n);
-                    kept.insert(q);
+                    undo_quarantine(undo.take().expect("a quarantine to undo"), &mut cand, &mut quarantined, &mut kept);
                     continue 'outer;
                 }
                 Err(Fail::Other(_, msg) | Fail::Own(msg)) => {

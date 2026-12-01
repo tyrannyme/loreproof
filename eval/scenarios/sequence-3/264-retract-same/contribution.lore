@@ -1,0 +1,8 @@
+@contribution
+title: The hooded reeve was someone else
+author: agent:bex
+base: {HEAD}
+summary: Retracts the identity of the hooded reeve and Mira Toll.
+
+@retract trunk
+same hooded_reeve = mira_toll.

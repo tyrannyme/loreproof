@@ -3,7 +3,7 @@
 //! unknowns by name. The kernel's `written` forms keep only the unknowns that the rule text itself contains; a
 //! variable bound from a fact such as `happened(e, p, ?t)` still carries the witness value there, so the gate
 //! substitutes the symbolic binding instead. No output presents a witness value as a fact (system spec 5).
-use loreproof_kernel::check::{RAtom, RLit, View, T};
+use loreproof_kernel::check::{RAtom, RLit, Ty, View, T};
 use loreproof_kernel::justify::Guard;
 use loreproof_kernel::syntax::Stmt;
 use loreproof_kernel::{Checked, Error, Flags, Justifier, Model, Node, Tree, Violation};
@@ -444,10 +444,12 @@ pub fn resolve(view: &View, a: &loreproof_kernel::syntax::Atom) -> Option<RAtom>
     if cols.len() != a.args.len() {
         return None;
     }
+    // An entity of the column's sort, an integer in a numeric column, an unknown or choice of the column's type (with
+    // an offset only when numeric): the kernel's typing of a fact (kernel spec 2.3, 2.7 item 3).
     let args = a.args.iter().zip(cols).map(|(t, ty)| match t {
-        Term::Ent(e) if !ty.numeric() => view.ent(e).map(|x| T::Const(x as i64)),
+        Term::Ent(e) => view.ent(e).filter(|&x| Ty::Sort(view.ents[x].1) == *ty).map(|x| T::Const(x as i64)),
         Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
-        Term::Sym(u) => view.sym(u).map(|k| T::Sym(k, 0)),
+        Term::Sym(u) => view.sym(u).filter(|&k| view.syms[k].ty == *ty).map(|k| T::Sym(k, 0)),
         Term::Off(u, n) if ty.numeric() => view.sym(u).filter(|&k| view.syms[k].ty == *ty).map(|k| T::Sym(k, *n)),
         _ => None,
     });

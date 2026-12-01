@@ -1,0 +1,17 @@
+title: Carrying facts that are in the strands' views
+submitter: agent:bex
+role: contributor
+category: merged
+tests: section 17 and 7: each carried fact is in its strand's view (lost(weir_bell,200) in sank, travelled(hale_orrin,high_moor,201) in fled); carrying needs a steward (class B). In `after`, Hale travels in 201 and nothing says Hale died, so it is consistent
+tests: after approval, both facts are in after's view and still only in their own strand
+depends: 231
+expect: pending-steward
+class: B
+step: review approve --as steward:hesk
+expect: accepted
+step: run query 'lost(weir_bell, T)' --in after
+answer: T=200
+step: run query 'travelled(hale_orrin, high_moor, T)' --in after
+answer: T=201
+step: run query 'lost(weir_bell, T)' --in fled
+answers: 0

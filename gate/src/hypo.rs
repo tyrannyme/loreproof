@@ -22,7 +22,7 @@ use crate::prover::Certifier;
 use crate::report::{self, VDiag};
 use crate::search::Search;
 use loreproof_kernel::check::View;
-use loreproof_kernel::syntax::Atom;
+use loreproof_kernel::syntax::{Atom, Lit, Stmt, Term};
 use loreproof_kernel::{Model, Node, Violation};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -93,6 +93,8 @@ struct Case {
     unsupported: Vec<String>,
     witness: Witness,
     proved_under: Option<String>,
+    /// For a case untenable by cases: which unknowns' candidates were tried.
+    note: String,
 }
 
 /// Whether claim sets can be true together, as `suppose` and `accounts` report it (spec 16).
@@ -239,6 +241,13 @@ impl<'c> Space<'c> {
                         sp.monotone = false;
                         adds.fixed.push(Add { text: format!("same {a} = {b}."), line: k });
                     }
+                    // A denial of identity is a requirement that the two names are not one: any hypothesis that joins
+                    // them violates it (spec 6).
+                    Claim::NotSame(a, b) => {
+                        let name = format!("{prefix}{}", sp.reqs.len() + 1);
+                        sp.reqs.insert(name.clone(), k);
+                        adds.fixed.push(Add { text: format!("constraint {name}() :- {a} = {b}."), line: k });
+                    }
                     Claim::Or(xs) => {
                         let cases = xs.iter().map(|a| stmt(&mut sp, a, true)).collect();
                         adds.cases.push(cases);
@@ -346,6 +355,9 @@ impl<'c> Space<'c> {
         t.certificates.sort();
         t.certificates.dedup();
         t.lines = lines.into_iter().map(|i| self.lines[i].clone()).collect();
+        let mut notes: Vec<&str> = cases.iter().map(|c| c.note.as_str()).filter(|n| !n.is_empty()).collect();
+        notes.dedup();
+        t.note = notes.join("; ");
         if weakest == "unresolved" {
             t.note = format!(
                 "no witness without a contradiction was found within {} kernel checks (--search-budget): not a proof that the claim sets cannot be true together",
@@ -409,6 +421,7 @@ impl<'c> Space<'c> {
             unsupported: vec![],
             witness: witness.clone(),
             proved_under: None,
+            note: String::new(),
         };
         let mut seen: BTreeSet<String> = BTreeSet::new();
         // The claim lines behind each contradiction, in the order of `c.contradictions`.
@@ -424,7 +437,7 @@ impl<'c> Space<'c> {
                 }
                 if just::contradiction(m, v) {
                     let j = just::justify(m, v.pred, v.row);
-                    responsible.push(self.responsible(&built, &view, &j, &origin, adds));
+                    responsible.push(self.responsible(&view, &j, &|t| extra_of(&built, t, &origin), adds));
                     if d.proved_under.is_some() && c.proved_under.is_none() {
                         c.proved_under = d.proved_under.as_ref().map(report::assignment_text);
                     }
@@ -470,12 +483,144 @@ impl<'c> Space<'c> {
             kept[k - 1]
         });
         c.unsupported.sort();
+        if search && c.assurance == "unresolved" {
+            self.by_cases(&view, &texts, &origin, adds, &mut c).map_err(kerr)?;
+        }
         Ok(c)
     }
 
-    /// The claim lines a contradiction rests on: the supposed facts among its sources, the requirement it violates,
-    /// and the identity lines that join a name it is about.
-    fn responsible(&self, built: &Built, view: &View, j: &just::Just, origin: &[usize], adds: &[&Add]) -> BTreeSet<usize> {
+    /// A case that the witness search found untenable without covering it (spec 16): every combination of candidates
+    /// of the entity-valued unknowns its contradictions hang on is tried, each unknown read as that candidate, at most
+    /// `MAX_SPLIT` combinations. One that has a witness free of contradictions makes the case tenable. When each ends in
+    /// a contradiction that hangs on nothing left open, or has a certificate, the case is untenable, `checked`, and
+    /// the lines responsible are those of every combination's contradictions. Otherwise it stays `unresolved`. The
+    /// combinations are tried in the order of the candidates as declared, so nothing depends on any stored witness.
+    fn by_cases(
+        &self,
+        view: &View,
+        texts: &[String],
+        origin: &[usize],
+        adds: &[&Add],
+        c: &mut Case,
+    ) -> Result<(), loreproof_kernel::Error> {
+        let entity_unknown = |n: &str| {
+            view.sym(n)
+                .is_some_and(|k| !crate::open::is_choice(view, k) && matches!(view.syms[k].dom, loreproof_kernel::check::Dom::Set(_)))
+        };
+        let first: BTreeSet<String> =
+            c.contradictions.iter().flat_map(|d| d.hangs_on.iter().cloned()).filter(|n| entity_unknown(n)).collect();
+        if first.is_empty() {
+            return Ok(());
+        }
+        let candidates = |n: &str| -> Vec<String> {
+            let k = view.sym(n).expect("a declared unknown");
+            view.syms[k].dom.values().into_iter().map(|v| view.val(view.syms[k].ty, v)).collect()
+        };
+        // A worklist of partial assignments; each is split on the unknowns its contradictions still hang on.
+        let mut todo: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
+        let mut split: Vec<String> = first.into_iter().collect();
+        let (mut tried, mut lines, mut closed) = (0usize, BTreeSet::new(), vec![]);
+        while let Some(fixed) = todo.pop() {
+            let open: Vec<&String> = split.iter().filter(|u| !fixed.contains_key(*u)).collect();
+            if let Some(u) = open.first() {
+                for v in candidates(u).into_iter().rev() {
+                    let mut f = fixed.clone();
+                    f.insert((*u).clone(), v);
+                    todo.push(f);
+                }
+                continue;
+            }
+            tried += 1;
+            if tried > MAX_SPLIT {
+                return Ok(());
+            }
+            let fix_text = |t: &str| -> String { fix_symbols(t, &fixed) };
+            let stmts: Vec<loreproof_kernel::syntax::Located> = view
+                .stmts
+                .iter()
+                .map(|l| loreproof_kernel::syntax::Located { stmt: fix_stmt(&l.stmt, &fixed), at: l.at.clone() })
+                .collect();
+            let fv = crate::canon::kernel_view(stmts)?;
+            let none = |_: &Violation| false;
+            let f = Search {
+                view: &fv,
+                start: &c.witness,
+                fixed: &Witness::new(),
+                hard: &just::contradiction,
+                soft: &none,
+                budget: settings::search_budget(),
+            }
+            .run()?;
+            let mut w = f.witness.clone();
+            for k in crate::open::unknowns(&fv) {
+                let u = &fv.syms[k];
+                w.entry(u.name.clone())
+                    .or_insert_with(|| c.witness.get(&u.name).cloned().unwrap_or_else(|| fv.val(u.ty, u.dom.values()[0])));
+            }
+            if f.found {
+                // A completion free of contradictions: confirmed against the hypothesis view itself.
+                let mut full = w.clone();
+                full.extend(fixed.clone());
+                let u = just::check_kind(view, &full, &just::contradiction)?;
+                if !u.violations.iter().any(|v| just::contradiction(&u.model, v)) && u.counts.is_some() {
+                    c.tenable = true;
+                    c.witness = full;
+                    c.contradictions.clear();
+                    c.lines.clear();
+                    return Ok(());
+                }
+            }
+            let u = just::check_kind(&fv, &w, &just::contradiction)?;
+            let fcert = Certifier::new(&fv);
+            let fixed_texts: Vec<String> = texts.iter().map(|t| fix_text(t)).collect();
+            let of = |t: &str| -> Vec<usize> {
+                fixed_texts
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, x)| x.trim_end_matches('.') == t)
+                    .filter_map(|(k, _)| origin.get(k).copied())
+                    .collect()
+            };
+            let mut ends = false;
+            let mut more: BTreeSet<String> = BTreeSet::new();
+            let mut these = BTreeSet::new();
+            for v in u.violations.iter().filter(|v| just::contradiction(&u.model, v)) {
+                let j = just::justify(&u.model, v.pred, v.row);
+                let Sym::Atom(goal) = &j.sym[0] else { continue };
+                let certain = !j.flags.witness_dependent && !j.flags.choice_dependent;
+                if certain || fcert.for_just(&j, goal, true, "contradiction").is_some() {
+                    ends = true;
+                    these.extend(self.responsible(&fv, &j, &of, adds));
+                } else {
+                    more.extend(j.hangs_on(&fv).into_iter().filter(|n| entity_unknown(n) && !fixed.contains_key(n)));
+                }
+            }
+            if ends {
+                lines.extend(these);
+                closed.push(fixed);
+            } else if !more.is_empty() {
+                split.extend(more);
+                todo.push(fixed);
+            } else {
+                return Ok(());
+            }
+        }
+        let named: BTreeSet<&String> = closed.iter().flat_map(|f| f.keys()).collect();
+        let named: Vec<&str> = named.into_iter().map(String::as_str).collect();
+        c.assurance = "checked";
+        c.lines = lines;
+        c.contradictions.clear();
+        c.note = format!(
+            "every combination of candidates of {} ({}) was tried, and each ends in a contradiction",
+            named.join(", "),
+            closed.len()
+        );
+        Ok(())
+    }
+
+    /// The claim lines a contradiction rests on: the supposed facts among its sources (`facts` gives the claim lines of
+    /// a source fact's text), the requirement it violates, and the identity lines that join a name it is about.
+    fn responsible(&self, view: &View, j: &just::Just, facts: &dyn Fn(&str) -> Vec<usize>, adds: &[&Add]) -> BTreeSet<usize> {
         let mut out = BTreeSet::new();
         let mut names: BTreeSet<String> = BTreeSet::new();
         for (i, n) in j.tree.nodes.iter().enumerate() {
@@ -486,25 +631,22 @@ impl<'c> Space<'c> {
                 }
                 Node::Fact { sources, .. } => {
                     for s in sources {
-                        let text = view.atom(s);
-                        for o in built.facts.get(&text).into_iter().flatten() {
-                            if let Origin::Extra(k) = o {
-                                out.extend(origin.get(*k));
-                            }
-                        }
+                        out.extend(facts(&view.atom(s)));
                     }
                 }
                 _ => {}
             }
-            if let Sym::Atom(a) | Sym::Absent(a) = &j.sym[i] {
-                let text = view.atom(a);
-                names.extend(text.split(['(', ')', ',']).map(str::to_string));
-            }
+            let text = match &j.sym[i] {
+                Sym::Atom(a) | Sym::Absent(a) => view.atom(a),
+                Sym::Guard(_) => j.text(view, i),
+            };
+            names.extend(text.split(['(', ')', ',', ' ']).map(str::to_string));
         }
+        let rep = |x: &str| view.ent(x).map(|k| view.ents[k].0.clone());
         for a in adds {
             if let Some(rest) = a.text.strip_prefix("same ") {
                 let (x, y) = rest.trim_end_matches('.').split_once(" = ").unwrap_or(("", ""));
-                if names.contains(built.rep(x)) || names.contains(built.rep(y)) {
+                if [x, y].iter().any(|n| rep(n).is_some_and(|r| names.contains(&r))) {
                     out.insert(a.line);
                 }
             }
@@ -596,6 +738,17 @@ impl<'c> Space<'c> {
     }
 }
 
+/// One dispute (spec 16): claim sets connected by the clashes among them, with the families they form.
+#[derive(Debug, Serialize)]
+pub struct Dispute {
+    pub claim_sets: Vec<String>,
+    /// The maximal sets of this dispute's claim sets that are tenable together, when computed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub families: Option<Vec<Vec<String>>>,
+    /// Whether the families are exact: computed while the dispute has at most `MAX_FAMILY` claim sets.
+    pub exact: bool,
+}
+
 /// What `accounts` reports for a continuity (spec 16).
 #[derive(Debug, Serialize)]
 pub struct Accounts {
@@ -603,16 +756,20 @@ pub struct Accounts {
     pub singles: Vec<Tenability>,
     /// The pairs of claim sets each tenable alone that cannot be true together, with the lines that clash.
     pub pairs: Vec<Tenability>,
-    /// The maximal sets of claim sets that are tenable together, when computed.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub families: Option<Vec<Vec<String>>>,
-    pub families_exact: bool,
+    /// The disputes: claim sets grouped by the clashes that connect them, each with its own families.
+    pub disputes: Vec<Dispute>,
+    /// Claim sets tenable alone that clash with nothing: compatible with every family of every dispute.
+    pub compatible_with_all: Vec<String>,
     pub notes: Vec<String>,
     /// How many hypothesis views were built and judged.
     pub hypotheses_judged: usize,
 }
 
-/// `accounts`: each claim set alone, the pairs that cannot be true together, and the families (spec 16).
+/// The most combinations of families, one from each dispute, tried to confirm that the disputes are independent.
+const MAX_COMBINATIONS: usize = 4096;
+
+/// `accounts`: each claim set alone, the pairs that cannot be true together, and the families of each dispute
+/// (spec 16).
 pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
     let sp = Space::new(canon, cont)?;
     let n = sp.names.len();
@@ -653,18 +810,17 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
         t
     };
     // Every claim set tenable alone, supposed together first: when that is tenable and adding a set can only add
-    // contradictions, its witness settles every pair and the one family with a check each.
+    // contradictions, its witness settles every pair with a check each.
     if sp.monotone && ok.len() > 2 {
         judge(&mut memo, &ok);
     }
     let mut pairs = vec![];
-    let mut compatible: BTreeSet<(usize, usize)> = BTreeSet::new();
+    let mut clashes: Vec<Vec<usize>> = vec![];
     for (a, &i) in ok.iter().enumerate() {
         for &k in &ok[a + 1..] {
             let t = judge(&mut memo, &[i, k]);
-            if t.tenable() {
-                compatible.insert((i, k));
-            } else {
+            if !t.tenable() {
+                clashes.push(vec![i, k]);
                 pairs.push(t);
             }
         }
@@ -681,37 +837,164 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
         }
         notes.push(format!("pairs and families are formed only from claim sets each tenable alone; {}", why.join("; ")));
     }
-    let (families, exact) = if n > MAX_FAMILY {
-        notes
-            .push(format!("{n} claim sets: families are computed exactly only up to {MAX_FAMILY}, so only singles and pairs are reported"));
-        (None, false)
-    } else if sp.monotone {
-        (Some(families_monotone(&ok, &compatible, &mut |s| judge(&mut memo, s).tenable())), true)
-    } else if n <= MAX_EXHAUSTIVE {
-        // Adding a set may remove a contradiction here (an identity line joins two names, a closure covers a supposed
-        // fact, or an unreachable statement may rule a combination out), so every subset is tried.
-        let mut tenable: Vec<Vec<usize>> = vec![];
-        for mask in 1u32..(1 << n) {
-            let set: Vec<usize> = (0..n).filter(|i| mask & (1 << i) != 0).collect();
-            if judge(&mut memo, &set).tenable() {
-                tenable.push(set);
+    // Disputes: the claim sets connected by clashes (sets that cannot be true together), starting from the pairs. A
+    // clash among three or more that are pairwise compatible shows when one family from each group fails together: its
+    // smallest failing part joins the groups it touches, and the families are computed again.
+    let mut groups: Vec<Vec<usize>> = components(&ok, &clashes);
+    let mut fams: BTreeMap<Vec<usize>, Option<Vec<Vec<usize>>>> = BTreeMap::new();
+    let mut unverified = false;
+    loop {
+        for g in &groups {
+            if !fams.contains_key(g) {
+                let f = group_families(&sp, g, &mut |s| judge(&mut memo, s).tenable());
+                fams.insert(g.clone(), f);
             }
         }
-        (Some(maximal(tenable)), true)
-    } else {
+        // One family from each group whose families are known, every combination.
+        let known: Vec<&Vec<Vec<usize>>> = groups.iter().filter_map(|g| fams[g].as_ref()).collect();
+        if known.len() < groups.len() {
+            unverified = true;
+        }
+        let total = known.iter().try_fold(1usize, |t, f| t.checked_mul(f.len()).filter(|&t| t <= MAX_COMBINATIONS));
+        let Some(total) = total else {
+            unverified = true;
+            break;
+        };
+        let mut failing = None;
+        for c in 0..total {
+            let mut set: Vec<usize> = vec![];
+            let mut k = c;
+            for f in &known {
+                set.extend(&f[k % f.len()]);
+                k /= f.len();
+            }
+            set.sort();
+            if set.len() > 1 && !judge(&mut memo, &set).tenable() {
+                failing = Some(set);
+                break;
+            }
+        }
+        let Some(set) = failing else { break };
+        // The smallest failing part: drop each claim set in turn while what is left still fails.
+        let mut m = set;
+        let mut i = 0;
+        while i < m.len() && m.len() > 2 {
+            let mut t = m.clone();
+            t.remove(i);
+            if judge(&mut memo, &t).tenable() {
+                i += 1;
+            } else {
+                m = t;
+            }
+        }
+        clashes.push(m);
+        let next = components(&ok, &clashes);
+        if next == groups {
+            // Adding a claim set removed a contradiction somewhere (not monotone): the grouping cannot be confirmed.
+            unverified = true;
+            break;
+        }
+        groups = next;
+    }
+    let mut disputes = vec![];
+    let mut compatible_with_all = vec![];
+    let names = |xs: &[usize]| -> Vec<String> { xs.iter().map(|&i| sp.names[i].clone()).collect() };
+    for g in &groups {
+        if g.len() == 1 {
+            compatible_with_all.push(sp.names[g[0]].clone());
+            continue;
+        }
+        let f = fams.get(g).cloned().flatten();
+        disputes.push(Dispute { claim_sets: names(g), exact: f.is_some(), families: f.map(|fs| fs.iter().map(|f| names(f)).collect()) });
+    }
+    let big: Vec<String> = disputes.iter().filter(|d| !d.exact).map(|d| d.claim_sets.join(", ")).collect();
+    if !big.is_empty() {
+        let limit = if sp.monotone { MAX_FAMILY } else { MAX_EXHAUSTIVE };
+        let why = if sp.monotone {
+            String::new()
+        } else {
+            format!(
+                "; identity lines, a closure over a supposed predicate or an unreachable statement mean that adding a claim set may remove a contradiction, so every subset is tried, which is done only up to {MAX_EXHAUSTIVE} claim sets"
+            )
+        };
         notes.push(format!(
-            "families not computed: identity lines, a closure over a supposed predicate or an unreachable statement mean that adding a claim set may remove a contradiction, so every subset would have to be tried, which is done only up to {MAX_EXHAUSTIVE} claim sets"
-        ));
-        (None, false)
-    };
-    let fam = families.map(|fs| fs.into_iter().map(|f| f.into_iter().map(|i| sp.names[i].clone()).collect()).collect());
-    if exact {
-        notes.push(format!(
-            "families computed exactly ({n} claim set{}, at most {MAX_FAMILY}); a claim set whose hypothesis is unresolved or not evaluated counts as not tenable",
-            if n == 1 { "" } else { "s" }
+            "families are computed exactly only while a dispute has at most {limit} claim sets{why}; for {} only singles and pairs are reported",
+            big.join("; ")
         ));
     }
-    Ok(Accounts { continuity: cont.into(), singles, pairs, families: fam, families_exact: exact, notes, hypotheses_judged: sp.views.get() })
+    if unverified {
+        notes.push(format!(
+            "the disputes were not confirmed independent of one another: that needs every combination of their families, at most {MAX_COMBINATIONS}"
+        ));
+    }
+    notes.push(format!(
+        "families are computed per dispute: claim sets grouped by the clashes that connect them, each group's families on their own; {} claim set(s) clash with nothing and are compatible with every family. The grouping depends on how the sources were divided into claim sets",
+        compatible_with_all.len()
+    ));
+    if disputes.iter().all(|d| d.exact) {
+        notes.push(format!(
+            "families computed exactly (every dispute has at most {} claim sets); a claim set whose hypothesis is unresolved or not evaluated counts as not tenable",
+            if sp.monotone { MAX_FAMILY } else { MAX_EXHAUSTIVE }
+        ));
+    }
+    Ok(Accounts { continuity: cont.into(), singles, pairs, disputes, compatible_with_all, notes, hypotheses_judged: sp.views.get() })
+}
+
+/// The groups of claim sets that some clash connects: connected components of `ok` under the clashes, each sorted, in
+/// order of their smallest member.
+fn components(ok: &[usize], clashes: &[Vec<usize>]) -> Vec<Vec<usize>> {
+    let mut parent: BTreeMap<usize, usize> = ok.iter().map(|&i| (i, i)).collect();
+    fn root(p: &BTreeMap<usize, usize>, mut x: usize) -> usize {
+        while p[&x] != x {
+            x = p[&x];
+        }
+        x
+    }
+    for c in clashes {
+        for w in c.windows(2) {
+            let (a, b) = (root(&parent, w[0]), root(&parent, w[1]));
+            parent.insert(a.max(b), a.min(b));
+        }
+    }
+    let mut by: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for &i in ok {
+        by.entry(root(&parent, i)).or_default().push(i);
+    }
+    by.into_values().collect()
+}
+
+/// The families of one group of claim sets: the maximal subsets tenable together. Exact while the group has at most
+/// `MAX_FAMILY` claim sets (when adding a claim set can only add contradictions: the cliques of the compatibility
+/// graph, shrunk until tenable) or `MAX_EXHAUSTIVE` (otherwise: every subset); `None` beyond.
+fn group_families(sp: &Space, g: &[usize], tenable: &mut dyn FnMut(&[usize]) -> bool) -> Option<Vec<Vec<usize>>> {
+    if g.len() == 1 {
+        return Some(vec![g.to_vec()]);
+    }
+    if sp.monotone {
+        if g.len() > MAX_FAMILY {
+            return None;
+        }
+        let mut compatible: BTreeSet<(usize, usize)> = BTreeSet::new();
+        for (a, &i) in g.iter().enumerate() {
+            for &k in &g[a + 1..] {
+                if tenable(&[i, k]) {
+                    compatible.insert((i, k));
+                }
+            }
+        }
+        return Some(families_monotone(g, &compatible, tenable));
+    }
+    if g.len() > MAX_EXHAUSTIVE {
+        return None;
+    }
+    let mut found: Vec<Vec<usize>> = vec![];
+    for mask in 1u32..(1 << g.len()) {
+        let set: Vec<usize> = (0..g.len()).filter(|i| mask & (1 << i) != 0).map(|i| g[i]).collect();
+        if tenable(&set) {
+            found.push(set);
+        }
+    }
+    Some(maximal(found))
 }
 
 /// The case combination of `set` that `combo` (one of `k`'s) chooses for the lines `set` shares with `k`.
@@ -794,4 +1077,59 @@ pub fn resolve(sp: &Space, names: &[String]) -> Result<Vec<usize>, String> {
     }
     out.sort();
     Ok(out)
+}
+
+/// The claim lines (indices into `Space::lines`) behind a source fact's text in a hypothesis view: the statements added
+/// with `add_text`, by their origin.
+fn extra_of(built: &Built, text: &str, origin: &[usize]) -> Vec<usize> {
+    built
+        .facts
+        .get(text)
+        .into_iter()
+        .flatten()
+        .filter_map(|o| if let Origin::Extra(k) = o { origin.get(*k).copied() } else { None })
+        .collect()
+}
+
+/// The most combinations of candidates tried to settle a case by cases (spec 16).
+const MAX_SPLIT: usize = 4096;
+
+/// A term with each unknown of `fixed` read as its candidate.
+fn fix_term(t: &Term, fixed: &BTreeMap<String, String>) -> Term {
+    match t {
+        Term::Sym(u) => fixed.get(u).map_or_else(|| t.clone(), |v| Term::Ent(v.clone())),
+        _ => t.clone(),
+    }
+}
+
+/// A statement with each unknown of `fixed` read as its candidate: in facts, and in constraint and `unreachable`
+/// bodies (rules hold no unknowns).
+fn fix_stmt(st: &Stmt, fixed: &BTreeMap<String, String>) -> Stmt {
+    let atom = |a: &Atom| Atom { pred: a.pred.clone(), args: a.args.iter().map(|t| fix_term(t, fixed)).collect() };
+    let body = |b: &[Lit]| -> Vec<Lit> {
+        b.iter()
+            .map(|l| match l {
+                Lit::Pos(a) => Lit::Pos(atom(a)),
+                Lit::Neg(a) => Lit::Neg(atom(a)),
+                Lit::Guard(x, op, y) => {
+                    let side = |s: &[(i64, Term)]| s.iter().map(|(k, t)| (*k, fix_term(t, fixed))).collect();
+                    Lit::Guard(side(x), *op, side(y))
+                }
+            })
+            .collect()
+    };
+    match st {
+        Stmt::Fact(a) => Stmt::Fact(atom(a)),
+        Stmt::Constraint(n, vs, b) => Stmt::Constraint(n.clone(), vs.clone(), body(b)),
+        Stmt::Unreachable(n, vs, b) => Stmt::Unreachable(n.clone(), vs.clone(), body(b)),
+        other => other.clone(),
+    }
+}
+
+/// The canonical text of a statement given as text, with each unknown of `fixed` read as its candidate.
+fn fix_symbols(text: &str, fixed: &BTreeMap<String, String>) -> String {
+    match loreproof_kernel::syntax::parse_view("fix", text.as_bytes()) {
+        Ok(ls) => ls.iter().map(|l| fix_stmt(&l.stmt, fixed).to_string()).collect::<Vec<_>>().join(" "),
+        Err(_) => text.to_string(),
+    }
 }

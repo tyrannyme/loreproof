@@ -1,0 +1,11 @@
+title: An order between events of different eras hangs on their starts
+role: reader
+category: offsets
+tests: the Lamp Fair (?lamp_era + 12, [162, 182]) and the Tide Moot (?tide_era + 2, [162, 192]) can fall in either order. Section 5 item 3: such an answer is left out, counted, and reported as hanging on the unknowns, never decided by the stored witness (which puts the fair in 177 and the moot in 172)
+step: run query 'earlier(ev_lamp_fair, ev_tide_moot)'
+answers: 0
+left-out: 1 hangs_on=?lamp_era
+left-out: 1 hangs_on=?tide_era
+step: run query 'earlier(ev_tide_moot, ev_lamp_fair)'
+answers: 0
+left-out: 1 hangs_on=?tide_era

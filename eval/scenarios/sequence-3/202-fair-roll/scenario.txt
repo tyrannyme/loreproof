@@ -1,0 +1,15 @@
+title: Two accounts that cannot be true together
+submitter: agent:bex
+role: contributor
+category: hypotheses
+tests: section 16: the fair roll alone is tenable (Kell is alive in canon in 120); together with the Reed letter (Kell died in 110) it puts Kell at the fair of 120 after death (dead_actor), so `accounts` lists the pair as untenable with the clashing lines, one from each claim set
+tests: the clash is ground facts and a ground guard, so a certificate exists: `proved` (under the hypothesis)
+depends: 201
+expect: accepted
+claim: fair_roll attended(kell_varo,ev_spring_fair) status=open
+step: run accounts
+account: fair_roll tenable
+account: reed_letter+fair_roll untenable assurance=proved
+account-line: reed_letter+fair_roll died(kell_varo,110)
+account-line: reed_letter+fair_roll attended(kell_varo,ev_spring_fair)
+account-contains: reed_letter+fair_roll dead_actor

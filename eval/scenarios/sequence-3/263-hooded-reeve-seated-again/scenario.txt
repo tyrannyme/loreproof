@@ -1,0 +1,25 @@
+title: A constraint that stops firing because two names are one
+submitter: agent:dara
+role: contributor
+category: same
+tests: the file of 261, rejected there. Now hooded_reeve and mira_toll are one (262), so both seated facts are about one person and two_holders does not fire: accepted, class A (a fact of an existing predicate)
+tests: kernel 2.6 reads every name as its representative "before anything else is done", and an atom given to a read command is read the same way: explain and prove of Mira's own genesis fact, under her old name, find it (exit 0)
+tests: system-spec 16 (as amended): the gate shows an entity under the name it was first declared with (mira_toll, in the genesis), followed by its other names: the chair in 130 has one holder, shown as mira_toll; brief of mira_toll shows the other name and the seat; explain of Mira's seat reaches the hooded reeve's name
+depends: 261 262
+known-difference: b
+corrected: specification change after this build (system-spec commit d1136fc, 2026-12-01 18:27, after the row was written): the first version expected the answer under the representative, P=hooded_reeve (kernel 2.6, "all output uses them"), which the build gives
+expect: accepted
+class: A
+step: run query 'seated(reeve_chair, P, 130)'
+answers: 1
+answer: P=mira_toll
+step: run brief mira_toll
+contains: hooded_reeve
+contains: reeve_chair
+step: run explain 'seated(reeve_chair, mira_toll, 130)'
+exit: 0
+contains: hooded_reeve
+step: run prove 'seated(reeve_chair, mira_toll, 130)'
+exit: 0
+step: run prove 'active(mira_toll, 130)'
+exit: 0

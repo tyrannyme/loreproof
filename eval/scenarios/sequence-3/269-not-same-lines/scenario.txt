@@ -1,0 +1,15 @@
+title: `not same` lines
+submitter: agent:dara
+role: contributor
+category: same
+tests: system-spec 6 (as amended): `not same e1 = e2.` "is refuted when canon states the identity, and otherwise takes effect only under supposition, where it makes any hypothesis that joins the two names untenable". Canon states salt_widow = corra_fenn (260): the denial is refuted
+tests: Kell and Tam are distinct in canon: the twin tale's denial is not refuted. The kin tale alone is tenable (both born in 100, nothing contradicts one being); supposed with the twin tale it is untenable
+note: added after the specification changed during this work (commit d1136fc); the build predates it
+depends: 260
+known-difference: d
+expect: accepted
+claim: widow_denial not same salt_widow = corra_fenn status=refuted
+step: run accounts
+account: kin_tale tenable
+account: twin_tale tenable
+account: twin_tale+kin_tale untenable

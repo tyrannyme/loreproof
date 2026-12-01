@@ -1,0 +1,8 @@
+@contribution
+title: Kell at the Lamp Fair
+author: agent:dara
+base: {HEAD}
+summary: Kell Varo at the Lamp Fair, which the Reed letter would forbid if it were canon.
+
+@in trunk
+attended(kell_varo, ev_lamp_fair).

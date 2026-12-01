@@ -1,0 +1,7 @@
+@contribution
+title: Forget the flight
+author: agent:bex
+base: {HEAD}
+summary: Retires the account in which Hale fled.
+
+@retire fled

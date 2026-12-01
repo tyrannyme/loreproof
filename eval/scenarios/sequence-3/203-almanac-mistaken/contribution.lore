@@ -1,0 +1,9 @@
+@contribution
+title: The almanac of Orrin
+author: agent:cato
+base: {HEAD}
+summary: An almanac that is wrong as a whole, though no single line of it is contradicted by canon.
+
+@claims almanac_of_orrin in trunk standing mistaken
+died(kell_varo, 110).
+attended(kell_varo, ev_spring_fair).

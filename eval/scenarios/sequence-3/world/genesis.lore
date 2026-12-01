@@ -1,0 +1,222 @@
+@contribution
+title: Selvarre on the Oune
+author: owner
+base: 0
+summary: A weir town for scenario sequence 3: two reckonings of unknown start, a sealed and an unknowable unknown, a reader's choice, and the Night of the Weir in 200 with three exclusive outcomes.
+
+@in trunk
+sort person.
+sort place.
+sort event.
+sort object.
+sort seat.
+
+pred born(person, time).
+pred died(person, time).
+pred happened(event, place, time).
+pred attended(person, event).
+pred in_selvarre(place).
+pred exiled(person, time).            % sent out of Selvarre for life in that year
+pred seated(seat, person, time).      % took the seat in that year
+pred entered(person, place).
+pred culprit(event, person).          % who did the deed of an event
+pred called_out(event, person).       % who called out at an event
+pred travelled(person, place, time).
+pred flooded(place, time).
+pred kept(object, person).            % keeper of an object
+pred weight(object, int).
+pred bridge_limit(place, int).
+pred crossed(object, place, time).
+pred lost(object, time).
+pred mended(place, time).
+pred opened(place, person).
+
+pred active(person, time).
+pred earlier(event, event).
+
+active(P, T) :- attended(P, E), happened(E, _, T).
+active(P, T) :- seated(_, P, T).
+active(P, T) :- travelled(P, _, T).
+active(P, T) :- culprit(E, P), happened(E, _, T).
+active(P, T) :- called_out(E, P), happened(E, _, T).
+
+earlier(A, B) :- happened(A, _, TA), happened(B, _, TB), TA < TB.
+
+%! {P} acts in {T}, before being born
+constraint unborn_actor(P, T) :- active(P, T), born(P, B), T < B.
+%! {P} acts in {T}, after dying
+constraint dead_actor(P, T) :- active(P, T), died(P, D), T > D.
+%! {P}, exiled for life, is at {E} in Selvarre in {T}
+constraint exile_return(P, E, T) :- attended(P, E), happened(E, L, T), in_selvarre(L), exiled(P, X), X < T.
+%! {P} and {Q} both take seat {S} in {T}
+constraint two_holders(S, P, Q, T) :- seated(S, P, T), seated(S, Q, T), P != Q.
+%! {P} enters the Drowned Vault, which is sealed
+constraint drowned_vault_sealed(P) :- entered(P, drowned_vault).
+%! {E} has two culprits, {P} and {Q}
+constraint two_culprits(E, P, Q) :- culprit(E, P), culprit(E, Q), P != Q.
+%! {P} travels {R} in {T}, when it is flooded
+constraint crossed_flood(P, R, T) :- travelled(P, R, T), flooded(R, T).
+%! {X} and {Y} are on bridge {B} together in {T}, over its limit
+constraint overloaded(B, X, Y, T) :- crossed(X, B, T), crossed(Y, B, T), X != Y, weight(X, WX), weight(Y, WY), bridge_limit(B, L), WX + WY > L.
+
+entity weir_hall : place.
+entity reed_market : place.
+entity weir_gate : place.
+entity high_moor : place.
+entity fen_road : place.
+entity ridge_road : place.
+entity salt_flat : place.
+entity drowned_vault : place.
+entity reed_bridge : place.
+in_selvarre(weir_hall).
+in_selvarre(reed_market).
+in_selvarre(weir_gate).
+
+entity reeve_chair : seat.
+entity weir_seat : seat.
+
+entity old_ferry : object.
+entity ore_cart : object.
+entity salt_cart : object.
+entity weir_bell : object.
+
+entity ev_founders_feast : event.
+entity ev_spring_fair : event.
+entity ev_mill_fire : event.
+entity ev_lamp_lit : event.
+entity ev_lamp_census : event.
+entity ev_lamp_fair : event.
+entity ev_tide_moot : event.
+entity ev_last_bell : event.
+entity ev_lantern_wake : event.
+entity ev_weir_night : event.
+entity ev_flight : event.
+
+entity kell_varo : person.
+entity wenna_sallow : person.
+entity tam_rook : person.
+entity bel_carrow : person.
+entity mira_toll : person.
+entity corra_fenn : person.
+entity old_maddock : person.
+entity cass_wither : person.
+entity brann_tull : person.
+entity isla_moor : person.
+entity peto_sand : person.
+entity odo_brisk : person.
+entity sanna_reel : person.
+entity ash_morrel : person.
+entity ree_amble : person.
+entity bryn_alder : person.
+entity wil_tanner : person.
+entity pell_garrow : person.
+entity hale_orrin : person.
+entity dov_hask : person.
+entity fen_quist : person.
+
+% The Reckoning of the Lamp and the Reckoning of the Tide began in years nobody recorded.
+unknown ?lamp_era : time in [150, 170].
+unknown ?tide_era : time in [160, 190].
+% Who set the mill fire is a deliberate mystery; who spoke at the last bell, the tale never says.
+unknown ?arsonist : person in {brann_tull, isla_moor, peto_sand} sealed.
+unknown ?bell_speaker : person in {ash_morrel, ree_amble} unknowable.
+unknown ?ferry_keeper : person in {odo_brisk, sanna_reel}.
+unknown ?w_ore : int in [60, 5000].
+unknown ?w_salt : int in [60, 5000].
+% The reader chooses Pell's road.
+choice ?route : place in {fen_road, ridge_road}.
+
+happened(ev_founders_feast, weir_hall, 105).
+happened(ev_spring_fair, reed_market, 120).
+happened(ev_mill_fire, reed_market, 150).
+happened(ev_lamp_lit, weir_hall, ?lamp_era).
+happened(ev_lamp_census, weir_hall, ?lamp_era + 3).
+happened(ev_lamp_fair, reed_market, ?lamp_era + 12).
+happened(ev_tide_moot, reed_market, ?tide_era + 2).
+happened(ev_last_bell, weir_hall, 180).
+happened(ev_weir_night, weir_gate, 200).
+happened(ev_flight, high_moor, 200).
+
+born(kell_varo, 100).
+born(wenna_sallow, 100).
+born(tam_rook, 100).
+born(bel_carrow, 100).
+born(mira_toll, 100).
+born(corra_fenn, 110).
+born(old_maddock, 60).
+died(old_maddock, 115).
+born(cass_wither, 100).
+died(cass_wither, 150).
+born(brann_tull, 90).
+born(isla_moor, 90).
+born(peto_sand, 90).
+born(odo_brisk, 100).
+born(sanna_reel, 100).
+born(ash_morrel, 100).
+born(ree_amble, 100).
+born(bryn_alder, 100).
+died(bryn_alder, 160).
+born(wil_tanner, 100).
+died(wil_tanner, 170).
+born(pell_garrow, 150).
+born(hale_orrin, 160).
+born(dov_hask, 170).
+born(fen_quist, 170).
+
+attended(kell_varo, ev_founders_feast).
+attended(wenna_sallow, ev_founders_feast).
+attended(tam_rook, ev_founders_feast).
+attended(bel_carrow, ev_founders_feast).
+attended(old_maddock, ev_founders_feast).
+attended(cass_wither, ev_founders_feast).
+attended(bryn_alder, ev_founders_feast).
+attended(wil_tanner, ev_founders_feast).
+attended(corra_fenn, ev_spring_fair).
+seated(reeve_chair, mira_toll, 130).
+
+culprit(ev_mill_fire, ?arsonist).
+called_out(ev_last_bell, ?bell_speaker).
+kept(old_ferry, ?ferry_keeper).
+weight(ore_cart, ?w_ore).
+weight(salt_cart, ?w_salt).
+bridge_limit(reed_bridge, 100).
+travelled(pell_garrow, ?route, 175).
+
+% The Night of the Weir, 200: three exclusive accounts of what became of the keeper Hale Orrin.
+@continuity sank from trunk
+@in sank
+attended(hale_orrin, ev_weir_night).
+died(hale_orrin, 200).
+lost(weir_bell, 200).
+unknown ?last_caller : person in {dov_hask, fen_quist} unknowable.
+called_out(ev_weir_night, ?last_caller).
+
+@continuity fled from trunk
+@in fled
+attended(hale_orrin, ev_flight).
+exiled(hale_orrin, 201).
+travelled(hale_orrin, high_moor, 201).
+unknown ?gate_opener : person in {dov_hask, fen_quist} sealed.
+opened(weir_gate, ?gate_opener).
+
+@continuity held from trunk
+@in held
+attended(hale_orrin, ev_weir_night).
+seated(weir_seat, hale_orrin, 201).
+mended(weir_gate, 202).
+called_out(ev_weir_night, dov_hask).
+
+@witness trunk
+?lamp_era = 165.
+?tide_era = 170.
+?arsonist = isla_moor.
+?bell_speaker = ash_morrel.
+?ferry_keeper = odo_brisk.
+?w_ore = 70.
+?w_salt = 80.
+
+@witness sank
+?last_caller = dov_hask.
+
+@witness fled
+?gate_opener = fen_quist.

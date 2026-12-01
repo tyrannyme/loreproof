@@ -1,0 +1,14 @@
+@contribution
+title: Not the same
+author: agent:dara
+base: {HEAD}
+summary: Denials of identity, and a tale that two names are one.
+
+@claims widow_denial in trunk standing unsettled
+not same salt_widow = corra_fenn.
+
+@claims twin_tale in trunk standing unsettled
+not same kell_varo = tam_rook.
+
+@claims kin_tale in trunk standing unsettled
+same kell_varo = tam_rook.

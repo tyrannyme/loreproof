@@ -1,0 +1,9 @@
+title: The hooded reeve is Mira Toll
+submitter: agent:arn
+role: contributor
+category: same
+tests: class B (`same`); accepted on approval. The representative is hooded_reeve (bytewise smaller than mira_toll)
+expect: pending-steward
+class: B
+step: review approve --as steward:ivo
+expect: accepted

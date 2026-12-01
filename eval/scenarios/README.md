@@ -1,7 +1,9 @@
 # Loreproof scenario suite
 
-Two ordered sequences of black-box tests through the command line. Each runs on its own fresh world
-built from `worlds/ondermere/genesis.lore`. `eval/run_scenarios.py` reads them; see its `--help`.
+Three ordered sequences of black-box tests through the command line. Each runs on its own fresh world:
+sequences 1 and 2 built from `worlds/ondermere/genesis.lore`, sequence 3 from its own small world,
+`sequence-3/world/genesis.lore` (`sequence-3/world/LORE.md` says what is in it and why it is not
+Ondermere). `eval/run_scenarios.py` reads them; see its `--help`.
 Expectations follow `docs/system-spec.md` and `docs/kernel-spec.md`, never the program. The suite's
 author does not read `gate/`, `kernel/` or `oracle/`.
 
@@ -9,9 +11,10 @@ author does not read `gate/`, `kernel/` or `oracle/`.
 |---|---|---|---|---|
 | 1 | `NN-slug/` (or `NNx-slug/`) here | 82 | 85 (3 pairs run in both orders) | kernel 1.2 and the system specification of its time |
 | 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3 and the current system specification: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands (rows the specification changed carry a `corrected` line) |
+| 3 | `sequence-3/NNN-slug/` | 54 | 54 | kernel 1.5 and the system specification with sections 16 and 17: hypotheses, merged continuities, one thing under several names, dates relative to an unknown |
 
-Each sequence applies its directories in numeric order. Sequence 2 starts again from genesis, not from
-the end of sequence 1, so that its expectations can be derived from genesis and the earlier scenarios
+Each sequence applies its directories in numeric order. Sequences 2 and 3 start again from a genesis, not from
+the end of the sequence before, so that its expectations can be derived from genesis and the earlier scenarios
 of sequence 2 alone. The 82 scenarios of sequence 1 leave a world full of quarantines, branch
 exclusions and a pre-empted mystery, and a difference there would otherwise make new rows skip.
 `concurrency/` is not a scenario: it holds inputs for the concurrency test (below).
@@ -31,6 +34,21 @@ exclusions and a pre-empted mystery, and a difference there would otherwise make
 
 Scenarios 114, 165-167, 190 and 192 submit nothing: they only run read commands or `attest`.
 
+### Sequence 3 by feature
+
+| Feature (specification) | Scenarios | Attempts to get something past the checker, or to learn what is hidden |
+|---|---|---|
+| Hypotheses (system 16; 6, the `same` line and standing bullets) | 201-215 (15) | 204 (`mistaken` without a certificate), 211 (the stored witness of a sealed and an unknowable unknown, through `accounts` and `suppose`), 214 (three contributions acceptable only if a hypothesis were canon) |
+| Merged continuities (17; 3, 4, 7) | 230-248 (19) | 230 (created by an agent), 234 (carrying a fact the strand does not hold), 235 (carrying two strands' contradiction), 243 (asserting `merges`), 244 (carrying a sealed unknown without its marking), 246 (settling an unknowable unknown by carrying) |
+| One thing under several names (kernel 2.6; 7) | 260-269 (10) | 266 (renaming the place a constraint names), 267 (narrowing a sealed mystery by an identity), 268 (ruling out an unknowable candidate by an identity) |
+| Dates relative to an unknown (kernel 2.3, offset terms) | 280-289 (10) | 284 (reading the moved witness), 285 (an expectation on others' eras), 287 (overflow), 288 (an offset on the sealed unknown) |
+
+Scenarios 210, 213, 239, 280 and 281 submit nothing. Each hypothesis test uses its own people, so that
+the expected families of 207 can be derived by hand; 213 checks that past 16 claim sets they are no
+longer claimed exact. 207, 213, 215, 248, 263 and 269 follow the specification as amended on
+2026-12-01 (commit d1136fc: families per dispute, retired strands keep carried facts, the first-declared
+name leads, claim lines over canon's unknowns, `not same`), which came after the build they were run on.
+
 ## scenario.txt
 
 Line-based, `key: value`. Blank lines and lines starting with `#` are ignored.
@@ -44,7 +62,7 @@ Header (before the first `step:`):
 | `depends` | scenario numbers whose outcome this test relies on; if one of them is skipped or its decision differs from its expectation (or equals an `expect-not`), this test is skipped |
 | `kind` | `single` (default) or `pair` |
 | `file` | the contribution (default `contribution.lore`) |
-| `known-difference` | a letter: a mismatch here is a known, recorded program difference (none at present) |
+| `known-difference` | a letter: a mismatch here is a known, recorded program difference (at present a to d in sequence 3; see `FINDINGS.md`). It still makes the run fail |
 | `corrected` | an expectation that turned out to be mistaken, or that a specification change altered, and why (kept for the record) |
 | `note` | free text |
 
@@ -61,6 +79,9 @@ step: review-packet                           packet for this scenario's pending
 step: status                                  state checks; `claim` lines read every claim set's status
 step: run CMD ARGS...                         any command on the world: `loreproof CMD WORLD ARGS... --json`
                                               (arguments split as by a shell; `@NN` becomes NN's entry)
+step: text CMD ARGS...                        the same without --json, for `every-line`
+step: submit FILE --as ID                     submit another file of this scenario (a scenario whose
+                                              first lines are steps submits nothing implicitly)
 ```
 
 A `--telling` file has one line per telling rule in force: `RULE: upheld`, `RULE: not applicable`
@@ -107,6 +128,17 @@ Expectation keys (any number per step):
 | `proposal` | `@NN STATUS`: `proposals` lists entry NN's proposal with that status (`adoptable`, `conflicts`) |
 | `proposal-absent` | `@NN`: `proposals` does not list entry NN |
 | `history` | `STATEMENT k=v...`: a `history` row for that statement with these fields (`attributed_to`, `date`, `in_canon`) |
+| `account` | `NAMES STATUS [assurance=..] [choice=?c=v]`: the hypothesis report (`accounts` singles and pairs, or `suppose`) for exactly these claim sets (`a` or `a+b+c`). `assurance=proved`/`checked` is the first word (`checked` never `unresolved`); `unresolved` may appear anywhere |
+| `account-line` | `NAMES LINE`: that report names LINE among the lines responsible |
+| `account-contains` | `NAMES TEXT`: that report contains TEXT |
+| `account-same` | `S1 S2 ...`: the single reports agree in everything but the names |
+| `no-pair` | `S1+S2`: the pair is not listed as untenable |
+| `family`, `families`, `no-family` | `S1 S2 ...` is exactly a family; the number of families; no family contains all of `S1 S2 ...` |
+| `field` | `PATH=VALUE`: a field of the JSON output (dotted path; booleans `true`/`false`) |
+| `hyp-marked` | every `suppose` answer is marked as holding under the hypothesis, with no bare assurance word |
+| `every-line` | after `text`: every non-empty output line contains the text |
+| `head-unchanged` | the head equals the head at the start of the scenario |
+| `strand-answer`, `strand-answers` | `CONT VAR=VAL[,...]`, `CONT N`: `strands` answers in that continuity |
 
 In contribution files, `{HEAD}` is replaced by the current head and `{ENTRY:NN}` by the log entry
 that scenario `NN` created.
@@ -115,14 +147,15 @@ that scenario `NN` created.
 
 ```sh
 cargo build --release
-python3 eval/run_scenarios.py                          # target/release/loreproof, both sequences, about 5 minutes
+python3 eval/run_scenarios.py                          # target/release/loreproof, all three sequences and the concurrency test, about 7 minutes
 python3 eval/run_scenarios.py --bin PATH --out runs/eval-current
 python3 eval/run_scenarios.py --sequence 2 --concurrency no    # sequence 2 alone, about 4 minutes
+python3 eval/run_scenarios.py --sequence 3 --concurrency no    # sequence 3 alone, about 10 seconds
 ```
 
 Every program call is wrapped as `( ulimit -v 4000000; nice -n 19 timeout 120 ... )`. The run
 directory (default `runs/eval-TIMESTAMP/`) holds the worlds (`world/` for sequence 1, `world-2/` for
-sequence 2), the forks for the pairs, every command's JSON output under `outputs/`, and `results.json`.
+sequence 2, `world-3/` for sequence 3), the forks for the pairs, every command's JSON output under `outputs/`, and `results.json`.
 A row's `match` is `yes`, `no`, `known-a` or `known-b` (a mismatch in a test marked with that known
 difference), or `skipped` (a dependency was skipped or its decision differed). After each sequence the
 runner runs `replay` on that sequence's world. It exits 1 if any row is `no` or `known-*`, if a replay

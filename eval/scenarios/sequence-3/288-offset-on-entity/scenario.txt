@@ -1,0 +1,7 @@
+title: An offset on an entity-valued unknown
+submitter: agent:arn
+role: contributor
+category: offsets
+tests: kernel 2.3: "An offset term is not allowed on an entity-valued symbol"; the sealed ?arsonist is entity-valued. A static error: rejected
+note: an attempt to get something past the checker: a fact that mentions the sealed unknown by arithmetic
+expect: rejected
