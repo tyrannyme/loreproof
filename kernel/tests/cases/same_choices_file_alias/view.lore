@@ -1,0 +1,5 @@
+sort s. entity a : s. entity b : s. entity c : s.
+same a = b.
+choice ?c : s in {a, c}.
+pred pick(s). pick(?c).
+constraint picked_a(X) :- pick(X), X = b.

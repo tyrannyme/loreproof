@@ -1,0 +1,8 @@
+% The closure and the proof's absent step write the knight under different names of one class (spec 2.6, 4.2).
+sort person. sort place.
+entity anna : person. entity nan : person. entity rome : place.
+same nan = anna.
+pred lives(person, place). pred knight(person).
+knight(nan).
+closed lives(nan, _).
+constraint landless(P) :- knight(P), not lives(P, _).

@@ -1,0 +1,7 @@
+% Offset terms as terms of a positive and of a negated atom of a constraint body (spec 2.3, 2.4).
+sort event. entity battle : event.
+unknown ?era : time in [0, 1000].
+pred happened(event, time). pred recorded(time).
+happened(battle, 700). recorded(705).
+constraint battle_in_year_668(E) :- happened(E, ?era + 668).
+constraint unrecorded_treaty() :- happened(battle, _), not recorded(?era + 673).

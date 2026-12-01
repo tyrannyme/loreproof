@@ -1,0 +1,4 @@
+proof other_offset invalid step 1
+proof no_offset invalid step 1
+proof offset_on_entity invalid step 1
+proof binding_offset_mismatch invalid step 2

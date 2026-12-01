@@ -1,0 +1,7 @@
+% Ordering guards compare representatives: zoe is read as ann, which sorts before bob (spec 2.4, 2.6).
+sort s. entity zoe : s. entity ann : s. entity bob : s.
+same zoe = ann.
+pred p(s). p(zoe). p(bob).
+constraint before_bob(X) :- p(X), X < bob.
+constraint after_bob(X) :- p(X), X > bob.
+constraint is_zoe(X) :- p(X), X = zoe.

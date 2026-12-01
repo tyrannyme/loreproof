@@ -1,0 +1,10 @@
+% Two dates relative to one unknown: their order is certain without any `before` fact (spec 4.2, 4.3).
+sort event. entity siege : event. entity treaty : event.
+unknown ?e : time in [0, 1000].
+unknown ?who : event in {siege, treaty}.
+pred happened(event, time). pred earlier(event, event).
+pred dated(time). pred also(time).
+happened(siege, ?e + 668). happened(treaty, ?e + 700).
+dated(?e + 5).
+earlier(A, B) :- happened(A, X), happened(B, Y), X < Y.
+also(T) :- dated(T).

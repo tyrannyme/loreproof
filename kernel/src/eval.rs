@@ -188,7 +188,7 @@ impl Run<'_> {
         match t {
             T::Var(v) => self.env[v],
             T::Const(c) => c,
-            T::Any | T::Sym(_) => unreachable!("evaluated rules are ground"),
+            T::Any | T::Sym(..) => unreachable!("evaluated rules are ground"),
         }
     }
     fn matches(&mut self, acts: &[Act], row: &[Val]) -> bool {
@@ -306,10 +306,25 @@ pub struct Model<'v> {
 /// Computes the model of a well-formed view under a value for each unknown and choice, examining at most `work`
 /// candidate bindings; `work` is decreased by the number examined. Everything is evaluated afresh.
 pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Model<'v>, Error> {
-    let rules = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
+    let rules = view.rules.iter().map(|r| ground(view, r, &vals)).collect::<Result<_, _>>()?;
     let mut m = Model { view, rules, rels: view.preds.iter().map(|p| Rel::new(p.cols.len())).collect(), vals };
     compute(view, &m.rules, &mut m.rels, &m.vals, &vec![true; view.preds.len()], work)?;
     Ok(m)
+}
+
+/// Whether the strata of a predicate are evaluated: all but `unreachable` statements in a view without choices, which
+/// are checked statically and never evaluated (spec 2.3).
+fn evaluated(view: &View, pred: usize) -> bool {
+    !view.preds[pred].unreachable || view.syms.iter().any(|s| s.kind == Kind::Choice)
+}
+
+/// A rule with the values applied (`ground_rule`), or as written if it is never evaluated, so that it raises no error.
+fn ground(view: &View, r: &Rule, vals: &[Val]) -> Result<Rule, Error> {
+    if evaluated(view, r.head.pred) {
+        ground_rule(r, vals)
+    } else {
+        Ok(r.clone())
+    }
 }
 
 /// The predicates, constraints and `unreachable` statements that a choice can affect (spec 3.5), by predicate index.
@@ -354,7 +369,7 @@ pub fn reevaluate<'v>(
     let mut m = match prev {
         Some(m) => m,
         None => {
-            let rules = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
+            let rules = view.rules.iter().map(|r| ground(view, r, &vals)).collect::<Result<_, _>>()?;
             let rels = view.preds.iter().map(|p| Rel::new(p.cols.len())).collect();
             let mut m = Model { view, rules, rels, vals: vals.clone() };
             let fixed: Vec<bool> = affected.iter().map(|a| !a).collect();
@@ -363,7 +378,7 @@ pub fn reevaluate<'v>(
         }
     };
     for (i, r) in view.rules.iter().enumerate().filter(|(_, r)| affected[r.head.pred]) {
-        m.rules[i] = ground_rule(r, &vals);
+        m.rules[i] = ground(view, r, &vals)?;
     }
     for (p, rel) in m.rels.iter_mut().enumerate().filter(|(p, _)| affected[*p]) {
         *rel = Rel::new(view.preds[p].cols.len());
@@ -378,10 +393,13 @@ pub fn reevaluate<'v>(
 fn compute(view: &View, rules: &[Rule], rels: &mut [Rel], vals: &[Val], part: &[bool], work: &mut u64) -> Result<(), Error> {
     // Facts without symbols go first, so that a row's `literal` flag records whether one of them gives it.
     for literal in [true, false] {
-        let facts = view.facts.iter().enumerate().filter(|(_, f)| part[f.pred] && literal != f.args.iter().any(|t| matches!(t, T::Sym(_))));
+        let facts =
+            view.facts.iter().enumerate().filter(|(_, f)| part[f.pred] && literal != f.args.iter().any(|t| matches!(t, T::Sym(..))));
         for (i, f) in facts {
+            let overflow = || Error::new("overflow", format!("an offset term overflows in the fact {}", view.atom(f)));
+            let t = ground_atom(f, vals).ok_or_else(overflow)?;
+            let t: Vec<Val> = t.args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
             let rel = &mut rels[f.pred];
-            let t: Vec<Val> = ground_atom(f, vals).args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
             let r = rel.insert(&t).inspect(|_| rel.literal.push(literal)).or_else(|| rel.find(&t)).expect("inserted");
             if !literal {
                 rel.sources.entry(r).or_default().push(i);
@@ -391,10 +409,8 @@ fn compute(view: &View, rules: &[Rule], rels: &mut [Rel], vals: &[Val], part: &[
     let mut recursive = vec![false; rels.len()];
     // In a view without choices an `unreachable` statement is checked statically and never evaluated (spec 2.3). Its
     // head is in a stratum of its own, which nothing reads.
-    let choices = view.syms.iter().any(|s| s.kind == Kind::Choice);
-    let skip = |head: usize| !choices && view.preds[head].unreachable;
     // The rules of a stratum share their head's component, so the first one's head says whether `part` marks them all.
-    for stratum in view.strata.iter().filter(|s| part[rules[s[0]].head.pred] && !skip(rules[s[0]].head.pred)) {
+    for stratum in view.strata.iter().filter(|s| part[rules[s[0]].head.pred] && evaluated(view, rules[s[0]].head.pred)) {
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = true);
         // The first round runs each rule once, its first positive atom as delta, over all facts. Later rounds see only
         // new facts as delta, which only predicates of this stratum get: one plan per atom of such a predicate.

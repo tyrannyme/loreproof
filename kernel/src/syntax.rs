@@ -3,14 +3,15 @@ use crate::Error;
 use std::fmt::{self, Display, Formatter};
 
 /// Words that may not be used as names (spec 2.1).
-const RESERVED: &str = "sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed \
+const RESERVED: &str = "sort pred entity unknown choice same closed constraint unreachable not in int time guarded sealed \
     undecided unknowable proof fact absent derive with from using violation qed";
 
 fn reserved(w: &str) -> bool {
     RESERVED.split_whitespace().any(|r| r == w)
 }
 
-/// A term as written. `Sym` is an unknown or a choice (spec 2.3); its name keeps the leading `?`.
+/// A term as written. `Sym` is an unknown or a choice (spec 2.3); its name keeps the leading `?`. `Off` is an offset
+/// term `?u + n` or `?u - n` (spec 2.3), with the signed offset; it occurs only as an atom's term or a binding's value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(String),
@@ -18,6 +19,7 @@ pub enum Term {
     Ent(String),
     Int(i64),
     Sym(String),
+    Off(String, i64),
 }
 
 /// An atom as written.
@@ -110,6 +112,8 @@ pub enum Stmt {
     Pred(String, Vec<String>, bool),
     /// `entity e : s.`: name, sort.
     Entity(String, String),
+    /// `same e1 = e2.`: two names of one entity (spec 2.6).
+    Same(String, String),
     /// `unknown ?u : T in D` with an optional marking, or `choice ?c : T in D`: name with `?`, type, domain, kind.
     Symbol(String, String, Dom, Kind),
     /// `p(a1, ..., an).`
@@ -134,6 +138,7 @@ impl Display for Term {
             Term::Var(s) | Term::Ent(s) | Term::Sym(s) => f.write_str(s),
             Term::Any => f.write_str("_"),
             Term::Int(n) => write!(f, "{n}"),
+            Term::Off(s, n) => write!(f, "{s}{}{}", if *n < 0 { '-' } else { '+' }, n.unsigned_abs()),
         }
     }
 }
@@ -176,6 +181,7 @@ impl Display for Stmt {
             Stmt::Sort(s) => write!(f, "sort {s}."),
             Stmt::Pred(p, tys, g) => write!(f, "pred {p}({}){}.", tys.join(","), if *g { " guarded" } else { "" }),
             Stmt::Entity(e, s) => write!(f, "entity {e} : {s}."),
+            Stmt::Same(a, b) => write!(f, "same {a} = {b}."),
             Stmt::Symbol(u, ty, dom, kind) => {
                 let dom = match dom {
                     Dom::Range(lo, hi) => format!("[{lo},{hi}]"),
@@ -406,8 +412,19 @@ impl<'a> P<'a> {
         self.expect(")")?;
         Ok(v)
     }
+    /// An atom's term or a binding's value: a term, or an offset term `?u + n` or `?u - n` (spec 2.3).
+    fn arg(&mut self) -> R<Term> {
+        let t = self.term()?;
+        let Some(sign) = [("+", 1), ("-", -1)].into_iter().find_map(|(s, k)| self.eat(s).then_some(k)) else { return Ok(t) };
+        match t {
+            Term::Sym(_) if self.cur.k != K::Nat => Err(self.err("parse", "expected a natural number")),
+            // At a `nat`, `int` reads no sign; a `nat` beyond `i64::MAX` is an out-of-range literal (spec 2.1).
+            Term::Sym(u) => Ok(Term::Off(u, sign * self.int()?)),
+            _ => Err(self.err("parse", "only an unknown or a choice takes an offset")),
+        }
+    }
     fn atom(&mut self) -> R<Atom> {
-        Ok(Atom { pred: self.name()?, args: self.parens(|p| p.term())? })
+        Ok(Atom { pred: self.name()?, args: self.parens(|p| p.arg())? })
     }
     fn addend(&mut self, first: bool) -> R<Term> {
         match self.cur.k {
@@ -461,6 +478,10 @@ impl<'a> P<'a> {
             let n = self.name()?;
             self.expect(":")?;
             Stmt::Entity(n, self.name()?)
+        } else if self.eat("same") {
+            let a = self.name()?;
+            self.expect("=")?;
+            Stmt::Same(a, self.name()?)
         } else if self.is("unknown") || self.is("choice") {
             let choice = self.is("choice");
             self.bump();
@@ -518,8 +539,8 @@ fn terms_ok(a: &Atom, var: bool, any: bool, unk: bool) -> bool {
     a.args.iter().all(|t| match t {
         Term::Var(_) => var,
         Term::Any => any,
-        Term::Sym(_) => unk,
-        _ => true,
+        Term::Sym(_) | Term::Off(..) => unk,
+        Term::Ent(_) | Term::Int(_) => true,
     })
 }
 
@@ -588,7 +609,7 @@ impl P<'_> {
             with = self.list(|p| {
                 let v = p.take(K::Var, "a variable")?;
                 p.expect("=")?;
-                Ok((v, p.term()?))
+                Ok((v, p.arg()?))
             })?;
         }
         let mut from = vec![];
@@ -706,7 +727,7 @@ mod tests {
             assert_eq!(code(&format!("choice ?c : int in [1, 2] {}.", m.text())), "parse");
             assert_eq!(code(&format!("unknown ?c : int in [1, 2] {} sealed.", m.text())), "parse");
         }
-        for w in ["choice", "undecided", "unknowable", "sealed"] {
+        for w in ["choice", "undecided", "unknowable", "sealed", "same"] {
             assert_eq!(code(&format!("sort {w}.")), "parse", "{w}");
             assert_eq!(code(&format!("choice ?{w} : int in [1, 2].")), "parse", "{w}");
             assert_eq!(code(&format!("p({w}).")), "parse", "{w}");
@@ -747,7 +768,8 @@ mod tests {
                    q ( X ) :- p ( X , N ) , not p ( X , 0 ) , -2 + N - 1 < 3 , X != a .\n\
                    constraint c ( X , N ) :- p ( X , N ) , N >= ?u , ?e = X . pred z ( ) . z ( ) .\n\
                    choice ?c : time in [ 01 , 2 ] . choice ?d : s in { a } . unknown ?v : int in [ 0 , 0 ] undecided .\n\
-                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) . unreachable u ( X ) :- p ( X , ?c ) , ?c > 1 .";
+                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) . unreachable u ( X ) :- p ( X , ?c ) , ?c > 1 .\n\
+                   same a = a . p ( a , ?u + 05 ) . p ( a , ?u - 3 ) . p ( a , ?u - 0 ) . constraint c2 ( ) :- p ( a , ?u - 1 ) .";
         let want = [
             "sort s.",
             "pred p(s,int) guarded.",
@@ -767,12 +789,45 @@ mod tests {
             "unknown ?w : s in {a} unknowable.",
             "p(?d,?c).",
             "unreachable u(X) :- p(X,?c), ?c > 1.",
+            "same a = a.",
+            "p(a,?u+5).",
+            "p(a,?u-3).",
+            "p(a,?u+0).",
+            "constraint c2() :- p(a,?u-1).",
         ];
         let stmts = parse_view("t", src.as_bytes()).unwrap();
         let text: Vec<String> = stmts.iter().map(|l| l.stmt.to_string()).collect();
         assert_eq!(text, want);
         let again = parse_view("t", text.join("\n").as_bytes()).unwrap();
         assert!(stmts.iter().zip(&again).all(|(a, b)| a.stmt == b.stmt));
+    }
+
+    #[test]
+    fn same_and_offset_terms() {
+        assert_eq!(code("same a = b."), "ok");
+        assert_eq!(code("same a = b = c."), "parse");
+        assert_eq!(code("same a = ?u."), "parse");
+        assert_eq!(code("p(?u + 1). p(?u+1). p(?u - 9223372036854775807). p(a, ?u - 0)."), "ok");
+        assert_eq!(code("p(?u + 9223372036854775808)."), "overflow");
+        assert_eq!(code("p(?u - 9223372036854775808)."), "overflow");
+        for bad in ["p(?u + -1).", "p(?u +).", "p(?u + ?v).", "p(?u + X).", "p(1 + 2).", "p(a - 1).", "p(?u + 1 + 1).", "p(_ + 1)."] {
+            assert_eq!(code(bad), "parse", "{bad}");
+        }
+        // Not in rules, closures, rule heads or domains; in a guard `?u + 1` is a sum, as before.
+        for bad in ["p(X) :- q(X, ?u + 1).", "closed p(?u + 1).", "unknown ?v : int in [?u + 1, 2]."] {
+            assert_eq!(code(bad), "parse", "{bad}");
+        }
+        assert_eq!(code("constraint c(X) :- q(X, ?u + 1), not q(X, ?u - 2), X < ?u + 1."), "ok");
+        let off = |src: &str| match &parse_view("t", src.as_bytes()).unwrap()[0].stmt {
+            Stmt::Fact(a) => a.args[0].clone(),
+            s => panic!("{s}"),
+        };
+        assert_eq!(off("p(?u - 7)."), Term::Off("?u".into(), -7));
+        assert_eq!(off("p(?u + 0)."), Term::Off("?u".into(), 0));
+        assert_eq!(off("p(?u)."), Term::Sym("?u".into()));
+        let pf = "proof a: p(?u+1).\n 1: derive p(?u + 1) with X = ?u - 2 from 1 using before(?u+1, ?v - 2, 0).\nqed.";
+        let Step::Derive { with, using, .. } = &parse_proofs("t", pf.as_bytes()).unwrap()[0].steps[0] else { panic!() };
+        assert_eq!((with[0].1.to_string(), using[0].to_string()), ("?u-2".into(), "before(?u+1,?v-2,0)".into()));
     }
 
     #[test]

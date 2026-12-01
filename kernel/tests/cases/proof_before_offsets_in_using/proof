@@ -1,0 +1,10 @@
+proof with_before: earlier(siege, treaty).
+  1: fact happened(siege, ?a + 10).
+  2: fact happened(treaty, ?b - 5).
+  3: derive earlier(siege, treaty) with A = siege, B = treaty, X = ?a + 10, Y = ?b - 5 from 1, 2 using before(?a+10, ?b-5, 1).
+qed.
+proof without_before: earlier(siege, treaty).
+  1: fact happened(siege, ?a + 10).
+  2: fact happened(treaty, ?b - 5).
+  3: derive earlier(siege, treaty) with A = siege, B = treaty, X = ?a + 10, Y = ?b - 5 from 1, 2.
+qed.

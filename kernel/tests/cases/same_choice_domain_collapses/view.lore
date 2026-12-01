@@ -1,0 +1,7 @@
+% {a, b, c} with b = a holds two values, so two assignments (spec 2.6, 3.5).
+sort s. entity a : s. entity b : s. entity c : s.
+same b = a.
+choice ?c : s in {a, b, c}.
+pred pick(s). pick(?c).
+pred q(s).
+unreachable never() :- q(?c).

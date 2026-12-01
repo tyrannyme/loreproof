@@ -1,0 +1,9 @@
+% Domains are read with representatives: {d, c} is {a, b}, so the second declaration of ?u is identical; {a, d} is {a}
+% (spec 2.3, 2.6). The witness may name any member of a class.
+sort s. entity a : s. entity b : s. entity c : s. entity d : s.
+same b = c. same a = d.
+unknown ?u : s in {a, b}.
+unknown ?u : s in {d, c}.
+unknown ?v : s in {a, d}.
+unknown ?v : s in {a}.
+pred p(s, s). p(?u, ?v).

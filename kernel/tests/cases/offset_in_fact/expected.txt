@@ -1,0 +1,4 @@
+status consistent
+fact happened(battle,968)
+fact happened(founding,300)
+fact happened(treaty,295)

@@ -1,7 +1,8 @@
 //! The two evaluation strategies of spec 3.5 agree on generated views: evaluating once what no choice can affect
 //! (`Strategy::Reuse`, `eval::reevaluate`) and evaluating everything under each assignment (`Strategy::Afresh`,
 //! `eval::evaluate`). The views put choices in facts, in constraint and `unreachable` bodies, in `before` facts and
-//! under negation, with recursion through affected and unaffected predicates, and sometimes an overflow.
+//! under negation, with recursion through affected and unaffected predicates, and sometimes an overflow. Some terms
+//! are offset terms, one of which overflows under one value of `?c` only, and some views make `a` and `b` one entity.
 use loreproof_kernel::check::Val;
 use loreproof_kernel::eval::{affected, evaluate, reevaluate, Model};
 use loreproof_kernel::output::{check_json, check_text};
@@ -28,16 +29,19 @@ const DECLS: &str = "sort s. entity a : s. entity b : s.\n\
 
 /// A random view over `DECLS`: some facts, rules, constraints and `unreachable` statements.
 fn view_text(rng: &mut Rng) -> String {
-    let (int, ent, time) = (["0", "1", "2", "?c", "?u"], ["a", "b", "?d"], ["0", "1", "2", "?k"]);
+    let int = ["0", "1", "2", "?c", "?u", "?c + 1", "?u - 2"];
+    let (ent, time) = (["a", "b", "?d"], ["0", "1", "2", "?k", "?k + 1"]);
     let mut s = String::from(DECLS);
     for _ in 0..3 + rng.below(6) {
-        s += &match rng.below(9) {
+        s += &match rng.below(10) {
             0 | 1 => format!("e({}, {}).\n", rng.pick(&int), rng.pick(&int)),
             2 => format!("f({}).\n", rng.pick(&int)),
             3 => format!("g({}).\n", rng.pick(&ent)),
             4 | 5 => format!("h({}).\n", rng.pick(&int)),
             6 | 7 => format!("before({}, {}, {}).\n", rng.pick(&time), rng.pick(&time), rng.pick(&["0", "1", "?c", "?u"])),
-            _ => "h(9223372036854775807).\n".into(),
+            8 if rng.below(4) == 0 => "f(?c + 9223372036854775806).\n".into(),
+            8 => "h(9223372036854775807).\n".into(),
+            _ => "same b = a.\n".into(),
         };
     }
     let (derived, unary) = (["p", "q", "w"], ["f", "h", "p", "q", "w"]);

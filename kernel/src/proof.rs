@@ -1,7 +1,9 @@
 //! Proof certificate checking (spec 4). It depends only on parsing, the static checks and this module, never on the
 //! evaluator (`eval`, `justify`): that is the whole trusted base for anything called proved (spec 6). Under one choice
 //! assignment (spec 4.4), `witness` also validates the choices file and replaces each choice by its value beforehand.
-//! A choice is treated exactly as an unknown here (spec 2.3): both are `T::Sym`, so "unknown" below covers both.
+//! A choice is treated exactly as an unknown here (spec 2.3): both are `T::Sym`, so "unknown" below covers both. An
+//! offset term `?u + n` is `T::Sym(u, n)`: equal only to the same unknown with the same offset, and `u + n` in a guard
+//! and in a `before` fact (spec 4.2).
 use crate::check::{sum, Dom, RAtom, RLit, Rule, Ty, Val, View, T};
 use crate::syntax::{Atom, Op, Proof, Step, Term};
 use std::collections::{HashMap, HashSet};
@@ -46,8 +48,12 @@ fn term(view: &View, t: &Term, ty: Ty, pattern: bool) -> R<T> {
             _ => Err(format!("{e} is not an entity of the expected sort")),
         },
         Term::Sym(u) => match view.sym(u) {
-            Some(k) if view.syms[k].ty == ty => Ok(T::Sym(k)),
+            Some(k) if view.syms[k].ty == ty => Ok(T::Sym(k, 0)),
             _ => Err(format!("{u} is not an unknown or choice of the expected type")),
+        },
+        Term::Off(u, n) => match view.sym(u) {
+            Some(k) if view.syms[k].ty == ty && ty.numeric() => Ok(T::Sym(k, *n)),
+            _ => Err(format!("{t}: {u} is not a numeric unknown or choice of the expected type")),
         },
         Term::Int(n) => Err(format!("{n} is not an entity of the expected sort")),
         Term::Any | Term::Var(_) => Err(format!("{t} cannot appear here")),
@@ -136,7 +142,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
     let mut graph = None;
     let guard_unknowns = || {
         let terms = r.body.iter().flat_map(|l| if let RLit::Guard(x, _, y, _) = l { [&x[..], &y[..]].concat() } else { vec![] });
-        terms.filter_map(|(_, t)| if let T::Sym(u) = sub(t) { Some(u) } else { None }).collect::<Vec<_>>()
+        terms.filter_map(|(_, t)| if let T::Sym(u, _) = sub(t) { Some(u) } else { None }).collect::<Vec<_>>()
     };
     if inst(&r.head) != *a {
         return Err(format!("the binding does not give {} from the rule at {}", view.atom(a), r.at));
@@ -170,7 +176,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
 
 fn members(view: &View, t: T) -> Vec<Val> {
     match t {
-        T::Sym(u) => match &view.syms[u].dom {
+        T::Sym(u, _) => match &view.syms[u].dom {
             Dom::Set(s) => s.clone(),
             Dom::Range(..) => vec![],
         },
@@ -196,7 +202,7 @@ impl Graph {
     pub(crate) fn new(view: &View, using: &[RAtom], unknowns: &[usize]) -> Graph {
         let mut node = HashMap::new();
         let mut edges = vec![];
-        let in_facts = using.iter().flat_map(|f| &f.args).filter_map(|t| if let T::Sym(u) = t { Some(*u) } else { None });
+        let in_facts = using.iter().flat_map(|f| &f.args).filter_map(|t| if let T::Sym(u, _) = t { Some(*u) } else { None });
         for u in unknowns.iter().copied().chain(in_facts) {
             if let (Dom::Range(lo, hi), false) = (&view.syms[u].dom, node.contains_key(&u)) {
                 let k = node.len() + 1;
@@ -205,15 +211,22 @@ impl Graph {
                 edges.push((k, 0, -i128::from(*lo)));
             }
         }
+        // A time argument as a node and an offset: an integer `n` is `z + n`, an offset term `?u + n` is `u + n`. So
+        // `before(a + p, b + q, g)`, that is `a - b <= q - p - g`, is an edge from `b` to `a` of weight `q - p - g`.
+        let at = |t: T| match t {
+            T::Const(n) => (0, i128::from(n)),
+            T::Sym(u, n) => (node[&u], i128::from(n)),
+            _ => unreachable!("facts hold constants and unknowns"),
+        };
         for f in using {
-            if let [a, b, T::Const(g)] = f.args[..] {
-                let g = i128::from(g);
-                match (a, b) {
-                    (T::Sym(a), T::Sym(b)) => edges.push((node[&b], node[&a], -g)),
-                    (T::Const(n), T::Sym(b)) => edges.push((node[&b], 0, -g - i128::from(n))),
-                    (T::Sym(a), T::Const(n)) => edges.push((0, node[&a], i128::from(n) - g)),
-                    _ => {}
+            match f.args[..] {
+                // Two integers give no edge; an unknown gap gives none either.
+                [T::Const(_), T::Const(_), _] | [_, _, T::Sym(..)] => {}
+                [a, b, T::Const(g)] => {
+                    let ((a, p), (b, q)) = (at(a), at(b));
+                    edges.push((b, a, q - p - i128::from(g)));
                 }
+                _ => unreachable!("before has three columns"),
             }
         }
         // Every node has edges to and from z, so a negative cycle anywhere is reachable from z.
@@ -256,7 +269,10 @@ pub(crate) fn certain(view: &View, l: &[(i64, T)], op: Op, r: &[(i64, T)], ent: 
     for (sign, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
         match t {
             T::Const(c) => k += i128::from(sign) * i128::from(c),
-            T::Sym(u) => *coef.entry(u).or_default() += i128::from(sign),
+            T::Sym(u, n) => {
+                *coef.entry(u).or_default() += i128::from(sign);
+                k += i128::from(sign) * i128::from(n);
+            }
             _ => unreachable!("instantiated guards hold constants and unknowns"),
         }
     }
@@ -306,13 +322,14 @@ mod tests {
     const V: &str = "sort s. entity a : s. entity b : s. entity c : s.\n\
         unknown ?t : time in [0, 10]. unknown ?u : time in [20, 30]. unknown ?w : time in [0, 100].\n\
         unknown ?n : int in [-5, 5]. unknown ?e : s in {a, b}. unknown ?f : s in {c}. unknown ?g : s in {b, c}.\n\
-        before(?t, ?w, 5). before(?w, 50, 0). before(40, ?w, 1). before(1, 2, 3).";
+        before(?t, ?w, 5). before(?w, 50, 0). before(40, ?w, 1). before(1, 2, 3).\n\
+        before(?t + 3, ?w - 2, 1). before(?w - 10, 30, 0). before(?w + 5, ?w + 2, 0). before(?w + 2, ?w + 5, 3).";
 
     fn g(guard: &str, using: &[&str]) -> bool {
         let v = load_str(&format!("{V} constraint hold() :- {guard}.")).unwrap();
         let RLit::Guard(x, op, y, ent) = &v.rules.last().unwrap().body[0] else { panic!("not a guard") };
         let facts: Vec<RAtom> = using.iter().map(|u| v.facts.iter().find(|f| v.atom(f) == *u).unwrap().clone()).collect();
-        let unknowns: Vec<usize> = x.iter().chain(y).filter_map(|(_, t)| if let T::Sym(u) = t { Some(*u) } else { None }).collect();
+        let unknowns: Vec<usize> = x.iter().chain(y).filter_map(|(_, t)| if let T::Sym(u, _) = t { Some(*u) } else { None }).collect();
         certain(&v, x, *op, y, *ent, &mut Graph::new(&v, &facts, &unknowns))
     }
 
@@ -356,6 +373,27 @@ mod tests {
         assert!(!g("?w > 40", &["before(1,2,3)"]));
         // 40 + 1 <= ?w <= 50 together with ?w <= 50 is satisfiable; ?w >= 41 and ?w <= 50 bound ?w.
         assert!(g("?w <= 50", &["before(40,?w,1)", "before(?w,50,0)"]));
+    }
+
+    #[test]
+    fn offsets_in_before_facts_and_guards() {
+        // `?t + 3 + 1 <= ?w - 2` and `?w - 10 <= 30`.
+        assert!(g("?t + 6 <= ?w", &["before(?t+3,?w-2,1)"]));
+        assert!(!g("?t + 7 <= ?w", &["before(?t+3,?w-2,1)"]));
+        assert!(g("?w <= 40", &["before(?w-10,30,0)"]));
+        assert!(!g("?w <= 39", &["before(?w-10,30,0)"]));
+        // One unknown on both sides: a loop on its node, negative (contradictory facts) or not.
+        assert!(g("?w > 1000", &["before(?w+5,?w+2,0)"]));
+        assert!(!g("?w > 1000", &["before(?w+2,?w+5,3)"]));
+        // Offset terms reach a guard through a binding: `?w + 668 < ?w + 700` needs no fact.
+        let v = load_str(V).unwrap();
+        let (w, n) = (v.sym("?w").unwrap(), v.sym("?n").unwrap());
+        let cert = |l: T, op, r: T| certain(&v, &[(1, l)], op, &[(1, r)], false, &mut Graph::new(&v, &[], &[w, n]));
+        assert!(cert(T::Sym(w, 668), Op::Lt, T::Sym(w, 700)));
+        assert!(!cert(T::Sym(w, 700), Op::Lt, T::Sym(w, 668)));
+        assert!(cert(T::Sym(w, 3), Op::Eq, T::Sym(w, 3)) && cert(T::Sym(w, 3), Op::Ne, T::Sym(w, 4)));
+        assert!(cert(T::Sym(w, -1), Op::Le, T::Const(99)) && !cert(T::Sym(w, 0), Op::Le, T::Const(99)));
+        assert!(cert(T::Sym(n, i64::MAX), Op::Gt, T::Const(i64::MAX - 6)) && !cert(T::Sym(n, i64::MAX), Op::Gt, T::Const(i64::MAX - 5)));
     }
 
     #[test]

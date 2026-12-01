@@ -1,0 +1,3 @@
+proof siege_first ok
+proof treaty_first invalid step 3
+proof goal_with_offset ok

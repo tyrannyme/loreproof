@@ -1,0 +1,2 @@
+unknown ?u : int in [0, 10].
+unknown ?v : int in [?u + 1, 20].

@@ -1,0 +1,4 @@
+sort person. entity ann : person.
+choice ?who : person in {ann}.
+pred p(person). p(ann).
+constraint c() :- p(?who - 1).

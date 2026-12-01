@@ -1,0 +1,2 @@
+sort s. entity a : s.
+same a = ghost.

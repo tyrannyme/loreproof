@@ -1,0 +1,3 @@
+choices ?c=2
+proof as_written ok
+proof as_value ok

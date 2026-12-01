@@ -1,0 +1,10 @@
+proof other_unknown: violation other_unknown().
+  1: fact marker().
+  2: absent happened(siege, ?f + 668).
+  3: derive violation other_unknown() from 1, 2.
+qed.
+proof other_unknown_far: violation other_unknown_far().
+  1: fact marker().
+  2: absent happened(siege, ?f + 2000).
+  3: derive violation other_unknown_far() from 1, 2.
+qed.

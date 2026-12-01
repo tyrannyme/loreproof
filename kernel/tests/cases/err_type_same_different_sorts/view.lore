@@ -1,0 +1,2 @@
+sort s. sort t. entity a : s. entity b : t.
+same a = b.

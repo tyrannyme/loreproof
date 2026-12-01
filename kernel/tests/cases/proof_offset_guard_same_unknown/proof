@@ -1,0 +1,14 @@
+proof siege_first: earlier(siege, treaty).
+  1: fact happened(siege, ?e+668).
+  2: fact happened(treaty, ?e + 700).
+  3: derive earlier(siege, treaty) with A = siege, B = treaty, X = ?e + 668, Y = ?e+700 from 1, 2.
+qed.
+proof treaty_first: earlier(treaty, siege).
+  1: fact happened(siege, ?e+668).
+  2: fact happened(treaty, ?e+700).
+  3: derive earlier(treaty, siege) with A = treaty, B = siege, X = ?e+700, Y = ?e+668 from 1, 2.
+qed.
+proof goal_with_offset: also(?e+5).
+  1: fact dated(?e + 5).
+  2: derive also(?e + 5) with T = ?e+5 from 1.
+qed.

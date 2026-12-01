@@ -33,91 +33,106 @@ pub fn assign(view: &View, file: &str, src: &[u8], choices: bool) -> Result<Vec<
     }
 }
 
-/// Replaces unknowns and choices by their values.
-pub fn ground_term(t: T, wit: &[Val]) -> T {
+/// Replaces unknowns and choices by their values, plus their offsets; `None` when that overflows (spec 2.3).
+pub fn ground_term(t: T, wit: &[Val]) -> Option<T> {
     match t {
-        T::Sym(u) => T::Const(wit[u]),
-        t => t,
+        T::Sym(u, n) => wit[u].checked_add(n).map(T::Const),
+        t => Some(t),
     }
 }
 
-/// An atom with its unknowns and choices replaced by their values.
-pub fn ground_atom(a: &RAtom, wit: &[Val]) -> RAtom {
-    RAtom { pred: a.pred, args: a.args.iter().map(|t| ground_term(*t, wit)).collect() }
+/// An atom with its unknowns and choices replaced by their values; `None` when an offset overflows.
+pub fn ground_atom(a: &RAtom, wit: &[Val]) -> Option<RAtom> {
+    Some(RAtom { pred: a.pred, args: a.args.iter().map(|t| ground_term(*t, wit)).collect::<Option<_>>()? })
 }
 
-/// A rule or constraint with its unknowns and choices replaced by their values.
-pub fn ground_rule(r: &Rule, wit: &[Val]) -> Rule {
-    let side = |s: &[(i64, T)]| s.iter().map(|(k, t)| (*k, ground_term(*t, wit))).collect();
+/// A rule or constraint with its unknowns and choices replaced by their values; `overflow` when an offset overflows.
+pub fn ground_rule(r: &Rule, wit: &[Val]) -> Result<Rule, Error> {
+    let overflow = || Error::at("overflow", &r.at.file, r.at.line, "an offset term overflows under these values".into());
+    let side = |s: &[(i64, T)]| s.iter().map(|(k, t)| Some((*k, ground_term(*t, wit)?))).collect::<Option<_>>();
     let body = r
         .body
         .iter()
         .map(|l| match l {
-            RLit::Pos(a) => RLit::Pos(ground_atom(a, wit)),
-            RLit::Neg(a) => RLit::Neg(ground_atom(a, wit)),
-            RLit::Guard(a, op, b, e) => RLit::Guard(side(a), *op, side(b), *e),
+            RLit::Pos(a) => Some(RLit::Pos(ground_atom(a, wit)?)),
+            RLit::Neg(a) => Some(RLit::Neg(ground_atom(a, wit)?)),
+            RLit::Guard(a, op, b, e) => Some(RLit::Guard(side(a)?, *op, side(b)?, *e)),
         })
-        .collect();
-    Rule { head: r.head.clone(), body, vars: r.vars.clone(), at: r.at.clone(), stmt: r.stmt }
+        .collect::<Option<_>>()
+        .ok_or_else(overflow)?;
+    Ok(Rule { head: r.head.clone(), body, vars: r.vars.clone(), at: r.at.clone(), stmt: r.stmt })
 }
 
-/// A term with a choice replaced by its value from `given` (`assign` of a choices file); any other term as it is.
-fn fix_term(view: &View, given: &[Option<Val>], t: &Term) -> Term {
-    let value = if let Term::Sym(u) = t { view.sym(u).and_then(|k| Some((view.syms[k].ty, given[k]?))) } else { None };
-    match value {
-        Some((ty, v)) if ty.numeric() => Term::Int(v),
-        Some((_, v)) => Term::Ent(view.ents[v as usize].0.clone()),
-        None => t.clone(),
-    }
+type Fixed<X> = Result<X, String>;
+
+/// A term with a choice replaced by its value from `given` (`assign` of a choices file), plus its offset; any other
+/// term as it is. An offset that overflows is an error (spec 2.1). An offset on an entity-valued choice is left for
+/// the static checks or the proof checker to reject: it names a choice that the fixed view no longer declares.
+fn fix_term(view: &View, given: &[Option<Val>], t: &Term) -> Fixed<Term> {
+    let (u, n) = match t {
+        Term::Sym(u) => (u, None),
+        Term::Off(u, n) => (u, Some(*n)),
+        _ => return Ok(t.clone()),
+    };
+    Ok(match view.sym(u).and_then(|k| Some((view.syms[k].ty, given[k]?))) {
+        Some((ty, v)) if ty.numeric() => Term::Int(v.checked_add(n.unwrap_or(0)).ok_or(format!("{t} overflows"))?),
+        Some((_, v)) if n.is_none() => Term::Ent(view.ents[v as usize].0.clone()),
+        _ => t.clone(),
+    })
 }
 
-fn fix_atom(view: &View, given: &[Option<Val>], a: &Atom) -> Atom {
-    Atom { pred: a.pred.clone(), args: a.args.iter().map(|t| fix_term(view, given, t)).collect() }
+fn fix_atom(view: &View, given: &[Option<Val>], a: &Atom) -> Fixed<Atom> {
+    Ok(Atom { pred: a.pred.clone(), args: a.args.iter().map(|t| fix_term(view, given, t)).collect::<Fixed<_>>()? })
 }
 
-fn fix_body(view: &View, given: &[Option<Val>], body: &[Lit]) -> Vec<Lit> {
-    let side = |s: &[(i64, Term)]| s.iter().map(|(k, t)| (*k, fix_term(view, given, t))).collect();
+fn fix_body(view: &View, given: &[Option<Val>], body: &[Lit]) -> Fixed<Vec<Lit>> {
+    let side = |s: &[(i64, Term)]| s.iter().map(|(k, t)| Ok((*k, fix_term(view, given, t)?))).collect::<Fixed<_>>();
     body.iter()
         .map(|l| match l {
-            Lit::Pos(a) => Lit::Pos(fix_atom(view, given, a)),
-            Lit::Neg(a) => Lit::Neg(fix_atom(view, given, a)),
-            Lit::Guard(a, op, b) => Lit::Guard(side(a), *op, side(b)),
+            Lit::Pos(a) => Ok(Lit::Pos(fix_atom(view, given, a)?)),
+            Lit::Neg(a) => Ok(Lit::Neg(fix_atom(view, given, a)?)),
+            Lit::Guard(a, op, b) => Ok(Lit::Guard(side(a)?, *op, side(b)?)),
         })
         .collect()
 }
 
 /// The view's statements with every choice replaced by its value from `given` (`assign` of a choices file) and the
 /// choice declarations left out (spec 4.4): a view without choices once checked again. Rules hold no choices.
-pub fn fix_view(view: &View, given: &[Option<Val>]) -> Vec<Located> {
+pub fn fix_view(view: &View, given: &[Option<Val>]) -> Result<Vec<Located>, Error> {
     let fix = |s: &Stmt| match s {
-        Stmt::Symbol(.., Kind::Choice) => None,
-        Stmt::Fact(a) => Some(Stmt::Fact(fix_atom(view, given, a))),
-        Stmt::Constraint(n, vs, b) => Some(Stmt::Constraint(n.clone(), vs.clone(), fix_body(view, given, b))),
-        Stmt::Unreachable(n, vs, b) => Some(Stmt::Unreachable(n.clone(), vs.clone(), fix_body(view, given, b))),
-        s => Some(s.clone()),
+        Stmt::Fact(a) => Ok(Stmt::Fact(fix_atom(view, given, a)?)),
+        Stmt::Constraint(n, vs, b) => Ok(Stmt::Constraint(n.clone(), vs.clone(), fix_body(view, given, b)?)),
+        Stmt::Unreachable(n, vs, b) => Ok(Stmt::Unreachable(n.clone(), vs.clone(), fix_body(view, given, b)?)),
+        s => Ok(s.clone()),
     };
-    view.stmts.iter().filter_map(|l| Some(Located { stmt: fix(&l.stmt)?, at: l.at.clone() })).collect()
+    let kept = view.stmts.iter().filter(|l| !matches!(l.stmt, Stmt::Symbol(.., Kind::Choice)));
+    kept.map(|l| Ok(Located { stmt: fix(&l.stmt).map_err(|m| Error::at("overflow", &l.at.file, l.at.line, m))?, at: l.at.clone() }))
+        .collect()
 }
 
-/// A proof with every choice of the view replaced by its value from `given` (spec 4.4).
-pub fn fix_proof(view: &View, given: &[Option<Val>], p: &Proof) -> Proof {
-    let atom = |a: &Atom| fix_atom(view, given, a);
-    let steps = p
-        .steps
-        .iter()
-        .map(|s| match s {
-            Step::Fact(a) => Step::Fact(atom(a)),
-            Step::Absent(a) => Step::Absent(atom(a)),
-            Step::Derive { violation, atom: a, with, from, using } => Step::Derive {
-                violation: *violation,
-                atom: atom(a),
-                with: with.iter().map(|(x, t)| (x.clone(), fix_term(view, given, t))).collect(),
-                from: from.clone(),
-                using: using.iter().map(atom).collect(),
-            },
-        })
-        .collect();
-    Proof { name: p.name.clone(), violation: p.violation, goal: atom(&p.goal), steps }
+/// A proof with every choice of the view replaced by its value from `given` (spec 4.4); `file` names the proof file in
+/// the error for an offset that overflows.
+pub fn fix_proof(view: &View, given: &[Option<Val>], p: &Proof, file: &str) -> Result<Proof, Error> {
+    let fixed = || -> Fixed<Proof> {
+        let atom = |a: &Atom| fix_atom(view, given, a);
+        let steps = p
+            .steps
+            .iter()
+            .map(|s| match s {
+                Step::Fact(a) => Ok(Step::Fact(atom(a)?)),
+                Step::Absent(a) => Ok(Step::Absent(atom(a)?)),
+                Step::Derive { violation, atom: a, with, from, using } => Ok(Step::Derive {
+                    violation: *violation,
+                    atom: atom(a)?,
+                    with: with.iter().map(|(x, t)| Ok((x.clone(), fix_term(view, given, t)?))).collect::<Fixed<_>>()?,
+                    from: from.clone(),
+                    using: using.iter().map(atom).collect::<Fixed<_>>()?,
+                }),
+            })
+            .collect::<Fixed<_>>()?;
+        Ok(Proof { name: p.name.clone(), violation: p.violation, goal: atom(&p.goal)?, steps })
+    };
+    fixed().map_err(|m| Error::at("overflow", file, 0, format!("proof {}: {m}", p.name)))
 }
 
 #[cfg(test)]

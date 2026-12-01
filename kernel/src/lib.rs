@@ -17,7 +17,7 @@ pub use proof::Verdict;
 pub use syntax::{Kind, Marking};
 
 /// The version of `docs/kernel-spec.md` that this kernel implements.
-pub const VERSION: &str = "1.4";
+pub const VERSION: &str = "1.5";
 
 /// The default work budget of `check` (spec 5.2, `--max-work`).
 pub const DEFAULT_MAX_WORK: u64 = 2_000_000_000;
@@ -190,8 +190,9 @@ pub fn verify(view: &View, file: &str, src: &[u8]) -> Result<Vec<(String, Verdic
 /// Returns the assignment, as `Model::choices` gives it, and each proof's verdict in file order.
 pub fn verify_under(view: &View, choices: (&str, &[u8]), file: &str, src: &[u8]) -> Result<Proved, Error> {
     let given = witness::assign(view, choices.0, choices.1, true)?;
-    let fixed = build(witness::fix_view(view, &given))?;
-    let proofs: Vec<syntax::Proof> = syntax::parse_proofs(file, src)?.iter().map(|p| witness::fix_proof(view, &given, p)).collect();
+    let fixed = build(witness::fix_view(view, &given)?)?;
+    let proofs =
+        syntax::parse_proofs(file, src)?.iter().map(|p| witness::fix_proof(view, &given, p, file)).collect::<Result<Vec<_>, _>>()?;
     let vals: Vec<check::Val> = given.into_iter().map(Option::unwrap_or_default).collect();
     Ok((view.assignment(&vals), proof::verify(&fixed, &proofs)))
 }

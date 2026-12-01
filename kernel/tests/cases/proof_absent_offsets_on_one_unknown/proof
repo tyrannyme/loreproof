@@ -1,0 +1,20 @@
+proof same_offset: violation same_offset().
+  1: fact marker().
+  2: absent happened(siege, ?e + 668).
+  3: derive violation same_offset() from 1, 2.
+qed.
+proof other_offset: violation other_offset().
+  1: fact marker().
+  2: absent happened(siege, ?e + 700).
+  3: derive violation other_offset() from 1, 2.
+qed.
+proof no_offset: violation no_offset().
+  1: fact marker().
+  2: absent happened(siege, ?e).
+  3: derive violation no_offset() from 1, 2.
+qed.
+proof negative_offset: violation negative_offset().
+  1: fact marker().
+  2: absent happened(siege, ?e - 668).
+  3: derive violation negative_offset() from 1, 2.
+qed.

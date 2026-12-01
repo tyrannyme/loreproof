@@ -1,0 +1,6 @@
+proof as_written: q(?c + 5).
+  1: fact q(?c + 5).
+qed.
+proof as_value: q(7).
+  1: fact q(7).
+qed.

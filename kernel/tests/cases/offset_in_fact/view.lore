@@ -1,0 +1,7 @@
+% Dates relative to the start of an era of unknown date (spec 2.3).
+sort event. entity founding : event. entity battle : event. entity treaty : event.
+unknown ?era : time in [100, 400].
+pred happened(event, time).
+happened(founding, ?era).
+happened(battle, ?era + 668).
+happened(treaty, ?era - 5).

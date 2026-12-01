@@ -1,0 +1,4 @@
+proof same_offset invalid step 2
+proof other_offset ok
+proof no_offset ok
+proof negative_offset ok

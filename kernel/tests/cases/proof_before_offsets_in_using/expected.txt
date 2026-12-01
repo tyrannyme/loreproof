@@ -1,0 +1,2 @@
+proof with_before ok
+proof without_before invalid step 3

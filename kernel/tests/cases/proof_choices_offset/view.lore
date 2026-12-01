@@ -1,0 +1,2 @@
+choice ?c : int in [1, 3].
+pred q(int). q(?c + 5).

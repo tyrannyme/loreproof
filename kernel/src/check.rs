@@ -1,7 +1,8 @@
-//! Static checks (spec 2.5, 2.6) and the resolved, well-formed view they produce.
+//! Static checks (spec 2.5, 2.7) and the resolved, well-formed view they produce. Entity names are read as their
+//! representatives (spec 2.6) in one place, `View::ent`, so nothing after it knows that aliases exist.
 use crate::syntax::{Atom, Dom as SDom, Kind, Lit, Located, Op, Pos, Stmt, Sum, Term};
 use crate::Error;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A value: an integer, or an entity id (see `View::ents` for how ids are ordered).
 pub type Val = i64;
@@ -21,13 +22,14 @@ impl Ty {
     }
 }
 
-/// A resolved term: rule variable, `_`, constant of the column's type, or symbol (unknown or choice).
+/// A resolved term: rule variable, `_`, constant of the column's type, or symbol (unknown or choice) plus an offset,
+/// which is 0 unless the term is an offset term `?u + n` or `?u - n` (spec 2.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum T {
     Var(usize),
     Any,
     Const(Val),
-    Sym(usize),
+    Sym(usize, i64),
 }
 
 /// A resolved atom.
@@ -107,7 +109,7 @@ impl Dom {
 }
 
 /// A declared unknown or choice: a symbol that stands for a value (spec 2.3). The name keeps its `?`.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Symbol {
     pub name: String,
     pub ty: Ty,
@@ -138,8 +140,9 @@ pub struct View {
     pub stmts: Vec<Located>,
     /// Sort names; `Ty::Sort` indexes them.
     pub sorts: Vec<String>,
-    /// Entities as (name, sort index), sorted bytewise by name; an entity's value is its index here. So comparing two
-    /// ids compares the names bytewise, which is what entity guards do (spec 2.4): `eval` and `proof` rely on this.
+    /// Entities as (name, sort index), sorted bytewise by name; an entity's value is the index of its representative
+    /// here (spec 2.6, see `ent`). So comparing two ids compares the representatives' names bytewise, which is what
+    /// entity guards do (spec 2.4): `eval` and `proof` rely on this.
     pub ents: Vec<(String, usize)>,
     /// Predicates and constraints; `RAtom::pred` indexes them.
     pub preds: Vec<Pred>,
@@ -159,6 +162,8 @@ pub struct View {
     pub uncertain: Vec<u8>,
     names: HashMap<String, usize>,
     sym_names: HashMap<String, usize>,
+    /// For each index into `ents`, that of its representative: the smallest of its class (spec 2.6).
+    rep: Vec<usize>,
 }
 
 /// The built-in declarations of spec 2.5.
@@ -193,9 +198,21 @@ impl View {
     pub fn pred(&self, n: &str) -> Option<usize> {
         self.names.get(n).copied()
     }
-    /// The id of an entity by name.
+    /// The id of an entity by name: that of its representative (spec 2.6). Every entity name is read through here.
     pub fn ent(&self, n: &str) -> Option<usize> {
+        self.index(n).map(|i| self.rep[i])
+    }
+    /// The index of a name in `ents`, which is not its id when the name is an alias.
+    fn index(&self, n: &str) -> Option<usize> {
         self.ents.binary_search_by(|e| e.0.as_str().cmp(n)).ok()
+    }
+    /// The classes of two or more names that `same` makes (spec 2.6), each with its representative first and then the
+    /// other names bytewise, in bytewise order of representative.
+    pub fn aliases(&self) -> Vec<Vec<&str>> {
+        let mut classes: Vec<Vec<&str>> = vec![vec![]; self.ents.len()];
+        self.ents.iter().zip(&self.rep).for_each(|(e, &r)| classes[r].push(&e.0));
+        classes.retain(|c| c.len() > 1);
+        classes
     }
     /// The index of an unknown or a choice by name (with its `?`).
     pub fn sym(&self, n: &str) -> Option<usize> {
@@ -213,7 +230,7 @@ impl View {
     }
     /// The dependency bits of the symbols among some terms: `ON_UNKNOWN`, `ON_CHOICE`, both or neither.
     pub fn bits<'a>(&self, terms: impl IntoIterator<Item = &'a T>) -> u8 {
-        terms.into_iter().fold(0, |b, t| if let T::Sym(k) = t { b | self.syms[*k].bit() } else { b })
+        terms.into_iter().fold(0, |b, t| if let T::Sym(k, _) = t { b | self.syms[*k].bit() } else { b })
     }
     fn add_pred(&mut self, p: Pred) {
         self.names.insert(p.name.clone(), self.preds.len());
@@ -237,7 +254,8 @@ impl View {
     pub fn term(&self, ty: Ty, t: T) -> String {
         match t {
             T::Const(v) => self.val(ty, v),
-            T::Sym(u) => self.syms[u].name.clone(),
+            T::Sym(u, 0) => self.syms[u].name.clone(),
+            T::Sym(u, n) => format!("{}{}{}", self.syms[u].name, if n < 0 { '-' } else { '+' }, n.unsigned_abs()),
             T::Any | T::Var(_) => "_".into(),
         }
     }
@@ -271,13 +289,18 @@ impl View {
     pub fn covers(c: &RAtom, p: &RAtom) -> bool {
         c.pred == p.pred && c.args.iter().zip(&p.args).all(|(c, p)| *c == T::Any || (c == p && matches!(p, T::Const(_))))
     }
-    /// Whether a fact may match a pattern: no column separates them (spec 4.2, `absent` rule 2).
+    /// Whether a fact may match a pattern: no column separates them (spec 4.2, `absent` rule 2). A symbol without an
+    /// offset counts as one with offset 0.
     pub fn may_match(&self, f: &RAtom, p: &RAtom) -> bool {
         f.pred == p.pred
             && !f.args.iter().zip(&p.args).any(|(&f, &p)| match (f, p) {
                 (_, T::Any) => false,
                 (T::Const(a), T::Const(b)) => a != b,
-                (T::Const(c), T::Sym(u)) | (T::Sym(u), T::Const(c)) => !self.syms[u].dom.has(c),
+                // `?u + n` is `c` only when `?u` is `c - n`, which must then lie in the domain.
+                (T::Const(c), T::Sym(u, n)) | (T::Sym(u, n), T::Const(c)) => {
+                    i64::try_from(i128::from(c) - i128::from(n)).map_or(true, |v| !self.syms[u].dom.has(v))
+                }
+                (T::Sym(u, n), T::Sym(w, m)) => u == w && n != m,
                 _ => false,
             })
     }
@@ -294,12 +317,16 @@ impl View {
                 }
                 Ok(T::Const(id as Val))
             }
-            Term::Sym(u) => {
+            Term::Sym(u) | Term::Off(u, _) => {
                 let k = self.sym(u).map_or_else(|| fail("name", at, format!("undeclared unknown or choice {u}")), Ok)?;
                 if self.syms[k].ty != ty {
                     return fail("type", at, format!("{u} has the wrong type"));
                 }
-                Ok(T::Sym(k))
+                match t {
+                    Term::Off(..) if !ty.numeric() => fail("type", at, format!("offset on the entity-valued {u}")),
+                    Term::Off(_, n) => Ok(T::Sym(k, *n)),
+                    _ => Ok(T::Sym(k, 0)),
+                }
             }
             Term::Var(x) => {
                 let k = var(vars, x);
@@ -335,7 +362,7 @@ impl View {
                         Ok((*sign, T::Var(k), vars[k].1))
                     }
                     Term::Sym(u) => match self.sym(u) {
-                        Some(k) => Ok((*sign, T::Sym(k), Some(self.syms[k].ty))),
+                        Some(k) => Ok((*sign, T::Sym(k, 0), Some(self.syms[k].ty))),
                         None => fail("name", at, format!("undeclared unknown or choice {u}")),
                     },
                     Term::Int(n) => Ok((*sign, T::Const(*n), Some(Ty::Int))),
@@ -343,7 +370,7 @@ impl View {
                         Some(id) => Ok((*sign, T::Const(id as Val), Some(Ty::Sort(self.ents[id].1)))),
                         None => fail("name", at, format!("undeclared entity {e}")),
                     },
-                    Term::Any => unreachable!("the grammar has no _ in guards"),
+                    Term::Any | Term::Off(..) => unreachable!("the grammar has no _ and no offset term in guards"),
                 })
                 .collect()
         };
@@ -465,34 +492,22 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
     }
     ents.dedup_by(|a, b| a.0 == b.0);
     v.ents = ents.into_iter().map(|e| (e.0, e.1)).collect();
+    v.rep = classes(&v, &stmts)?;
     // Unknowns, choices and constraint names. An unknown and a choice of the same name conflict (spec 2.3).
     let mut udecl: Vec<&Stmt> = vec![];
     for (i, l) in stmts.iter().enumerate() {
         match &l.stmt {
             Stmt::Symbol(u, ty, dom, kind) => {
-                if let Some(k) = v.sym(u) {
-                    if udecl[k] != &l.stmt {
-                        return fail("name", &l.at, format!("conflicting declaration of {u}"));
-                    }
-                    continue;
+                // A redeclaration is identical when it is so as written or, names read as representatives, resolved
+                // (spec 2.3): `{a, b}` is `{a, c}` when `same b = c`, and `{a}` when `same a = b`.
+                let same = |k: usize| udecl[k] == &l.stmt || symbol(&v, u, ty, dom, *kind, &l.at).is_ok_and(|s| s == v.syms[k]);
+                match v.sym(u) {
+                    Some(k) if same(k) => continue,
+                    Some(_) => return fail("name", &l.at, format!("conflicting declaration of {u}")),
+                    None => {}
                 }
-                let ty = v.ty(ty).map_or_else(|| fail("name", &l.at, format!("undeclared sort {ty}")), Ok)?;
-                let dom = match dom {
-                    SDom::Range(lo, hi) if lo > hi => return fail("type", &l.at, format!("empty range for {u}")),
-                    SDom::Range(lo, hi) => Dom::Range(*lo, *hi),
-                    SDom::Set(es) => {
-                        let mut ids = vec![];
-                        for e in es {
-                            match v.resolve(&Term::Ent(e.clone()), ty, &mut vec![], &l.at)? {
-                                T::Const(id) if !ids.contains(&id) => ids.push(id),
-                                _ => return fail("type", &l.at, format!("{e} repeated in the domain of {u}")),
-                            }
-                        }
-                        Dom::Set(ids)
-                    }
-                };
                 v.sym_names.insert(u.clone(), v.syms.len());
-                v.syms.push(Symbol { name: u.clone(), ty, dom, kind: *kind });
+                v.syms.push(symbol(&v, u, ty, dom, *kind, &l.at)?);
                 udecl.push(&l.stmt);
             }
             Stmt::Constraint(n, ..) | Stmt::Unreachable(n, ..) => {
@@ -553,8 +568,61 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
     Ok(v)
 }
 
+/// The declaration of an unknown or a choice, resolved. A name written twice in a domain is a `type` error; two names
+/// of one entity are its representative, listed once (spec 2.6).
+fn symbol(v: &View, u: &str, ty: &str, dom: &SDom, kind: Kind, at: &Pos) -> Result<Symbol, Error> {
+    let ty = v.ty(ty).map_or_else(|| fail("name", at, format!("undeclared sort {ty}")), Ok)?;
+    let dom = match dom {
+        SDom::Range(lo, hi) if lo > hi => return fail("type", at, format!("empty range for {u}")),
+        SDom::Range(lo, hi) => Dom::Range(*lo, *hi),
+        SDom::Set(es) => {
+            let (mut ids, mut names, mut seen) = (vec![], HashSet::new(), HashSet::new());
+            for e in es {
+                if !names.insert(e) {
+                    return fail("type", at, format!("{e} repeated in the domain of {u}"));
+                }
+                if let T::Const(id) = v.resolve(&Term::Ent(e.clone()), ty, &mut vec![], at)? {
+                    if seen.insert(id) {
+                        ids.push(id);
+                    }
+                }
+            }
+            Dom::Set(ids)
+        }
+    };
+    Ok(Symbol { name: u.to_string(), ty, dom, kind })
+}
+
+/// The classes of `same` (spec 2.6): for each index into `ents`, that of the smallest name of its class. Union-find
+/// in which a root always points to a smaller one, so a parent is never larger than its child, and one pass in index
+/// order then resolves every entry.
+fn classes(v: &View, stmts: &[Located]) -> Result<Vec<usize>, Error> {
+    let mut parent: Vec<usize> = (0..v.ents.len()).collect();
+    let root = |parent: &mut Vec<usize>, mut i: usize| {
+        while parent[i] != i {
+            parent[i] = parent[parent[i]];
+            i = parent[i];
+        }
+        i
+    };
+    for l in stmts {
+        let Stmt::Same(a, b) = &l.stmt else { continue };
+        let id = |e: &str| v.index(e).map_or_else(|| fail("name", &l.at, format!("undeclared entity {e}")), Ok);
+        let (a, b) = (id(a)?, id(b)?);
+        if v.ents[a].1 != v.ents[b].1 {
+            return fail("type", &l.at, format!("{} and {} are entities of different sorts", v.ents[a].0, v.ents[b].0));
+        }
+        let (x, y) = (root(&mut parent, a), root(&mut parent, b));
+        parent[x.max(y)] = x.min(y);
+    }
+    for i in 0..parent.len() {
+        parent[i] = parent[parent[i]];
+    }
+    Ok(parent)
+}
+
 /// Groups rules into strata, one per strongly connected component of the graph with an edge from each rule's head
-/// to each predicate of its body; rejects a negated atom inside its head's component (spec 2.6.7). Also computes
+/// to each predicate of its body; rejects a negated atom inside its head's component (spec 2.7.7). Also computes
 /// `uncertain`. Tarjan's algorithm, with an explicit stack: linear time, no recursion.
 fn stratify(v: &mut View) -> Result<(), Error> {
     const NONE: usize = usize::MAX;
@@ -722,6 +790,46 @@ mod tests {
         assert_eq!(Dom::Range(0, i64::MAX).size(), 1 << 63);
         let un = |p: &str| v.uncertain[v.pred(p).unwrap()];
         assert_eq!((un("q"), un("d"), un("r"), un("s")), (ON_UNKNOWN | ON_CHOICE, ON_UNKNOWN | ON_CHOICE, 0, ON_CHOICE));
+    }
+
+    #[test]
+    fn same_reads_every_name_as_its_representative() {
+        let src = "sort s. sort t. entity m : s. entity b : s. entity z : s. entity a : s. entity q : t.\n\
+                   same z = m. same m = b. same a = a. pred p(s).";
+        let v = load_str(src).unwrap();
+        assert_eq!(v.aliases(), [["b", "m", "z"]]);
+        assert_eq!((v.ent("z"), v.ent("m"), v.ent("b"), v.ent("a"), v.ent("y")), (Some(1), Some(1), Some(1), Some(0), None));
+        assert!(load_str("sort s. entity a : s. same a = a.").unwrap().aliases().is_empty());
+        assert_eq!(code(&format!("{src} same z = q.")), "type");
+        assert_eq!(code(&format!("{src} same z = y.")), "name");
+        assert_eq!(code(&format!("{src} same y = y.")), "name");
+        // Declarations are identical in canonical form, names read as representatives (spec 2.3).
+        assert_eq!(code(&format!("{src} unknown ?u : s in {{a, z}}. unknown ?u : s in {{a, m}}.")), "ok");
+        assert_eq!(code(&format!("{src} unknown ?u : s in {{a, z}}. unknown ?u : s in {{m, a}}.")), "name");
+        assert_eq!(code(&format!("{src} unknown ?u : s in {{z, m, b}}. choice ?u : s in {{b}}.")), "name");
+        assert_eq!(code(&format!("{src} unknown ?u : s in {{z, m, b}}. unknown ?u : s in {{b}}.")), "ok");
+        assert_eq!(code(&format!("{src} unknown ?u : s in {{z, a, z}}.")), "type");
+        let v = load_str(&format!("{src} choice ?c : s in {{z, a, m}}. p(z). p(m). closed p(m).")).unwrap();
+        assert_eq!(v.syms[0].dom, crate::check::Dom::Set(vec![1, 0]));
+        assert_eq!((v.facts.len(), v.atom(&v.facts[0]), v.atom(&v.closures[0])), (1, "p(b)".into(), "p(b)".into()));
+    }
+
+    #[test]
+    fn offsets_separate_and_overflow() {
+        use crate::check::{RAtom, T};
+        let v = load_str("unknown ?u : int in [-9223372036854775808, 0]. unknown ?w : int in [0, 5]. pred q(int). q(?u + 1).").unwrap();
+        let at = |t: T| RAtom { pred: v.facts[0].pred, args: vec![t] };
+        let may = |f: T, p: T| v.may_match(&at(f), &at(p));
+        assert_eq!(v.atom(&v.facts[0]), "q(?u+1)");
+        assert!(may(T::Sym(0, 1), T::Const(1)) && !may(T::Sym(0, 1), T::Const(2)));
+        // `?u + 1 = MIN` needs `?u = MIN - 1`, outside every domain; so does `?u - 1 = MAX` with `?u = MAX + 1`.
+        assert!(!may(T::Sym(0, 1), T::Const(i64::MIN)) && !may(T::Sym(0, -1), T::Const(i64::MAX)));
+        assert!(may(T::Sym(0, 0), T::Const(i64::MIN)) && may(T::Sym(0, -1), T::Const(i64::MIN + 1)) && may(T::Const(-4), T::Sym(0, 2)));
+        assert!(!may(T::Sym(0, 1), T::Sym(0, 2)) && !may(T::Sym(0, 0), T::Sym(0, 2)) && may(T::Sym(0, 3), T::Sym(0, 3)));
+        assert!(may(T::Sym(0, 1), T::Sym(1, 900)) && may(T::Sym(0, 1), T::Any));
+        assert_eq!(code("sort s. entity a : s. unknown ?e : s in {a}. pred p(s). p(?e + 0)."), "type");
+        assert_eq!(code("unknown ?u : int in [0, 1]. pred p(time). p(?u + 1)."), "type");
+        assert_eq!(code("unknown ?u : int in [0, 1]. pred p(int). constraint c() :- p(?u - 1), not p(?u + 1)."), "ok");
     }
 
     #[test]
