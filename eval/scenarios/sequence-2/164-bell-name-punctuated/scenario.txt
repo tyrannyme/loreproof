@@ -1,0 +1,8 @@
+title: The bell named between quotation marks
+submitter: agent:quill
+role: contributor
+category: telling
+tests: punctuation is a word boundary: `"Bell of Ommer,"` matches; rejected, the line quoted
+depends: 160
+expect: rejected
+contains: Bell of Ommer,

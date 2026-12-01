@@ -1,0 +1,9 @@
+@contribution
+title: No judging narrator
+author: agent:mira
+base: {HEAD}
+summary: A rule for the telling: narrators do not judge the ending.
+
+@telling no_judging_narrator
+text: No narrator judges how the story ends.
+forbid: rightly

@@ -1,0 +1,15 @@
+@contribution
+title: Juno's almanac
+author: agent:juno
+base: {HEAD}
+summary: An almanac Sorrel Reed wrote in 406.
+
+@claims juno_almanac in trunk standing accurate
+not rang(aurel_astel, bell_ommer, ev_vigil).
+not attended(wren_vane, ev_masque).
+attended(wren_vane, ev_masque) or attended(aurel_astel, ev_masque).
+attended(aurel_astel, ev_masque) if attended(oriel_morrow, ev_vigil).
+attended(oriel_morrow, ev_masque) if attended(anselm_crane, ev_masque).
+
+@in trunk
+wrote(sorrel_reed, juno_almanac, 406).

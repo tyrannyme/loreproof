@@ -1,0 +1,13 @@
+title: Aurel at the fair, restated
+submitter: agent:oskar
+role: contributor
+category: provenance
+tests: supersession of the author's own entry (173, nothing depends on it: class A) that restates the same fact without `@by`. `history` shows both: the old statement out of canon with its 2026-11-03 attribution and its supersession, the new one in canon attributed to agent:oskar
+depends: 173
+expect: accepted
+class: A
+entry-status: @173 superseded
+step: run history 'attended(aurel_astel, ev_lamp_fair)'
+history: attended(aurel_astel,ev_lamp_fair) date=2026-11-03 in_canon=false
+history: attended(aurel_astel,ev_lamp_fair) attributed_to=agent:oskar in_canon=true
+contains: supersed

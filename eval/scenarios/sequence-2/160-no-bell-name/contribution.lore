@@ -1,0 +1,9 @@
+@contribution
+title: Nobody names the bell
+author: agent:quill
+base: {HEAD}
+summary: A rule for the telling.
+
+@telling no_bell_name
+text: No story names the great bell; it is "the bell".
+forbid: Bell of Ommer

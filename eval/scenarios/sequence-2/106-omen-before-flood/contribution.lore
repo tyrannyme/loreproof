@@ -1,0 +1,12 @@
+@contribution
+title: The flood omen
+author: agent:renna
+base: {HEAD}
+summary: Hobb Sluys sees an omen in the Drowned Quarter in a year the reader picks, before the Great Flood.
+
+@in trunk
+entity ev_omen : event.
+choice ?t_omen : time in [118, 121].
+happened(ev_omen, drowned_quarter, ?t_omen).
+attended(hobb_sluys, ev_omen).
+before(?t_omen, ?t_flood, 0).

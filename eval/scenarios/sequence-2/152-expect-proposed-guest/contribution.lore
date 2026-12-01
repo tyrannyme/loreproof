@@ -1,0 +1,8 @@
+@contribution
+title: Ezra's first masque
+author: agent:oskar
+base: {HEAD}
+summary: A memoir in which young Ezra remembers the Masque.
+
+@expect trunk
+attended(ezra_holm, ev_masque).

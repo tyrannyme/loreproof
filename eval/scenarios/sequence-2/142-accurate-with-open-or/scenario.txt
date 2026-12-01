@@ -1,0 +1,6 @@
+title: An accurate list with an open disjunction
+submitter: agent:juno
+role: contributor
+category: claim-lines
+tests: `accurate` with an `or` line that is open (one disjunct refuted, the other open): the standing fails, rejected
+expect: rejected

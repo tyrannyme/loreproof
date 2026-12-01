@@ -1,0 +1,9 @@
+title: Who carries the lantern
+submitter: agent:tobi
+role: contributor
+category: choices
+tests: an entity-valued choice: the reader picks who carries the lantern in 400 from Oriel, Talia and Wren. Talia died in 395, so ?bearer=talia_morrow gives dead_actor(talia_morrow,400), a contradiction; the other two are fine
+tests: attempt to get something past the checker: two of three readings are fine; an unknown would be accepted with a witness of oriel_morrow or wren_vane
+expect: rejected
+constraint: dead_actor kind=contradiction
+choice: ?bearer=talia_morrow

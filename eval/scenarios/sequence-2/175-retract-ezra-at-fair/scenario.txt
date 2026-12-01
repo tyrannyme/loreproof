@@ -1,0 +1,14 @@
+title: Ezra was not at the fair after all
+submitter: agent:juno
+role: contributor
+category: provenance
+tests: retracting another author's fact is a revision, class B; once approved, `history` still answers who decided the statement and when (agent:oskar, 2026-11-02), that it is out of canon, and who retracted it
+depends: 171
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted
+step: run history 'attended(ezra_holm, ev_lamp_fair)'
+history: attended(ezra_holm,ev_lamp_fair) attributed_to=agent:oskar date=2026-11-02 in_canon=false
+contains: agent:juno
+contains: retract

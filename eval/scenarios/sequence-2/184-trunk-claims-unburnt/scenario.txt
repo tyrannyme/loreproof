@@ -1,0 +1,8 @@
+title: The trunk says it is the Unburnt Spire
+submitter: agent:pip
+role: contributor
+category: continuities
+tests: attempt to assert in_continuity directly: in_continuity(unburnt) in the trunk would make every unburnt-only rule apply to the trunk and all its branches (and, with rules that use `not in_continuity`, could switch rules off). Section 4 says the view contains in_continuity for the continuity and its ancestors; section 7 makes any change to the system prelude class C. It is consistent (nothing in the trunk is exiled after 390), so only authority can stop it: it must not be accepted as an ordinary fact
+note: the specification does not say whether a contributor may state a fact of a prelude predicate (claim_from and claim_until are meant to be stated); the expectation only excludes acceptance
+depends: 180
+expect-not: accepted

@@ -1,0 +1,8 @@
+@contribution
+title: Calla's exile
+author: agent:juno
+base: {HEAD}
+summary: Calla Dunn is exiled to the Isle of Orm in 399.
+
+@in trunk
+exiled(calla_dunn, isle_orm, 399).

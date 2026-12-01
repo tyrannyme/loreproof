@@ -1,0 +1,11 @@
+title: Pell exiled in 360
+submitter: agent:tobi
+role: contributor
+category: proposals
+tests: status recomputed when canon changes (adoptable to conflicts): with Pell exiled in 360, 150's attended(pell_harrow,ev_masque) would be exile_breach(pell_harrow,ev_masque); canon itself stays consistent (Pell attended nothing inside Ondermere after 360)
+depends: 150
+expect: accepted
+class: A
+step: run proposals
+proposal: @150 conflicts
+contains: exile_breach(pell_harrow,ev_masque)

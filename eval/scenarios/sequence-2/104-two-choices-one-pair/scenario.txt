@@ -1,0 +1,10 @@
+title: Two vigils in the order the reader picks
+submitter: agent:juno
+role: contributor
+category: choices
+tests: kernel 3.5: two choices, four assignments, one violating. before(?t_first, ?t_second, 0) fails only for ?t_first=391, ?t_second=390
+tests: the verdict names that combination; assignments are enumerated in bytewise order of choice name, first most significant, ascending values, so (391, 390) is the first and only violation
+expect: rejected
+constraint: before_violated
+choice: ?t_first=391
+choice: ?t_second=390

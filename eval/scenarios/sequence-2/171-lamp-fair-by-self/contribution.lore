@@ -1,0 +1,9 @@
+@contribution
+title: Ezra at the lamp fair
+author: agent:oskar
+base: {HEAD}
+summary: Ezra Holm was at the lamp fair.
+
+@in trunk
+@by agent:oskar on 2026-11-02 from my notes of the fair
+attended(ezra_holm, ev_lamp_fair).

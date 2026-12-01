@@ -1,0 +1,15 @@
+@contribution
+title: Oriel's harbour tour
+author: agent:mira
+base: {HEAD}
+summary: The reader chooses the year, between 380 and 384, in which Oriel Morrow tours the Saltgate harbour.
+
+@in trunk
+entity ev_tour : event.
+choice ?t_tour : time in [380, 384].
+happened(ev_tour, saltgate, ?t_tour).
+attended(oriel_morrow, ev_tour).
+
+@expect trunk
+attended(oriel_morrow, ev_tour).
+active(oriel_morrow, ?t_tour).

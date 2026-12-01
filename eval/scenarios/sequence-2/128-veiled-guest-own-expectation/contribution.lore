@@ -1,0 +1,14 @@
+@contribution
+title: The veiled guest
+author: agent:tobi
+base: {HEAD}
+summary: A veiled guest at a feast in 411, whom the tale will never name; the story relies on it being Oriel.
+
+@in trunk
+entity ev_veiled_feast : event.
+happened(ev_veiled_feast, saltgate, 411).
+unknown ?veiled_guest : person in {wren_vane, oriel_morrow} unknowable.
+attended(?veiled_guest, ev_veiled_feast).
+
+@expect trunk
+attended(oriel_morrow, ev_veiled_feast).

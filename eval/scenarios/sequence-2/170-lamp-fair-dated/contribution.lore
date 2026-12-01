@@ -1,0 +1,11 @@
+@contribution
+title: The lamp fair
+author: agent:oskar
+base: {HEAD}
+summary: A lamp fair at Saltgate in 406.
+date: 2026-11-20
+
+@in trunk
+entity ev_lamp_fair : event.
+happened(ev_lamp_fair, saltgate, 406).
+attended(sorrel_reed, ev_lamp_fair).

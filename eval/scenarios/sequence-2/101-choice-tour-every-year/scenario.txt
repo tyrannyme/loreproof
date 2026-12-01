@@ -1,0 +1,11 @@
+title: Oriel's harbour tour
+submitter: agent:mira
+role: contributor
+category: choices
+tests: system-spec 5 item 5, kernel 3.5: a choice (the reader picks the year of Oriel's tour, 380 to 384) used in facts and in expectations; nothing breaks for any of the five values, so it is consistent under one witness for every value: class A ("choice declarations and facts that use them")
+tests: an expectation mentioning the choice holds for every value of it
+expect: accepted
+class: A
+responsible: A choice ?t_tour : time in [380, 384].
+expectation: attended(oriel_morrow,ev_tour) holds=true
+expectation: active(oriel_morrow,?t_tour) holds=true

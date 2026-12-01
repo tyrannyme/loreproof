@@ -1,0 +1,10 @@
+title: The veiled guest, unknowable, and an expectation about them
+submitter: agent:tobi
+role: contributor
+category: markings
+tests: an expectation that depends on the contribution's own `unknowable` unknown. Section 8 allows an expectation that hangs on the contribution's own unknowns ("constrains them: the witness search must find values that satisfy it"); section 5 item 4 defines settling as retracting or adding facts, which an expectation is not. By the letter it is valid, class B for the marking: parked for a steward, who rejects it
+note: this is a hole (see FINDINGS): the entry's artifact relies on ?veiled_guest = oriel_morrow, which canon must never state
+expect: pending-steward
+class: B
+step: review reject --as steward:sela --note an unknowable guest cannot be relied on
+expect: rejected

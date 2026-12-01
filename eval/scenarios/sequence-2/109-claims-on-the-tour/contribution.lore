@@ -1,0 +1,14 @@
+@contribution
+title: Harbour gossip
+author: agent:juno
+base: {HEAD}
+summary: What Sorrel Reed heard from Oriel in 390 about the harbour tour.
+
+@claims harbour_gossip in trunk standing unsettled
+attended(oriel_morrow, ev_tour).
+happened(ev_tour, saltgate, 382).
+attended(benedek_crane, ev_tour).
+
+@in trunk
+heard_from(harbour_gossip, oriel_morrow, 390).
+holds_belief(sorrel_reed, harbour_gossip, 390).

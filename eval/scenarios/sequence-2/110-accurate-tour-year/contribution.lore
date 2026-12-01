@@ -1,0 +1,12 @@
+@contribution
+title: The tour ledger
+author: agent:pip
+base: {HEAD}
+summary: Oriel's own ledger of the tour, which dates it to 382.
+
+@claims tour_ledger in trunk standing accurate
+attended(oriel_morrow, ev_tour).
+happened(ev_tour, saltgate, 382).
+
+@in trunk
+wrote(oriel_morrow, tour_ledger, 386).

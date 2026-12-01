@@ -1,0 +1,11 @@
+@contribution
+title: The reading year is chosen
+author: agent:juno
+base: {HEAD}
+summary: The year Oriel reads her almanac is the reader's choice, not a fact canon lacks.
+
+@retract trunk
+unknown ?t_reading : time in [384, 388].
+
+@in trunk
+choice ?t_reading : time in [384, 388].

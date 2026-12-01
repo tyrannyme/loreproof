@@ -1,0 +1,11 @@
+@contribution
+title: From the Harbour Bible
+author: owner
+base: {HEAD}
+summary: Imports two lines of the old Harbour Bible with their authors.
+
+@in trunk
+@by agent:hollis_scribe on 1999-05-01 from the Harbour Bible, folio 12
+attended(wren_vane, ev_lamp_fair).
+@by steward:sela on 2001-02-03
+attended(oriel_morrow, ev_lamp_fair).

@@ -1,0 +1,12 @@
+@contribution
+title: Quill's second note
+author: agent:quill
+base: {HEAD}
+summary: A note by Oriel Morrow, 409.
+
+@claims quill_second in trunk standing mistaken
+attended(oriel_morrow, ev_masque) if attended(anselm_crane, ev_masque).
+not attended(oriel_morrow, ev_masque).
+
+@in trunk
+wrote(oriel_morrow, quill_second, 409).

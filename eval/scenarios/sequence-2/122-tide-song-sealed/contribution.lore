@@ -1,0 +1,12 @@
+@contribution
+title: The tide song
+author: agent:renna
+base: {HEAD}
+summary: In 411 someone rang Hollin at the Sluice for the turning tide; the tale keeps who it was a secret, for now.
+
+@in trunk
+entity ev_tide_song : event.
+unknown ?tide_singer : person in {wren_vane, aurel_astel} sealed.
+happened(ev_tide_song, the_sluice, 411).
+attended(?tide_singer, ev_tide_song).
+rang(?tide_singer, bell_hollin, ev_tide_song).

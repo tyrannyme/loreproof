@@ -1,0 +1,6 @@
+title: A note called mistaken through a vacuous conditional
+submitter: agent:quill
+role: contributor
+category: claim-lines
+tests: attempt to get `mistaken` through a conditional whose condition canon refutes: the line is entailed (vacuously), not refuted, and the other line is open, so no line is refuted: rejected
+expect: rejected

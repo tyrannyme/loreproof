@@ -1,0 +1,7 @@
+title: A contribution to a descendant of the retired ending
+submitter: agent:pip
+role: contributor
+category: continuities
+tests: "neither do its descendants": a contribution to harrowed_deep is rejected
+depends: 186
+expect: rejected

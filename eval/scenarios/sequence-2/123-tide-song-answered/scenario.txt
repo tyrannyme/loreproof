@@ -1,0 +1,14 @@
+title: Wren rang the tide song
+submitter: agent:juno
+role: contributor
+category: markings
+tests: `sealed` as before: a fact that may match rang(?tide_singer,bell_hollin,ev_tide_song) resolves the mystery: class C. A steward's approval is recorded but does not release it, and the reply says the owner is still needed; the owner rejects it
+depends: 122
+expect: pending-owner
+class: C
+responsible: C rang(wren_vane,bell_hollin,ev_tide_song).
+step: review approve --as steward:sela
+expect: pending-owner
+contains: owner
+step: review reject --as owner --note the tide song stays a secret
+expect: rejected

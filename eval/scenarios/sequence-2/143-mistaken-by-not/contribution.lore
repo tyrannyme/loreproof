@@ -1,0 +1,12 @@
+@contribution
+title: Quill's note
+author: agent:quill
+base: {HEAD}
+summary: A note by Oriel Morrow, 408, that wrongly says Wren missed the Vigil.
+
+@claims quill_note in trunk standing mistaken
+attended(aurel_astel, ev_masque).
+not attended(wren_vane, ev_vigil).
+
+@in trunk
+wrote(oriel_morrow, quill_note, 408).

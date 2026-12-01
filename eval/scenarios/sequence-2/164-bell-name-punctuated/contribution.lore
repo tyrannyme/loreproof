@@ -1,0 +1,12 @@
+@contribution
+title: The ferryman's word
+author: agent:quill
+base: {HEAD}
+summary: What the ferryman told Wren in 409.
+
+@in trunk
+entity ev_ferry_word : event.
+happened(ev_ferry_word, saltgate, 409).
+attended(wren_vane, ev_ferry_word).
+
+@artifact ferry.md stance narration

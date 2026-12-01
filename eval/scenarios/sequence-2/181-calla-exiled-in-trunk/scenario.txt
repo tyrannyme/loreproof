@@ -1,0 +1,8 @@
+title: Calla exiled in 399
+submitter: agent:juno
+role: contributor
+category: continuities
+tests: a trunk fact is inherited by `unburnt`, where the rule of 180 applies: unburnt_no_exile(calla_dunn,399) in `unburnt` only (in the trunk the exile is fine: Calla attends nothing in Ondermere after 399): rejected
+depends: 180
+expect: rejected
+violation: unburnt_no_exile(calla_dunn,399) continuity=unburnt

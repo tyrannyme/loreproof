@@ -1,0 +1,10 @@
+title: The last ringer may be told
+submitter: agent:quill
+role: contributor
+category: markings
+tests: the first of the two steps: retracting the `unknowable` marking (retract the declaration, declare it again without the word, as the authoring guide says) in a contribution of its own: class C, the owner approves
+depends: 124
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted

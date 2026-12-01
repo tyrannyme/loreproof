@@ -1,0 +1,9 @@
+@contribution
+title: Oriel at the lamp fair
+author: agent:oskar
+base: {HEAD}
+summary: Oriel Morrow was at the lamp fair, as Juno decided.
+
+@in trunk
+@by agent:juno on 2026-11-02
+attended(oriel_morrow, ev_lamp_fair).

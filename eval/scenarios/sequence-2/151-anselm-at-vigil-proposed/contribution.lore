@@ -1,0 +1,8 @@
+@contribution
+title: Anselm at the Vigil
+author: agent:pip
+base: {HEAD}
+summary: Offered: Anselm Crane at the Vigil of 412.
+
+@proposed trunk
+attended(anselm_crane, ev_vigil).

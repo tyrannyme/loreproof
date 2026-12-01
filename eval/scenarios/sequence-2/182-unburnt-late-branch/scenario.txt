@@ -1,0 +1,10 @@
+title: A branch below the Unburnt Spire
+submitter: agent:juno
+role: contributor
+category: continuities
+tests: a new continuity (class B) below `unburnt`; a steward approves
+depends: 180
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted

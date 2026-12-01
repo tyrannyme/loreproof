@@ -1,0 +1,9 @@
+title: A telling verdict: upheld
+role: reviewer
+category: telling
+tests: an `upheld` verdict on one artifact is recorded as attested and changes no status
+depends: 163
+step: attest @163 ommerfield.md attest-field.facts --as reviewer:hal --telling verdict.txt
+contains: attested
+contains: upheld
+entry-status: @163 active

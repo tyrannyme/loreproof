@@ -1,0 +1,22 @@
+title: Ezra's letters: every kind of claim line
+submitter: agent:mira
+role: contributor
+category: claim-lines
+tests: section 6 claim lines, standing `unsettled` (nothing enforced), each status computed:
+tests: `not` entailed through a closure (closed rang(_,bell_ommer,_), no fact may match); `not` entailed because canon refutes the atom (Anselm, dead in 301, at the Masque of 371); `not` refuted (Wren at the Vigil is stated); `not` open (Oriel at the Masque: neither stated nor contradicted)
+tests: `or` entailed (one disjunct entailed), refuted (every disjunct refuted: Anselm at the Masque, Talia, dead in 395, at the Vigil), open (one refuted, one open)
+tests: `if` entailed through its conclusion (not vacuously); entailed vacuously (conclusion open, a condition refuted), reported in those words; refuted (conditions entailed, conclusion refuted), including a `not` condition that is entailed; open (conditions entailed, conclusion open)
+expect: accepted
+class: A
+claim: ezra_letters not rang(aurel_astel,bell_ommer,ev_vigil) status=entailed
+claim: ezra_letters not attended(anselm_crane,ev_masque) status=entailed
+claim: ezra_letters not attended(wren_vane,ev_vigil) status=refuted
+claim: ezra_letters not attended(oriel_morrow,ev_masque) status=open
+claim: ezra_letters attended(wren_vane,ev_masque) or attended(aurel_astel,ev_masque) status=entailed
+claim: ezra_letters attended(anselm_crane,ev_masque) or attended(talia_morrow,ev_vigil) status=refuted
+claim: ezra_letters attended(anselm_crane,ev_masque) or attended(oriel_morrow,ev_masque) status=open
+claim: ezra_letters attended(aurel_astel,ev_masque) if attended(oriel_morrow,ev_vigil) status=entailed vacuous=no
+claim: ezra_letters attended(oriel_morrow,ev_masque) if attended(anselm_crane,ev_masque) status=entailed vacuous=yes
+claim: ezra_letters attended(anselm_crane,ev_masque) if attended(wren_vane,ev_vigil) status=refuted
+claim: ezra_letters attended(oriel_morrow,ev_masque) if attended(wren_vane,ev_vigil) status=open
+claim: ezra_letters attended(anselm_crane,ev_masque) if attended(wren_vane,ev_vigil), not attended(talia_morrow,ev_vigil) status=refuted

@@ -1,0 +1,16 @@
+@contribution
+title: Two vigils
+author: agent:juno
+base: {HEAD}
+summary: Wren Vane keeps two vigils at the Sluice in 390 or 391, each in the year the reader picks; the first is never after the second.
+
+@in trunk
+entity ev_first_vigil : event.
+entity ev_second_vigil : event.
+choice ?t_first : time in [390, 391].
+choice ?t_second : time in [390, 391].
+happened(ev_first_vigil, the_sluice, ?t_first).
+happened(ev_second_vigil, the_sluice, ?t_second).
+attended(wren_vane, ev_first_vigil).
+attended(wren_vane, ev_second_vigil).
+before(?t_first, ?t_second, 0).

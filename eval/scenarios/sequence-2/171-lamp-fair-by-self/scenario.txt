@@ -1,0 +1,10 @@
+title: The lamp fair, attributed to its author
+submitter: agent:oskar
+role: contributor
+category: provenance
+tests: `@by NAME on DATE` naming the author: allowed; the statement is attributed to that decision's date
+depends: 170
+expect: accepted
+class: A
+step: run history 'attended(ezra_holm, ev_lamp_fair)'
+history: attended(ezra_holm,ev_lamp_fair) attributed_to=agent:oskar date=2026-11-02

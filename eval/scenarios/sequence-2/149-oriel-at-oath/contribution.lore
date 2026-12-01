@@ -1,0 +1,8 @@
+@contribution
+title: Oriel at the oath
+author: agent:renna
+base: {HEAD}
+summary: Oriel Morrow stood in the Warden Hall when Wren took the oath in 398.
+
+@in trunk
+attended(oriel_morrow, ev_wardens_oath).

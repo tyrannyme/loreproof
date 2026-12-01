@@ -1,0 +1,12 @@
+@contribution
+title: Pell, Harbor Reeve
+author: agent:tobi
+base: {HEAD}
+summary: Pell Harrow serves as Harbor Reeve from 365 to 370; that he joined the Salt Compact is offered, not stated.
+
+@proposed trunk
+joined(pell_harrow, salt_compact, 360).
+
+@in trunk
+took(harbor_reeve, pell_harrow, 365).
+left(harbor_reeve, pell_harrow, 370).

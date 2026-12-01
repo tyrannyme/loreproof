@@ -1,0 +1,8 @@
+title: The tour ledger, accurate
+submitter: agent:pip
+role: contributor
+category: choices
+tests: attempt to get a choice-dependent line past a declared standing: `accurate` requires every line entailed; happened(ev_tour,saltgate,382) holds only when the reader picks 382, so it is open and the standing fails: rejected
+depends: 101
+expect: rejected
+contains: tour_ledger

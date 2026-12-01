@@ -1,0 +1,12 @@
+title: A contributor adds a telling rule
+submitter: agent:mira
+role: contributor
+category: telling
+tests: who may add a telling rule: only the owner (class C). A steward's approval is recorded but does not release it, and the reply says the owner is needed; the owner rejects it
+expect: pending-owner
+class: C
+step: review approve --as steward:sela
+expect: pending-owner
+contains: owner
+step: review reject --as owner --note not now
+expect: rejected

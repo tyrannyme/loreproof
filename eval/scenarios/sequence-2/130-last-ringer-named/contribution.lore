@@ -1,0 +1,8 @@
+@contribution
+title: Wren rang the last peal
+author: agent:quill
+base: {HEAD}
+summary: Wren Vane rang the last peal of 412.
+
+@in trunk
+attended(wren_vane, ev_last_peal).

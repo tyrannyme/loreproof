@@ -1,0 +1,13 @@
+@contribution
+title: The almanac, read some year
+author: agent:quill
+base: {HEAD}
+summary: Oriel Morrow lends her harbour almanac to Ezra Holm in 385 and has it back in 387, and reads it some year between 384 and 388.
+
+@in trunk
+entity harbour_almanac : object.
+unknown ?t_reading : time in [384, 388].
+made(harbour_almanac, oriel_morrow, 380).
+passed(harbour_almanac, oriel_morrow, ezra_holm, 385).
+passed(harbour_almanac, ezra_holm, oriel_morrow, 387).
+read(oriel_morrow, harbour_almanac, ?t_reading).

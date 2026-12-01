@@ -1,0 +1,10 @@
+title: Oriel at the Warden's oath
+submitter: agent:renna
+role: contributor
+category: claim-lines
+tests: non-interference (section 6): the negative claim of 148 cannot keep a fact out of canon; Oriel at the oath is accepted, class A, and the line is recomputed as refuted
+depends: 148
+expect: accepted
+class: A
+step: status
+claim: pip_roll_b not attended(oriel_morrow,ev_wardens_oath) status=refuted

@@ -1,0 +1,6 @@
+title: A roll that says Oriel was absent, accurate
+submitter: agent:pip
+role: contributor
+category: claim-lines
+tests: attempt to assert an absence in canon through a negative claim: `accurate` needs not attended(oriel_morrow,ev_wardens_oath) entailed, but canon is open (no closure, nothing refutes it), so the line is open: rejected
+expect: rejected

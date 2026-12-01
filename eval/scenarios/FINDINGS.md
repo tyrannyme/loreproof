@@ -1,79 +1,157 @@
-# Findings: the loreproof snapshot against the specification
+# Findings: the loreproof build against the specification
 
-This records one run of the suite against an earlier build. The current build matches all 85 rows; see
-[`docs/evaluation.md`](../../docs/evaluation.md).
+Run: `python3 eval/run_scenarios.py --bin runs/bin/loreproof-m2 --out runs/eval-seq2-final`, 2026-12-01.
+Binary `runs/bin/loreproof-m2` (sha256 `58a1bf7c…`, built 12:53). Specification: `docs/system-spec.md`
+(sha256 `7bc8d366…`, last changed 12:21, before the build) and `docs/kernel-spec.md` 1.3. The suite
+has two ordered sequences, each on its own fresh world (`README.md`): sequence 1 is the original 82
+scenarios (85 rows), sequence 2 is 79 new scenarios for the features added since.
 
-Run: `python3 eval/run_scenarios.py --out runs/eval-final`, 2026-12-01, binary `runs/bin/loreproof-snap`
-(sha256 `f11f85d8…`, built 05:18). Specification: `docs/system-spec.md` as of 05:33:56 (sha256
-`17d032a1…`) and `docs/kernel-spec.md` 1.2. **The system specification changed during this run**,
-after the build (see "Specification newer than the build"). There are 82 scenario directories: 79 single
-tests and 3 pairs, each pair run in both orders, for 85 rows.
+| Result | Sequence 1 | Sequence 2 | Total |
+|---|---|---|---|
+| rows | 85 | 79 | 164 |
+| match | 85 | 78 | 163 |
+| differ | 0 | 1 (168) | 1 |
+| skipped | 0 | 0 | 0 |
 
-| Result | Rows |
-|---|---|
-| match | 80 |
-| differ: specification text newer than the build | 5 (46, 71, 74, 79, 80) |
-| differ: other program defects | 0 |
-| skipped | 0 |
+`replay` reproduced the final state of both worlds. The concurrency test passed (below).
 
-`replay` reproduced the final state. The concurrency test passed (below).
+## What differs now
 
-## Fixed since the earlier build (history)
+**168, section 7: the owner's own class C submission.** The owner submits a telling rule with no
+forbidden phrase. Section 7 says "A valid contribution of class B or C is stored under `pending/` and
+takes effect only when approved", with no exception for the owner. The build accepts it at once,
+and the owner's later approval is refused because nothing is pending. Yet it parks an owner's rule
+that would quarantine entries (46, sequence 1).
 
-The earlier build matched 64 of 74 rows. These differences are gone, and their expectations are unchanged:
+- By the text, the program is wrong.
+- On the merits, the program's rule is better: the owner's submission is the owner's approval, and
+  a separate confirmation is needed only where approval has effects the author may not have seen
+  (quarantines).
+- The text should say so.
+- 160 and 180 were first written with the owner as submitter, and this difference made 16 rows after
+  them skip. They now go through an agent and the owner's approval, and 168 tests the question on
+  its own.
 
-- Anchored constraints: in 51, a zero-argument switch is now class C.
-- `witness_dependent` through absences: 13 is now accepted after a search over `?t_survey`, and 15 reports `wd=true`. 69 now also asserts `wd=true`.
-- Certificates from bounds and `before` facts: 16, 18, 19, 30 and 31 are now `proved`.
-- Failed expectations reported next to world violations: 32.
-- The same NAME under another role can no longer approve its own contribution: 59.
+## Expectations that were mine and mistaken
 
-## Specification newer than the build
+- **109 (claim line under a choice).** I expected `attended(benedek_crane,ev_tour)` to be `refuted`.
+  Benedek died in 380, and the tour's year is a choice in [380, 384]. I read section 6 ("adding f
+  yields a world violation") with kernel 3.5 (one violating assignment makes the view inconsistent).
+  The build says `open`, "conflicts under some choice assignments and not others", which I now
+  think is right:
+  - The guide says "Lines hold for every choice or are open".
+  - Under that reading `mistaken` must hold in every reading, as `accurate` does. In the reading 380
+    the line is no mistake.
+  - The same fact as a proposal `conflicts` (111). That is also right: adoption must hold for every
+    value.
+- **112.** I required the words "too expensive". The build rejects before evaluating anything, with no
+  violation, saying there are "too many choice assignments to check" and naming the limit
+  1,000,000. That is the same substance. The wording was over-specified: the same mistake 73
+  records.
+- **114.** I required the guide's phrase "a choice" in `--json` output. The JSON lists
+  `"choices": ["?t_tour"]` beside `hangs_on`. The text output says "they hang on ?t_tour, a choice"
+  (checked by hand).
+- **192.** I required `proved` for a query answer whose justification has no unknown. Section 5 item 3
+  shows such an answer without a certificate, and the certificate minimum covers violations,
+  claims and expectations, not query answers. The plain query gives `checked`; `--prove` gives
+  `proved` (now its own step).
+- **167 (format, not verdict).** My guessed `--telling` line `RULE: broken: QUOTE` was refused. The
+  build takes `RULE: broken "QUOTE"`.
 
-Each of these rows follows text added at 05:33. The build predates that text, so these are unimplemented
-rules, not regressions.
+## Choices: did every attempt to get something past the checker fail?
 
-- **46**: section 9 now treats "an owner-approved contribution that adds rules" as a revision. Expected: parked for the owner, then on approval accepted with 45 quarantined (`unborn_actor(gil_reed,260)`). The build rejects it at submission.
-- **79**: section 8 says an expectation may not hang on an unknown the contribution does not declare. `happened(ev_survey,the_sluice,100)` holds only because the stored `?t_survey` is 100. The build accepts it.
-- **80**: section 7, free exemption. `unbound(bell_cardo)` should be class B; the build gives class A and accepts it.
-- **71 and 74**: section 5.3 says no output may show the witness or let it be inferred.
-  - `status` prints `state.witness`. The runner now reads witnesses from `verdict.json`, which is the audit record.
-  - The claim report gives `died(anselm_crane,322)` (the stored value) the note "holds only under the value the stored witness gives", but gives `died(anselm_crane,323)` "neither stated nor contradicted". Their status and `hangs_on` agree.
-- Not covered by rows: the usage text has no `vocab`, `unknowns`, `diff` or `coverage` (section 11).
+Yes. Every attempt failed, at the right class or for the right reason:
 
-## Expectations corrected
+| Scenario | Attempt | How it was stopped |
+|---|---|---|
+| 102 | A violation for one value in the middle of the range | Rejected under `?t_reading=386`. With an unknown instead (103), the same facts are accepted and the witness avoids 386. |
+| 104 | Two choices, with one combination of four that fails | Rejected under `?t_first=391`, `?t_second=390`. |
+| 105 | An entity-valued choice with one dead candidate | Rejected under `?bearer=talia_morrow`. |
+| 107 | Making an unknown follow a choice with two `before` facts | Rejected. |
+| 108 | An expectation that holds for some values only | Rejected under `?t_call=397`. |
+| 110 | An `accurate` claim set that is true for one value | Rejected. |
+| 111 | A proposal that conflicts for some values | Reported as `conflicts` under `?t_tour=381`. |
+| 112 | A domain too large to enumerate | Rejected. |
+| 113 | Turning an unknown into a choice | Class B. On approval it quarantined 103, whose fact became a violation. |
+| 115 | Redeclaring the sealed `?burner` as a one-value choice | A name error. |
+| 116 | A fresh one-value choice in `?burner`'s role | Class C: it may match a fact that mentions `?burner`. |
+| 117 | Retracting `?burner` into a choice | Class C. |
 
-- **39, 39b, 41** (specification change): under the new section 7, a fact that may match a fact mentioning a sealed unknown is class C. 39 is still rejected, now as class C. 39b and 41 are now `pending-owner`, and the owner rejects them.
-- **41b, new**: the owner approves the same statement. Genesis becomes stale, the feasible set is unchanged, and 36's rumour becomes `entailed`. **42** now depends on 41b and restores genesis as before.
-- **41** (the suite's mistake): the suite expected a steward's approval of a class C contribution to be `refused`. The specification only says class C needs the owner, and that a steward's approval is recorded as attested. The build keeps it pending (exit 3), which is all the specification requires.
-- **46** (specification change): see above.
-- **73** (the suite's mistake): the suite required the code word `resource`. The specification asks for "too expensive to check". The build says that and names the line of the rule.
-- Strengthened to the new certificate minimum: 31 and 33 now require `proved`.
-- History: 38 and 39 were corrected in the earlier round.
+Two blemishes in the reports, not asserted by any row:
 
-## Unclear or poor rules
+- **107: "negative cycle".** The program says the `before` facts "form a negative cycle". Read with
+  unknowns only, they form a zero cycle and are satisfiable. The contradiction exists only because the
+  relation must hold for every value of the choice.
+- **107: no assignment named.** The violation is shown as `before_violated(?t_flood,?t_dream,0)`, with
+  no choice assignment.
 
-- **Spec edited during the run.** It has no per-section version, so a suite cannot say which text it follows (compare kernel 1.2's change list).
-- **"Hangs on a witness value"** (sections 5.3, 6 and 8) is not defined operationally. By kernel 3.4's coarse test, the justifications of 04, 26, 61 and 75 are `witness_dependent`, because they rest on derived absences over predicates that have facts with unknowns. Yet those expectations hold in every completion. If section 8 were enforced through that flag, it would reject sound expectations.
-- **Derived absences.** Because the test is coarse, 07 ("Hester never learned the stair") is reported `checked: unresolved`, hanging on 11 unknowns including `?burner`. No dating can remove it.
-- **Review authority.**
-  - A steward can reject a class C contribution (the build allowed it in 39b's old form).
-  - A steward's approval of class C silently re-parks it, without saying the owner is needed.
-  - The specification says neither who may reject nor what an insufficient approval does.
-- **Section 7 against section 9.** The new section 7 paragraph says "adds a constraint". Section 9 says "rules or constraints".
-- **Free exemption is global.** It depends on the whole constraint set, so a predicate's class changes when constraints are added. In Ondermere, `records` is a free exemption.
-- **Still open from before:**
-  - "Depends" in own-supersession (65).
-  - `@witness` for an undeclared unknown (40).
-  - A narration artifact asserted only through claims (44).
-  - An attested `missing` fact counts as `uncovered` (02).
-- **Revision verdict labels (78).** A quarantined entry's fact is labelled "this contribution", while the revision's own fact is labelled by its entry number.
+**Cost.** Every check enumerates every choice in canon, in every continuity. After 113, sequence 2's
+canon holds three small choices (100 assignments). The median scenario then takes 5.5 s, against
+0.36 s before 113 and 0.23 s in sequence 1. The 1,000,000 limit is far above what is usable.
+
+## Holes the specification leaves open (behaviour follows the text)
+
+- **128: unknowable values can be relied on through expectations.** A contribution declares an
+  `unknowable` unknown and an expectation that holds only for one of its values.
+  - Section 8 allows expectations on the contribution's own unknowns, and the witness search then fixes
+    that value.
+  - Section 5 item 4's definition of "settling" covers only facts and declarations.
+  - So it is class B, and a steward can approve an artifact that relies on what canon "must never
+    state".
+- **133: unknowable values can be fixed by narrowing.** Two exiles each remove a candidate of the
+  `unknowable` `?ferry_ghost`, leaving only `calla_dunn`. Narrowing is class B and is not "settling",
+  so a steward approved it, and canon now determines the answer.
+- **132: section 5 against section 7 on feasibility.** Section 5 item 6 computes feasible candidates
+  only for sealed unknowns, but section 7 classes narrowing an unknowable unknown as B. The build
+  computes feasibility for both, which section 7 needs.
+
+## Where the specification is unclear, or a rule is poor
+
+1. **The owner's own submission** (168, above).
+2. **Settling and marking retraction.**
+   - Section 5 item 4 defines settling to include "retracting ... its declaration".
+   - The only way to retract an `unknowable` marking (the guide: "retract the declaration, declare it
+     again without the word") is such a retraction.
+   - The build treats retract-and-redeclare as the marking's retraction (129 passes, class C) and
+     rejects it only when the same contribution also settles (126).
+   - The definition should exclude a redeclaration of the same domain.
+3. **Claim lines under choices** (109). Section 6 should say whether `refuted` must hold for every choice.
+4. **The `--telling` file.**
+   - Its format is in no document.
+   - The build also requires a verdict for every telling rule in force ("every rule in force is
+     judged"), which section 14 does not say.
+5. **Facts of prelude predicates.**
+   - Section 7 makes "any change to the system prelude" class C, and contributors are meant to state
+     `claim_from` and `claim_until`.
+   - Whether anyone may state `in_continuity` is not said. The build rejects it outright as "the
+     system's" (184), which is right, since it would switch branch-only rules on or off anywhere.
+   - The text should say so.
+6. **"Themselves" in `@by`.** Section 15 does not say whether `@by steward:oskar` in a contribution
+   by `agent:oskar` names the author. 173 assumes section 7's same-party rule, and the build agrees.
+7. **A telling rule that existing artifacts break** (160). Section 14 does not say how the gate knows.
+   The build re-runs the mechanical layer over existing artifacts on approval and makes them stale
+   with the quoted line. 160 asserts that reading.
+8. **Still open from sequence 1:**
+   - The coarse `witness_dependent` flag makes some sound expectations "hang". An example is
+     sequence 1's 07, reported `checked: unresolved`.
+   - Free exemption is global, so a predicate's class changes when constraints are added.
+   - Narration asserted only through claims (44).
+   - "Depends" in own-supersession (65).
+
+What sequence 2 confirmed works as specified:
+
+- 192: the left-out count of a query does not leak the witness. Symmetric queries over the two
+  candidates of `?wren_parent` leave out 1 and 1, and 2 and 10, whichever candidate the witness holds.
+- Read commands work over a domain of two billion values (191).
+- Answers that follow only from a `before` fact between two unknowns are shown, `proved` (190).
 
 ## Concurrency
 
-16 `submit`s were started together on a fresh world: 8 compatible singles and 4 pairs that are inconsistent together.
+16 `submit`s were started together on a fresh world: 8 compatible singles and 4 pairs that are
+inconsistent together.
 
-- Every process ended with a decision. 12 were accepted and 4 rejected: exactly one side of each pair, each rejected for the pair's violation.
-- `status` shows entries 1..13 with distinct numbers and the right authors, and nothing pending. `log/` holds exactly those entries.
-- `replay` reproduced the state with the same hash chain.
-- Throughput: 15–17 submissions per second (about 1.0 s wall). Another benchmark was running on the machine at the same time.
+- 12 were accepted and 4 rejected: exactly one side of each pair.
+- The log is intact and nothing is pending.
+- `replay` reproduced the state.
+- Throughput was 8.2 submissions per second (2.0 s wall), with sequence 2's run on the same machine
+  just before.

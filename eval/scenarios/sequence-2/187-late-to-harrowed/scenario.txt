@@ -1,0 +1,7 @@
+title: A contribution to the retired ending
+submitter: agent:pip
+role: contributor
+category: continuities
+tests: "A retired continuity ... accepts no contributions": rejected
+depends: 186
+expect: rejected

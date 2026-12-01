@@ -1,0 +1,13 @@
+@contribution
+title: The toll night
+author: agent:quill
+base: {HEAD}
+summary: Wren Vane at the Sluice in 408, and a farm bell heard inland.
+
+@in trunk
+entity ev_toll_night : event.
+happened(ev_toll_night, the_sluice, 408).
+attended(wren_vane, ev_toll_night).
+
+@artifact ommerfield.md stance narration
+@artifact harbour-list.md stance narration

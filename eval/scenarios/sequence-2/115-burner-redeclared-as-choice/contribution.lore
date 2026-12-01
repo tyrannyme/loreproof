@@ -1,0 +1,8 @@
+@contribution
+title: The burner, chosen
+author: agent:pip
+base: {HEAD}
+summary: Whoever reads the tale chooses the burner, and there is only Corin to choose.
+
+@in trunk
+choice ?burner : person in {corin_vell}.

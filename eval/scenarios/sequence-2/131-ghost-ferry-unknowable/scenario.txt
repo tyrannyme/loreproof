@@ -1,0 +1,9 @@
+title: The ghost on the ferry
+submitter: agent:renna
+role: contributor
+category: markings
+tests: a second `unknowable` unknown, entity-valued with three candidates (all alive in 360): class B, approved
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted

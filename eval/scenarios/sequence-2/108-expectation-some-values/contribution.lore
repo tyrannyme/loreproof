@@ -1,0 +1,14 @@
+@contribution
+title: Wren's harbour call
+author: agent:mira
+base: {HEAD}
+summary: Wren Vane calls at the Saltgate in a year between 397 and 401 that the reader picks, already knowing the Deep Chord.
+
+@in trunk
+entity ev_harbour_call : event.
+choice ?t_call : time in [397, 401].
+happened(ev_harbour_call, saltgate, ?t_call).
+attended(wren_vane, ev_harbour_call).
+
+@expect trunk
+knew(wren_vane, s_deep_chord, ?t_call).

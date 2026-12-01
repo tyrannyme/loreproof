@@ -1,0 +1,7 @@
+@contribution
+title: The Masque guests, adopted
+author: agent:juno
+base: {HEAD}
+summary: Adopts the proposal that Pell and Ezra were at the Masque.
+
+@adopts {ENTRY:150}

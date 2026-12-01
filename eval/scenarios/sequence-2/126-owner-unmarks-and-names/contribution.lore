@@ -1,0 +1,12 @@
+@contribution
+title: The last peal, told at last
+author: owner
+base: {HEAD}
+summary: The marking goes and Wren is named, in one contribution.
+
+@retract trunk
+unknown ?last_ringer : person in {wren_vane, oriel_morrow} unknowable.
+
+@in trunk
+unknown ?last_ringer : person in {wren_vane, oriel_morrow}.
+attended(wren_vane, ev_last_peal).

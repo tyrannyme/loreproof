@@ -1,0 +1,8 @@
+title: Calla exiled in the late branch
+submitter: agent:juno
+role: contributor
+category: continuities
+tests: the same rule seen from a descendant: the view of unburnt_late holds in_continuity(unburnt) for its ancestor, so the exile violates unburnt_no_exile there: rejected
+depends: 182
+expect: rejected
+violation: unburnt_no_exile(calla_dunn,399) continuity=unburnt_late

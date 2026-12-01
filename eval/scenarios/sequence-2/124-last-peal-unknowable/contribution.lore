@@ -1,0 +1,11 @@
+@contribution
+title: Who rang the last peal
+author: agent:mira
+base: {HEAD}
+summary: The tale never says, and never will.
+
+@in trunk
+entity ev_last_peal : event.
+happened(ev_last_peal, saltgate, 412).
+unknown ?last_ringer : person in {wren_vane, oriel_morrow} unknowable.
+attended(?last_ringer, ev_last_peal).

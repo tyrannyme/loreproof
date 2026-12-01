@@ -1,0 +1,12 @@
+@contribution
+title: The late chime
+author: agent:juno
+base: {HEAD}
+summary: In a later Unburnt Spire, Aurel Astel rings a chime at the Spire in 405.
+
+@continuity unburnt_late from unburnt
+
+@in unburnt_late
+entity ev_late_chime : event.
+happened(ev_late_chime, carillon_spire, 405).
+attended(aurel_astel, ev_late_chime).

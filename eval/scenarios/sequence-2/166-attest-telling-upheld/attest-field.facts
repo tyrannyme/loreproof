@@ -1,0 +1,3 @@
+% Facts a blind reviewer extracted from ommerfield.md.
+attended(wren_vane, ev_toll_night).
+happened(ev_toll_night, the_sluice, 408).

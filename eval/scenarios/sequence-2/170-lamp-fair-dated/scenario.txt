@@ -1,0 +1,9 @@
+title: The lamp fair, dated
+submitter: agent:oskar
+role: contributor
+category: provenance
+tests: section 15: by default a statement is attributed to the contribution's author and its `date:` (here 2026-11-20, not the day it is submitted)
+expect: accepted
+class: A
+step: run history 'attended(sorrel_reed, ev_lamp_fair)'
+history: attended(sorrel_reed,ev_lamp_fair) attributed_to=agent:oskar date=2026-11-20

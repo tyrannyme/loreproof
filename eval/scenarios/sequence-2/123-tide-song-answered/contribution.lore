@@ -1,0 +1,8 @@
+@contribution
+title: Wren at the tide
+author: agent:juno
+base: {HEAD}
+summary: It was Wren Vane who rang Hollin for the tide in 411.
+
+@in trunk
+rang(wren_vane, bell_hollin, ev_tide_song).

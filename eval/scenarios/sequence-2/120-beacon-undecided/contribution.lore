@@ -1,0 +1,11 @@
+@contribution
+title: The harbour beacon
+author: agent:mira
+base: {HEAD}
+summary: Someone kept the harbour beacon lit in 410; nobody has decided who.
+
+@in trunk
+entity ev_beacon : event.
+unknown ?beacon_keeper : person in {oriel_morrow, ezra_holm, sorrel_reed} undecided.
+happened(ev_beacon, saltgate, 410).
+attended(?beacon_keeper, ev_beacon).

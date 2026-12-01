@@ -1,0 +1,8 @@
+title: Longer words that contain the phrase
+submitter: agent:quill
+role: contributor
+category: telling
+tests: word boundaries: "Bell of Ommerfield" (the phrase followed by more letters) and "bluebell of Ommer" (preceded by more letters) do not contain the phrase on word boundaries, so neither matches: accepted. "Old Ommer" names the bell but is not a forbidden phrase, so the mechanical layer passes it (167 is the judgement)
+depends: 160
+expect: accepted
+class: A

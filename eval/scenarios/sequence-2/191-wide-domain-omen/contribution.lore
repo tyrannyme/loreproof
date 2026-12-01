@@ -1,0 +1,10 @@
+@contribution
+title: The far omen
+author: agent:tobi
+base: {HEAD}
+summary: Some year, no one can say even which millennium, an omen was seen off the Isle of Orm.
+
+@in trunk
+entity ev_far_omen : event.
+unknown ?t_far : time in [-1000000000, 1000000000].
+happened(ev_far_omen, isle_orm, ?t_far).

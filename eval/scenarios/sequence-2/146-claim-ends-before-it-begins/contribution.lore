@@ -1,0 +1,13 @@
+@contribution
+title: A backwards rumour
+author: agent:tobi
+base: {HEAD}
+summary: Ezra believed it from 409 until 405.
+
+@claims tobi_second in trunk standing unsettled
+attended(oriel_morrow, ev_masque).
+
+@in trunk
+holds_belief(ezra_holm, tobi_second, 405).
+claim_from(tobi_second, 409).
+claim_until(tobi_second, 405).
