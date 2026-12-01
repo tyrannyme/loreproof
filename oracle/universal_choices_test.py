@@ -41,8 +41,16 @@ def sample(rng):
     if rng.random() < 0.25:
         entity, value = rng.choice(entities), rng.choice(numbers)
         lore.append(f"constraint over() :- selected({entity},{value}), {clock} + 9223372036854775807 < 0.")
+    reachability = rng.randrange(5)
+    if reachability == 0:
+        lore.append("unreachable skipped(X) :- selected(X,_).")
+    elif reachability < 4:
+        lore.extend([
+            f"unreachable wrong_time() :- {clock} = {rng.choice(times)}.",
+            f"unreachable skipped(X,N) :- selected(X,N), not picked(X,N), {person} = {rng.choice(entities)}.",
+        ])
     rng.shuffle(lore)
-    return lore, witness, domains
+    return lore, witness, domains, reachability < 4
 
 
 def verdict(arguments):
@@ -50,7 +58,7 @@ def verdict(arguments):
     code = cli(argv=arguments, output=lines.append)
     # The error code carries semantics and its location and message are free text.
     relevant = tuple(" ".join(line.split(maxsplit=2)[:2]) if line.startswith("error ") else line
-                     for line in lines if line.startswith(("status ", "choices ", "error ")))
+                     for line in lines)
     return code, relevant
 
 
@@ -86,30 +94,44 @@ def main():
         check_work_boundary(view, choices)
         command = ["check", "--witness", str(witness), str(view)]
         for case in range(args.cases):
-            lore, value, domains = sample(rng)
+            lore, value, domains, has_unreachable = sample(rng)
             view.write_text("\n".join(lore) + "\n")
             witness.write_text(f"?u = {value}.\n")
             names = sorted(domains, key=str.encode)
             columns = [sorted(domains[name], key=str.encode if isinstance(domains[name][0], str) else None)
                        for name in names]
             expected = None
+            total = reachable = 0
             for values in product(*columns):
                 choices.write_text("".join(f"{name} = {value}.\n" for name, value in zip(names, values)))
                 observed = verdict([*command, "--choices", str(choices)])
                 restricted_checks += 1
+                total += 1
+                if observed[1][0] == "status unreachable":
+                    if observed[0] != 0 or not observed[1][2:] or any(
+                        not line.startswith("unreachable ") for line in observed[1][2:]
+                    ):
+                        raise AssertionError(f"Invalid unreachable result: {observed}\n{view.read_text()}")
+                    continue
+                reachable += observed[0] != 2
                 if expected is None and observed[0] != 0:
                     expected = observed
             if expected is None:
-                expected = (0, ("status consistent", "choices all"))
+                if not reachable:
+                    expected = (2, ("status error", "error unreachable"))
+                else:
+                    count = (f"reachable {reachable} of {total}",) if has_unreachable else ()
+                    expected = (0, ("status consistent", "choices all", *count))
             actual = verdict(command)
             if actual != expected:
                 print(f"Seed {args.seed}, case {case + 1}\n{view.read_text()}Witness: {witness.read_text()}"
                       f"Expected {expected}, got {actual}")
                 return 1
             statuses[actual[1][0]] += 1
+            statuses["all unreachable"] += "error unreachable" in actual[1]
     print(f"{args.cases} views, {restricted_checks} restricted checks, "
           f"{statuses['status consistent']} consistent, {statuses['status violations']} violations, "
-          f"{statuses['status error']} errors, 0 mismatches")
+          f"{statuses['status error']} errors ({statuses['all unreachable']} all unreachable), 0 mismatches")
     return 0
 
 

@@ -1,0 +1,10 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+pred label(int,int).
+label(2,1).
+label(2,2).
+label(10,1).
+unreachable z(N) :- label(N,_), selected(2).
+unreachable a() :- ?n = 2.
+constraint blocked() :- selected(2).

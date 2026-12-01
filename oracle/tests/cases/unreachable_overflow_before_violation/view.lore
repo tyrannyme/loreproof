@@ -1,0 +1,6 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+unreachable unused() :- selected(0).
+constraint blocked() :- selected(1).
+constraint bad() :- selected(0), 9223372036854775807 + 1 = 0.

@@ -1,0 +1,5 @@
+pred selected(int).
+selected(0).
+sort s.
+entity a:s.
+unreachable unused() :- selected(a).

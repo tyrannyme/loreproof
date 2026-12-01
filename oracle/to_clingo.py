@@ -17,9 +17,11 @@ class Program:
         self.value_ids = {}
         self.guards = []
         self.locations = []
+        self.head_checks = view.constraints | (view.unreachable if view.choices else {})
         self.names = {
             **{name: f"p{i}" for i, name in enumerate(sorted(view.predicates))},
             **{name: f"v{i}" for i, name in enumerate(sorted(view.constraints))},
+            **{name: f"u{i}" for i, name in enumerate(sorted(view.unreachable if view.choices else ()))},
         }
         self.projections = {}
         self.lines = []
@@ -93,11 +95,11 @@ class Program:
         for rules in self.view.rules.values():
             for rule in rules:
                 self.rule(rule)
-        for constraint in self.view.constraints.values():
+        for constraint in self.head_checks.values():
             # Translating before_violated charges work even without before facts.
             self.rule(constraint)
         for name, symbol in self.names.items():
-            arity = len(self.view.predicates[name]) if symbol.startswith("p") else len(self.view.constraints[name].head.args)
+            arity = len(self.view.predicates[name]) if symbol.startswith("p") else len(self.head_checks[name].head.args)
             self.lines.append(f"#show {symbol}/{arity}.")
         self.lines.append("#show overflow/1.")
         return "\n".join(self.lines)
@@ -156,15 +158,16 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=Non
         location = program.guards[overflow[0]][2]
         raise KernelError("overflow", location, "guard sum outside signed 64-bit range")
     names = {symbol: name for name, symbol in program.names.items()}
-    facts, violations = set(), set()
+    categories = {"p": set(), "v": set(), "u": set()}
     for symbol in symbols:
         atom = Atom(names[symbol.name], tuple(map(program.decode, symbol.arguments)))
-        (facts if symbol.name.startswith("p") else violations).add(atom)
-    if trace is not None and violations:
+        categories[symbol.name[0]].add(atom)
+    facts, violations, unreachable = categories["p"], categories["v"], categories["u"]
+    if trace is not None and violations and not unreachable:
         # The solver supplies the model and verdict. Reuse reference provenance
         # for explanations, since clingo's model does not include derivations.
         trace_model(view, witness, trace=trace, max_work=None)
-    return facts, violations
+    return facts, violations, unreachable
 
 
 if __name__ == "__main__":

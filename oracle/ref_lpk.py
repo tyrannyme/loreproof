@@ -1,8 +1,9 @@
-"""Independent implementation of Loreproof kernel specification, version 1.3."""
+"""Independent implementation of Loreproof kernel specification, version 1.4."""
 
 import argparse
 from collections import defaultdict
-from dataclasses import dataclass
+from copy import copy
+from dataclasses import dataclass, replace
 import json
 from math import prod
 from pathlib import Path
@@ -17,10 +18,11 @@ MAX_CHOICE_ASSIGNMENTS = 1_000_000
 NUMERIC = {"int", "time"}
 MARKINGS = {"sealed", "undecided", "unknowable"}
 RESERVED = set(
-    "sort pred entity unknown choice closed constraint not in int time guarded "
+    "sort pred entity unknown choice closed constraint unreachable not in int time guarded "
     "proof fact absent derive with from using violation qed".split()
 ) | MARKINGS
 BUILTINS = {"before", "before_violated"}
+CONSTRAINT_KINDS = {"constraint", "unreachable"}
 COMPARE = {
     "=": operator.eq, "!=": operator.ne, ">": operator.gt,
     ">=": operator.ge, "<": operator.lt, "<=": operator.le,
@@ -297,7 +299,7 @@ class Parser:
     def statement(self):
         location = self.location
         name = self.advance() if self.token in {
-            "sort", "pred", "entity", "unknown", "choice", "closed", "constraint"
+            "sort", "pred", "entity", "unknown", "choice", "closed", *CONSTRAINT_KINDS
         } else self.name()
         match name:
             case "sort":
@@ -329,7 +331,7 @@ class Parser:
                 statement = Declaration(name, symbol, (kind, values, marking), location)
             case "closed":
                 statement = Declaration(name, "", self.atom(anonymous=True), location)
-            case "constraint":
+            case "constraint" | "unreachable":
                 head = Atom(self.name(), self.parens(self.variable))
                 self.expect(":-")
                 statement = Declaration(name, head.name, Rule(
@@ -427,6 +429,7 @@ class View:
         self.closures = defaultdict(set)
         self.rules = defaultdict(list)
         self.constraints = {}
+        self.unreachable = {}
         self.strata = {}
 
     def term_has_type(self, term, kind):
@@ -456,7 +459,7 @@ def build_view(declarations):
         kind, name, value, location = (
             declaration.kind, declaration.name, declaration.value, declaration.location
         )
-        if kind in {"pred", "constraint"} and name in BUILTINS:
+        if (kind == "pred" or kind in CONSTRAINT_KINDS) and name in BUILTINS:
             raise KernelError("name", location, f"reserved name {name}")
         if kind in {"sort", "pred", "entity", "unknown", "choice"}:
             key = ("symbol" if kind in {"unknown", "choice"} else kind), name
@@ -478,10 +481,10 @@ def build_view(declarations):
             (view.unknowns if kind == "unknown" else view.choices)[name] = domain
             if marking is not None:
                 view.markings[name] = marking
-        elif kind == "constraint":
-            if name in view.constraints:
-                raise KernelError("name", location, f"duplicate constraint {name}")
-            view.constraints[name] = value
+        elif kind in CONSTRAINT_KINDS:
+            if name in view.constraints or name in view.unreachable:
+                raise KernelError("name", location, f"duplicate constraint name {name}")
+            (view.constraints if kind == "constraint" else view.unreachable)[name] = value
         elif kind == "rule":
             if name == "before":
                 raise KernelError("name", location, "before cannot be derived")
@@ -491,8 +494,8 @@ def build_view(declarations):
     view.guarded = {name for name, (_, guarded) in predicates.items() if guarded}
     for declaration in declarations:
         kind, name, location = declaration.kind, declaration.name, declaration.location
-        if kind == "constraint" and name in view.predicates:
-            raise KernelError("name", location, f"constraint shares predicate name {name}")
+        if kind in CONSTRAINT_KINDS and name in view.predicates:
+            raise KernelError("name", location, f"{kind} shares predicate name {name}")
         if kind == "pred":
             for column in view.predicates[name]:
                 check_type_name(view, column, location)
@@ -521,8 +524,8 @@ def build_view(declarations):
                 view.facts.add(atom)
             else:
                 view.closures[atom.name].add(atom.args)
-        elif item.kind in {"rule", "constraint"}:
-            check_rule(view, item.value, item.kind == "constraint")
+        elif item.kind == "rule" or item.kind in CONSTRAINT_KINDS:
+            check_rule(view, item.value, item.kind in CONSTRAINT_KINDS)
 
     view.strata = stratify(view)
     return view
@@ -680,10 +683,14 @@ def read_witness(view, source=None, file="<witness>"):
     return read_assignment(view.unknowns, source, file)
 
 
+def read_choices(view, path):
+    return read_assignment(view.choices, read_text(path), str(path))
+
+
 def read_check_assignments(view, witness_file, choices_file):
     witness = read_witness(view, read_text(witness_file), str(witness_file)) if witness_file else read_witness(view)
     if choices_file is not None:
-        return witness, read_assignment(view.choices, read_text(choices_file), str(choices_file))
+        return witness, read_choices(view, choices_file)
     if prod(domain.size() for domain in view.choices.values()) > MAX_CHOICE_ASSIGNMENTS:
         raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
     return witness, None
@@ -876,7 +883,11 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=Non
                 violations.add(fact)
                 if trace is not None:
                     trace[Claim(fact, True)] = provenance(constraint, binding, rows)
-    return model.atoms(), violations
+    unreachable = {
+        head for rule in view.unreachable.values()
+        for head, _, _ in applications(rule, model, witness, budget, trace=None)
+    } if view.choices else set()
+    return model.atoms(), violations, unreachable
 
 
 # §5.2
@@ -886,10 +897,20 @@ def choice_line(choices):
     return "choices " + ",".join(f"{name}={value}" for name, value in sorted(choices.items()))
 
 
-def check_output(facts, violations, dump, choices=None):
-    lines = ["status violations" if violations else "status consistent"]
+def check_status(violations, unreachable):
+    if unreachable:
+        return "unreachable"
+    return "violations" if violations else "consistent"
+
+
+def check_output(facts, violations, dump, choices=None, *, unreachable=(), counts=None):
+    lines = [f"status {check_status(violations, unreachable)}"]
     if choices is not None:
         lines.append(choice_line(choices))
+    if counts is not None:
+        reachable, assignments = counts
+        lines.append(f"reachable {reachable} of {assignments}")
+    lines.extend(f"unreachable {atom}" for atom in sorted(map(canonical, unreachable)))
     lines.extend(f"violation {atom}" for atom in sorted(map(canonical, violations)))
     if dump:
         lines.extend(f"fact {atom}" for atom in sorted(map(canonical, facts)))
@@ -1006,14 +1027,18 @@ def justification(view, trace, sources, dependencies, violation, expanded):
     return root[0], witness_dependent, choice_dependent, open_patterns(absences)
 
 
-def check_json_output(view, witness, facts, violations, trace, dump, choices=None):
+def check_json_output(view, witness, facts, violations, trace, dump, choices=None, *, unreachable=(), counts=None):
     result = {
-        "status": "violations" if violations else "consistent",
+        "status": check_status(violations, unreachable),
         "errors": [],
         "violations": [],
     }
     if choices is not None:
         result["choices"] = choices if choices == "all" else {name: str(value) for name, value in choices.items()}
+    if counts is not None:
+        result["reachable"], result["assignments"] = map(str, counts)
+    if unreachable:
+        result["unreachable"] = sorted(map(canonical, unreachable))
     if violations:
         sources = defaultdict(list)
         symbol_facts = [(symbols, defaultdict(list)) for symbols in (view.unknowns, view.choices)]
@@ -1286,9 +1311,44 @@ def proof_error(view, proof):
     return None
 
 
+# §4.4: specialize a statically checked view without mutating it or evaluating it.
+def specialize_view(view, choices):
+    def specialize(rule):
+        return replace(rule, body=tuple(
+            instantiate_guard(literal, choices) if isinstance(literal, Guard)
+            else replace(literal, atom=instantiate(literal.atom, choices))
+            for literal in rule.body
+        ))
+
+    result = copy(view)
+    result.facts = {instantiate(fact, choices) for fact in view.facts}
+    result.constraints = {name: specialize(rule) for name, rule in view.constraints.items()}
+    result.unreachable = {name: specialize(rule) for name, rule in view.unreachable.items()}
+    # The grammar excludes choices from rules and closures.
+    result.domains = view.unknowns
+    result.choices = {}
+    return result
+
+
+def substitute_proof(proof, values):
+    def substitute_claim(claim):
+        return replace(claim, atom=instantiate(claim.atom, values))
+
+    return replace(proof, goal=substitute_claim(proof.goal), steps=tuple(
+        replace(step, claim=substitute_claim(step.claim),
+                bindings=tuple((var, values.get(term, term)) for var, term in step.bindings),
+                using=tuple(instantiate(atom, values) for atom in step.using))
+        for step in proof.steps
+    ))
+
+
 # §5.4
-def verify_output(view, proofs):
+def verify_output(view, proofs, choices=None):
     lines = []
+    if choices is not None:
+        lines.append(choice_line(choices))
+        view = specialize_view(view, choices)
+        proofs = (substitute_proof(proof, choices) for proof in proofs)
     for proof in proofs:
         failure = proof_error(view, proof)
         if failure is None:
@@ -1312,20 +1372,37 @@ def work_limit(text):
 def check_view(view, witness, restricted, evaluator, *, dump, as_json, max_work):
     budget = WorkBudget(max_work)
     assignments = (restricted,) if restricted is not None else choice_assignments(view.choices)
+    reachable = total = 0
+    counts = None
     for assignment in assignments:
         values = witness | assignment
         trace = {} if as_json else None
         # Each evaluator charges for before_violated even when there are no before facts.
-        facts, violations = evaluator(view, values, trace=trace, budget=budget)
+        facts, violations, unreachable = evaluator(view, values, trace=trace, budget=budget)
+        total += 1
+        if unreachable:
+            if restricted is None:
+                continue
+            violations = set()
+        else:
+            reachable += 1
         if violations or restricted is not None:
             choices = assignment if view.choices else None
             break
     else:
+        if not reachable:
+            raise KernelError("unreachable", next(iter(view.unreachable.values())).location,
+                              "no reachable choice assignment")
         choices = "all" if view.choices else None
+        if view.choices and view.unreachable:
+            counts = reachable, total
+        # The final assignment itself may have been skipped.
+        violations = unreachable = set()
     if as_json:
-        result = check_json_output(view, values, facts, violations, trace, dump, choices)
+        result = check_json_output(view, values, facts, violations, trace, dump, choices,
+                                   unreachable=unreachable, counts=counts)
         return int(bool(violations)), [json_line(result)]
-    return check_output(facts, violations, dump, choices)
+    return check_output(facts, violations, dump, choices, unreachable=unreachable, counts=counts)
 
 
 def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
@@ -1341,6 +1418,7 @@ def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
     if allow_proofs:
         verify = commands.add_parser("verify-proof")
         verify.add_argument("--proof", required=True)
+        verify.add_argument("--choices")
         verify.add_argument("files", nargs="+")
     args = parser.parse_args(argv)
     try:
@@ -1353,7 +1431,8 @@ def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
                 view, witness, restricted, evaluator, dump=args.dump, as_json=args.json, max_work=args.max_work,
             )
         else:
-            status, lines = verify_output(view, parse_proofs(read_text(args.proof), args.proof))
+            choices = read_choices(view, args.choices) if args.choices is not None else None
+            status, lines = verify_output(view, parse_proofs(read_text(args.proof), args.proof), choices)
     except KernelError as error:
         status = 2
         if args.command == "check" and args.json:

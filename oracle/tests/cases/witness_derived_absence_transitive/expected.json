@@ -11,10 +11,10 @@
       }
     },
     {
-      "constraint": "unreachable", "args": [], "atom": "unreachable()",
+      "constraint": "unavailable", "args": [], "atom": "unavailable()",
       "witness_dependent": true, "choice_dependent": false, "open_absences": ["picked(0)"],
       "why": {
-        "kind": "constraint", "atom": "unreachable()", "binding": {},
+        "kind": "constraint", "atom": "unavailable()", "binding": {},
         "body": [{"kind": "absent", "pattern": "picked(0)", "closed": false}]
       }
     }

@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "code": "unreachable",
+      "message": "view.lore:5: no reachable choice assignment"
+    }
+  ],
+  "violations": [],
+  "status": "error"
+}

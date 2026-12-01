@@ -1,4 +1,4 @@
 status violations
 violation missing()
-violation unreachable()
+violation unavailable()
 fact t(-1)

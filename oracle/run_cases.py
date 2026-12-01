@@ -83,10 +83,10 @@ def run_case_in(prefix, case, exact_messages, exact_json):
             arguments.extend(["--witness", "witness"])
         if (case / "missing-witness").is_file():
             arguments.extend(["--witness", "missing.witness"])
-        if (case / "choices").is_file():
-            arguments.extend(["--choices", "choices"])
-        if (case / "missing-choices").is_file():
-            arguments.extend(["--choices", "missing.choices"])
+    if (case / "choices").is_file():
+        arguments.extend(["--choices", "choices"])
+    if (case / "missing-choices").is_file():
+        arguments.extend(["--choices", "missing.choices"])
     expected = (case / "expected.txt").read_text().splitlines()
     if (case / "usage-error").is_file():
         for options in ([], ["--json"]):

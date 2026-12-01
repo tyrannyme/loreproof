@@ -3,6 +3,7 @@
 import argparse
 from collections import defaultdict, deque
 import json
+from math import prod
 import operator
 from pathlib import Path
 import re
@@ -12,7 +13,7 @@ from ref_lpk import (
     evaluate, parse_view, read_check_assignments, read_text,
 )
 
-ERROR_CODES = {"parse", "name", "type", "unsafe", "unstratified", "witness", "overflow", "resource", "io"}
+ERROR_CODES = {"parse", "name", "type", "unsafe", "unstratified", "witness", "overflow", "resource", "unreachable", "io"}
 COMPARISONS = {
     "=": operator.eq, "!=": operator.ne, "<": operator.lt,
     "<=": operator.le, ">": operator.gt, ">=": operator.ge,
@@ -415,19 +416,24 @@ def validate_output(code, lines, files, witness_file=None, *, choices_file=None,
     data = decode_json(lines)
     require(isinstance(data, dict), "expected one JSON object")
     status = data.get("status")
-    require(status in ("consistent", "violations", "error"), f"unknown status {status!r}")
+    require(status in ("consistent", "violations", "unreachable", "error"), f"unknown status {status!r}")
     view = None if status == "error" else parse_view((str(path), read_text(path)) for path in files)
     keys = ["status", "errors", "violations"]
     if dump:
         keys.append("facts")
     if view is not None and view.choices:
         keys.append("choices")
+        if view.unreachable and choices_file is None and status == "consistent":
+            keys.extend(("reachable", "assignments"))
+    if status == "unreachable":
+        keys.append("unreachable")
     fields(data, *keys)
     require(isinstance(data["errors"], list) and isinstance(data["violations"], list), "invalid errors or violations")
     facts = strings(data["facts"]) if dump else []
     violations = data["violations"]
     require(len(facts) == len(set(facts)), "duplicate model fact")
-    require(code == {"consistent": 0, "violations": 1, "error": 2}[status], "exit code disagrees with status")
+    require(code == {"consistent": 0, "violations": 1, "unreachable": 0, "error": 2}[status],
+            "exit code disagrees with status")
     text = [f"status {status}"]
     if status == "error":
         require(len(data["errors"]) == 1 and not facts and not violations, "invalid error document")
@@ -440,12 +446,21 @@ def validate_output(code, lines, files, witness_file=None, *, choices_file=None,
     else:
         require(not data["errors"] and bool(violations) == (status == "violations"), "status disagrees with result")
         witness, restricted = read_check_assignments(view, witness_file, choices_file)
+        if status == "unreachable":
+            require(view.choices and restricted is not None, "unreachable status needs a restricted choice assignment")
         choices = {}
         if view.choices:
             reported = data["choices"]
             if restricted is None and status == "consistent":
                 require(reported == "all" and not dump, "expected choices all")
                 text.append("choices all")
+                if view.unreachable:
+                    total = prod(domain.size() for domain in view.choices.values())
+                    reachable = data["reachable"]
+                    require(data["assignments"] == str(total), "wrong choice assignment count")
+                    require(isinstance(reachable, str) and re.fullmatch(r"[1-9][0-9]{0,6}", reachable)
+                            and int(reachable) <= total, "invalid reachable assignment count")
+                    text.append(f"reachable {reachable} of {total}")
             else:
                 require(isinstance(reported, dict) and reported.keys() == view.choices.keys(),
                         "expected a complete choice assignment")
@@ -456,9 +471,17 @@ def validate_output(code, lines, files, witness_file=None, *, choices_file=None,
                 require(not dump or restricted is not None, "dump with choices requires --choices")
                 text.append("choices " + ",".join(f"{name}={choices[name]}" for name in sorted(choices)))
         values = witness | choices
+        evaluation = None
+        if view.unreachable and choices:
+            evaluation = evaluate(view, values)
+            unreachable = sorted(map(canonical, evaluation[2]))
+            require(bool(unreachable) == (status == "unreachable"), "status disagrees with assignment reachability")
+            if unreachable:
+                require(strings(data["unreachable"]) == unreachable, "incorrect unreachable heads")
+                text.extend(f"unreachable {atom}" for atom in unreachable)
         atoms = set()
         if dump or violations:
-            model = facts if dump else list(map(canonical, evaluate(view, values)[0]))
+            model = facts if dump else list(map(canonical, (evaluation or evaluate(view, values))[0]))
             validator = Validator(view, values, model)
             for violation in violations:
                 validator.violation(violation)
@@ -468,7 +491,7 @@ def validate_output(code, lines, files, witness_file=None, *, choices_file=None,
         text.extend(f"violation {atom}" for atom in sorted(atoms))
         text.extend(f"fact {atom}" for atom in sorted(facts))
     if expected is not None:
-        require(text == expected, "JSON verdict, choices, violations, facts or error code differ from text output")
+        require(text == expected, "JSON result differs from text output")
 
 
 def main():

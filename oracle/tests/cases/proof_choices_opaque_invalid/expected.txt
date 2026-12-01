@@ -1,0 +1,1 @@
+proof picked invalid step 2: no covering closure

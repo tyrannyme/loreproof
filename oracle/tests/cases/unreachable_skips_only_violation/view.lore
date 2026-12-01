@@ -1,0 +1,5 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+constraint blocked(N) :- selected(N), N = 2.
+unreachable unused() :- selected(2).

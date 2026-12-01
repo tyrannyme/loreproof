@@ -1,0 +1,5 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+unreachable unused() :- selected(2).
+unreachable bad() :- selected(2), 9223372036854775807 + 1 = 0.

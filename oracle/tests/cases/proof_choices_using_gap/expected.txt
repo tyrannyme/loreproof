@@ -1,0 +1,2 @@
+choices ?gap=1,?start=2
+proof gap ok

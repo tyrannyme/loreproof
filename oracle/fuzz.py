@@ -12,7 +12,10 @@ import traceback
 from check_json import ValidationError, decode_json, validate_output
 from fuzz_inputs import Input, sample_view
 from proof_candidates import mutations, proof_text, trace_proof
-from ref_lpk import choice_assignments, cli, parse_proofs, parse_view, read_assignment, read_witness, verify_output
+from ref_lpk import (
+    choice_assignments, cli, parse_proofs, parse_view, read_assignment, read_witness,
+    specialize_view, substitute_proof, verify_output,
+)
 from run_cases import command_prefix, expected_exit, invoke, normalize
 
 HERE = Path(__file__).resolve().parent
@@ -30,11 +33,10 @@ def write_input(case, directory):
     if case.proof is not None:
         (directory / "proof").write_bytes(source(case.proof, case.line_ending).encode("ascii"))
         arguments = ["verify-proof", "--proof", "proof"]
-    else:
-        for option, lines in (("witness", case.witness), ("choices", case.choices)):
-            if lines is not None:
-                (directory / option).write_bytes(source(lines, case.line_ending).encode("ascii"))
-                arguments.extend([f"--{option}", option])
+    for option, lines in (("witness", case.witness), ("choices", case.choices)):
+        if lines is not None:
+            (directory / option).write_bytes(source(lines, case.line_ending).encode("ascii"))
+            arguments.extend([f"--{option}", option])
     arguments.append("view.lore")
     if case.missing_view:
         arguments.append("missing.lore")
@@ -79,15 +81,17 @@ def compare(case, implementations, directory, *, validate_json=False):
     ):
         return None, (), outputs
     signature = tuple(
-        (code, tuple(normalize(lines, error_code=case.defect is not None or case.proof is not None)))
+        (code, tuple(normalize(lines)))
         for code, lines, _ in outputs
     )
     bad = len(set(signature)) > 1
     for code, lines, _ in outputs:
         if not lines or code not in (0, 1, 2) or code != expected_exit(lines):
             bad = True
-        elif case.proof is None and (case.defect is not None or code == 2):
+        elif case.proof is None and case.defect is not None:
             bad |= normalize(lines) != ["status error", f"error {case.defect}"]
+        elif case.proof is None and code == 2:
+            bad |= normalize(lines) != ["status error", "error unreachable"]
     if validate_json and not bad and case.proof is None:
         files = [directory / name for name in arguments if name.endswith(".lore")]
         witness = directory / "witness" if case.witness is not None else None
@@ -217,7 +221,9 @@ def main():
 
     rng = Random(args.seed)
     deadline = time.monotonic() + args.time_limit
-    totals = dict(cases=0, well_formed=0, ill_formed=0, resource=0, proofs=0, invalid_mutations=0, disagreements=0)
+    totals = dict(cases=0, well_formed=0, ill_formed=0, resource=0, all_unreachable=0,
+                  restricted_unreachable=0, partial_reach=0, proofs=0, restricted_proofs=0,
+                  invalid_mutations=0, disagreements=0)
     WORK.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=WORK) as name:
         work = Path(name)
@@ -227,7 +233,7 @@ def main():
             case = sample_view(rng, args.size)
             totals["cases"] += 1
             totals["well_formed" if case.defect is None else "ill_formed"] += 1
-            bad, _, _ = compare(case, implementations, work, validate_json=args.validate_json)
+            bad, signature, _ = compare(case, implementations, work, validate_json=args.validate_json)
             if bad is None:
                 totals["resource"] += 1
                 continue
@@ -236,22 +242,38 @@ def main():
                 save_failure(case, implementations, number, args.seed, work, deadline,
                              validate_json=args.validate_json)
                 continue
+            _, verdict = signature[0]
+            totals["all_unreachable"] += "error unreachable" in verdict
+            totals["restricted_unreachable"] += "status unreachable" in verdict
+            for line in verdict:
+                if line.startswith("reachable "):
+                    _, reached, _, total = line.split()
+                    totals["partial_reach"] += reached != total
             if case.defect or rng.random() >= args.proof_rate:
                 continue
             view = parse_view([("view.lore", source(case.lore, case.line_ending))])
             witness = read_witness(view, source(case.witness, case.line_ending))
             choices = (read_assignment(view.choices, source(case.choices, case.line_ending), "choices")
-                       if case.choices is not None else next(choice_assignments(view.choices)))
-            proof = trace_proof(view, witness | choices, rng)
+                       if case.choices is not None else rng.choice(list(choice_assignments(view.choices))))
+            restricted = bool(choices) and rng.random() < 0.75
+            lift_view = specialize_view(view, choices) if restricted else view
+            proof = trace_proof(lift_view, witness | choices, rng)
             if proof is None:
                 continue
+            choice_lines = None
+            if restricted:
+                choice_lines = tuple(f"{name}={value}." for name, value in choices.items())
+                if rng.random() < 0.75:
+                    proof = substitute_proof(proof, {value: name for name, value in choices.items()})
             trials = [(case.lore, proof), *mutations(proof, view, case.lore, rng)]
             for index, (lore, candidate) in enumerate(trials):
                 lines = proof_text(candidate)
-                candidate_case = Input(lore, None, lines, line_ending=case.line_ending)
+                candidate_case = Input(lore, None, lines, line_ending=case.line_ending, choices=choice_lines)
                 proof_view = view if lore == case.lore else parse_view([("view.lore", source(lore, case.line_ending))])
-                reference = verify_output(proof_view, parse_proofs(source(lines, case.line_ending), "proof"))
+                reference = verify_output(proof_view, parse_proofs(source(lines, case.line_ending), "proof"),
+                                          choices if restricted else None)
                 totals["proofs"] += 1
+                totals["restricted_proofs"] += restricted
                 if index:
                     totals["invalid_mutations"] += reference[0] == 1
                 elif reference[0] != 0:
@@ -273,8 +295,11 @@ def main():
 
     print(
         f"{totals['cases']} cases run, {totals['well_formed']} well-formed, "
-        f"{totals['ill_formed']} ill-formed, {totals['resource']} resource skips, {totals['proofs']} proofs checked "
-        f"({totals['invalid_mutations']} invalid mutations), {totals['disagreements']} disagreements"
+        f"{totals['ill_formed']} ill-formed, {totals['resource']} resource skips, "
+        f"{totals['all_unreachable']} all unreachable, {totals['restricted_unreachable']} restricted unreachable, "
+        f"{totals['partial_reach']} partially reachable and consistent, {totals['proofs']} proofs checked "
+        f"({totals['restricted_proofs']} restricted, {totals['invalid_mutations']} invalid mutations), "
+        f"{totals['disagreements']} disagreements"
     )
     return int(bool(totals["disagreements"]))
 

@@ -1,0 +1,4 @@
+proof gap: done().
+1: fact before(2,?end,?gap).
+2: derive done() with A=?start, B=?end from 1 using before(?start,?end,1).
+qed.
