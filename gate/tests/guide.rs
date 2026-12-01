@@ -35,7 +35,7 @@ fn the_authoring_guide_examples_run() {
     let (dir, w) = ondermere("guide");
     std::fs::rename(&w, dir.join("ondermere")).unwrap();
     let text = std::fs::read_to_string(root().join("docs/authoring.md")).unwrap();
-    assert!(text.split_whitespace().count() < 4200, "the guide must stay under 4,200 words");
+    assert!(text.split_whitespace().count() <= 4700, "the guide must stay within 4,700 words");
     let lines: Vec<&str> = text.lines().collect();
     let run = |args: &[String]| {
         let o = Command::new(env!("CARGO_BIN_EXE_loreproof")).args(args).current_dir(&dir).output().unwrap();
@@ -44,7 +44,13 @@ fn the_authoring_guide_examples_run() {
     let (mut examples, mut commands) = (0, 0);
     let mut i = 0;
     while i < lines.len() {
-        if let Some(rest) = lines[i].strip_prefix("<!-- example ") {
+        if let Some(name) = lines[i].strip_prefix("<!-- file ").and_then(|r| r.strip_suffix(" -->")) {
+            // A file of a world of its own, written for the commands that follow (not checked against Ondermere).
+            assert_eq!(lines[i + 1], "```lore");
+            let end = (i + 2..lines.len()).find(|&j| lines[j] == "```").unwrap();
+            std::fs::write(dir.join(name), lines[i + 2..end].join("\n") + "\n").unwrap();
+            i = end;
+        } else if let Some(rest) = lines[i].strip_prefix("<!-- example ") {
             let (name, tail) = rest.split_once(':').unwrap();
             let code: i32 = tail.trim().trim_end_matches("-->").trim().strip_prefix("check ").unwrap().parse().unwrap();
             assert_eq!(lines[i + 1], "```lore");
@@ -105,6 +111,19 @@ fn the_authoring_guide_examples_run() {
     assert!(out.contains("proposal (entry 2): adoptable"), "{out}");
     let (_, out) = run(&["check".into(), "ondermere".into(), "telling.lore".into()]);
     assert!(out.contains("class C"), "{out}");
+    // The merged continuity's example: the later event belongs in `after`, not in trunk, and `strands` prints what the
+    // guide shows.
+    let (_, out) = run(&["strands".into(), "crossing".into(), "after".into(), "crossed(isel, B, 90)".into()]);
+    let shown = text.split("  B = east_bank").nth(1).and_then(|t| t.split("```").next()).unwrap();
+    assert!(out.contains(&format!("  B = east_bank{shown}")), "{out}");
+    std::fs::write(dir.join("late.lore"), "@contribution\ntitle: t\nauthor: owner\nbase: 2\n\n@in trunk\nseen(isel, ferrow, 95).\n")
+        .unwrap();
+    let (code, out) = run(&["check".into(), "crossing".into(), "late.lore".into()]);
+    assert!(code == 1 && out.contains("violation in under: seen_dead"), "{out}");
+    let both = "@contribution\ntitle: t\nauthor: owner\nbase: 2\n\n@in after\n@carry east\ncrossed(isel, east_bank, 90).\n@carry west\ncrossed(isel, west_bank, 90).\n";
+    std::fs::write(dir.join("both.lore"), both).unwrap();
+    let (code, out) = run(&["check".into(), "crossing".into(), "both.lore".into()]);
+    assert!(code == 1 && out.contains("one_bank") && out.contains("carried from east") && out.contains("carried from west"), "{out}");
     let (_, out) = run(&["check".into(), "ondermere".into(), "gil.lore".into()]);
     assert!(out.contains("active(gil_reed,300).  proved"), "{out}");
 }

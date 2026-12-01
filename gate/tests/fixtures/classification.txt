@@ -24,6 +24,7 @@ key_of | key_of(sweep_object_0, sweep_office_1). | A | valid | fact of an existi
 left | left(sweep_office_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
 made | made(sweep_object_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
 max_term | max_term(sweep_office_0, 1). | A | valid | fact of an existing predicate
+merges | merges(sweep_continuity_0, sweep_continuity_1). | A | rejected | fact of an existing predicate
 of_house | of_house(sweep_person_0, sweep_house_1). | A | valid | fact of an existing predicate
 office_faction | office_faction(sweep_office_0, sweep_faction_1). | A | valid | fact of an existing predicate
 office_seat | office_seat(sweep_office_0, sweep_place_1). | A | valid | fact of an existing predicate

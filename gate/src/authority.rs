@@ -288,8 +288,17 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     let b = before(canon);
     let mut out = vec![];
     let mut forbid: Vec<(usize, String)> = vec![];
-    // Adopted statements are classed as this contribution's own (spec 7, 13).
-    let expanded = canon.expand_adoptions(c);
+    // Adopted statements are classed as this contribution's own (spec 7, 13), and carried facts as facts added to the
+    // merged continuity (spec 17), so that every rule about adding a fact there applies to them; carrying itself needs
+    // at least a steward.
+    let mut expanded = canon.expand_adoptions(c);
+    let mut carried: BTreeMap<usize, (String, String)> = BTreeMap::new();
+    for s in c.sections.iter() {
+        if let Section::Carry { cont, strand, stmts, line } = s {
+            carried.extend(stmts.iter().map(|x| (x.line, (strand.clone(), cont.clone()))));
+            expanded.sections.push(Section::In { cont: cont.clone(), stmts: stmts.clone(), excludes: vec![], line: *line });
+        }
+    }
     let c = &expanded;
     let reps = representatives(canon, c);
     let rep = |x: &str| reps.get(x).cloned().unwrap_or_else(|| x.to_string());
@@ -641,11 +650,17 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                     }
                 }
             }
-            Section::Continuity { name, parent, line } => out.push(Reason {
+            Section::Continuity { name, parent, merges, line } if merges.is_empty() => out.push(Reason {
                 class: Class::B,
                 line: *line,
                 statement: format!("@continuity {name} from {parent}"),
                 reason: "new continuity".into(),
+            }),
+            Section::Continuity { name, parent, merges, line } => out.push(Reason {
+                class: Class::C,
+                line: *line,
+                statement: format!("@continuity {name} from {parent} merges {}", merges.join(", ")),
+                reason: "creates a merged continuity: it declares that incompatible branches are jointly the past (the owner's)".into(),
             }),
             Section::Retract { cont, stmts, .. } => {
                 for src in stmts {
@@ -731,6 +746,14 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                 }
             }
             _ => {}
+        }
+    }
+    // A carried fact is classed as a fact added to the merged continuity, and at least B: carrying needs a steward.
+    for x in out.iter_mut() {
+        if let Some((strand, cont)) = carried.get(&x.line).filter(|_| !x.statement.starts_with('@')) {
+            x.reason =
+                format!("carried from {strand} into the merged continuity {cont} (at least a steward); as a fact of {cont}: {}", x.reason);
+            x.class = x.class.max(Class::B);
         }
     }
     forbid.sort();

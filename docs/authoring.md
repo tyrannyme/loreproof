@@ -346,6 +346,93 @@ unknown ?last_ringer : person in {wren_vane, oriel_morrow} unknowable.
 attended(?last_ringer, ev_last_peal).
 ```
 
+## Branches that come back together
+
+Some stories hold that exclusive courses of events all happened, and one history continues after them. Written into the base, what came after is inherited by every branch and contradicts most of them. A *merged continuity* keeps it apart. A miniature world, separate from Ondermere, with three exclusive outcomes of one night:
+
+<!-- file crossing.lore -->
+```lore
+@contribution
+title: The flood at Ferrow
+author: owner
+base: 0
+
+@in trunk
+sort person.
+sort place.
+pred crossed(person, place, time).
+pred drowned(person, time).
+pred seen(person, place, time).
+pred owes(person, person).
+pred trusts(person, person).
+pred fears(person, place).
+constraint one_bank(P, A, B, T) :- crossed(P, A, T), crossed(P, B, T), A != B.
+constraint seen_dead(P, X, T, D) :- seen(P, X, T), drowned(P, D), D < T.
+entity isel : person.
+entity marro : person.
+entity east_bank : place.
+entity west_bank : place.
+entity ferrow : place.
+entity river : place.
+
+@continuity east from trunk
+@in east
+crossed(isel, east_bank, 90).
+owes(marro, isel).
+
+@continuity west from trunk
+@in west
+crossed(isel, west_bank, 90).
+trusts(isel, marro).
+
+@continuity under from trunk
+@in under
+drowned(isel, 90).
+fears(isel, river).
+```
+
+`@continuity M from B merges E1, E2, ...` creates `M`, which inherits `B` (an ancestor of every strand, or one of them) and nothing from the strands but what is carried: `@carry E`, directly after an `@in M` section, lists facts in `E`'s view.
+
+<!-- file merge.lore -->
+```lore
+@contribution
+title: After the flood
+author: owner
+base: 1
+
+@continuity after from trunk merges east, west, under
+@in after
+seen(isel, ferrow, 95).
+@carry east
+owes(marro, isel).
+@carry west
+trusts(isel, marro).
+@carry under
+fears(isel, river).
+```
+
+```sh
+loreproof init crossing crossing.lore
+loreproof submit crossing merge.lore --as owner
+loreproof strands crossing after 'crossed(isel, B, 90)'
+```
+
+In trunk, `seen(isel, ferrow, 95)` is rejected in `under`, where Isel drowned; in `after` it is accepted, and the branches stay as they were. `strands` answers a rule body in `M` and in each strand, side by side, showing what holds for every completion of the unknowns:
+
+```
+                 after    east     west     under
+  B = east_bank  -        checked  -        -
+  B = west_bank  -        -        checked  -
+```
+
+A merged continuity cannot hold a fact and its denial. Carrying both crossings is rejected by `one_bank`, each fact marked `carried from east` or `carried from west`; they stay in their strands.
+
+- Creating one is the owner's (class C); carrying needs a steward (B), and a carried fact is also classed as a fact added to `M`.
+- A carried fact stays the strand's: if it leaves the strand's view (retracted, quarantined, excluded, or the strand retired), the entry that carried it is quarantined in `M`.
+- A carried fact's unknown must be declared in `M` exactly as in the strand, marking included, so its protection follows it; its entities must be declared in `M`.
+- `M`'s view states `merges(M, E)` for each strand; `in_continuity` covers `M` and its ancestors, not the strands, and so do inherited claim sets.
+- `M` may have branches, and be the base or a strand of another merged continuity. `diff` lists what it carries.
+
 ## Saying that something did not happen
 
 Canon is open: "Oriel never attended the Burning" cannot be a plain fact. Your options:

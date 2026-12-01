@@ -7,8 +7,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-/// The system prelude (spec 4), in canonical form: claim sets, when they are held, and continuities.
-pub const PRELUDE: [&str; 7] = [
+/// The system prelude (spec 4, 17), in canonical form: claim sets, when they are held, continuities, and which
+/// continuities a merged continuity merges.
+pub const PRELUDE: [&str; 8] = [
     "sort claimset.",
     "pred claimset(claimset).",
     "pred claim_from(claimset,time).",
@@ -16,7 +17,11 @@ pub const PRELUDE: [&str; 7] = [
     "constraint claim_until_before_from(S,F,U) :- claim_from(S,F), claim_until(S,U), F > U.",
     "sort continuity.",
     "pred in_continuity(continuity).",
+    "pred merges(continuity,continuity).",
 ];
+
+/// Predicates whose facts belong to the system: each view states its own (spec 4, 17).
+pub const SYSTEM_FACTS: [&str; 2] = ["in_continuity", "merges"];
 
 /// Messages of the prelude's constraints.
 pub const PRELUDE_MESSAGES: [(&str, &str); 1] =
@@ -58,6 +63,8 @@ pub struct CStmt {
     pub retracted: Option<u32>,
     /// The entry whose proposal this statement was adopted from (spec 13).
     pub adopted_from: Option<u32>,
+    /// For a fact carried into a merged continuity, the strand it was carried from (spec 17).
+    pub carried: Option<String>,
 }
 
 /// A proposed statement (spec 13): on record, never in a view.
@@ -158,6 +165,8 @@ pub struct Cont {
     pub owner: u32,
     /// The entry that retired it (spec 4).
     pub retired: Option<u32>,
+    /// For a merged continuity, the continuities it merges (its strands, spec 17); empty otherwise.
+    pub merges: Vec<String>,
 }
 
 /// A problem found while applying a contribution's structure: line and message.
@@ -487,6 +496,11 @@ impl Canon {
             b.add("system", Stmt::Entity(c.name.clone(), "continuity".into()), Origin::System);
         }
         for c in self.chain(cont) {
+            // A merged continuity's view, and those below it, say which continuities it merges (spec 17).
+            for e in self.cont(&c).map(|x| x.merges.clone()).unwrap_or_default() {
+                let args = vec![Term::Ent(c.clone()), Term::Ent(e)];
+                b.add("system", Stmt::Fact(Atom { pred: "merges".into(), args }), Origin::System);
+            }
             b.add("system", Stmt::Fact(Atom { pred: "in_continuity".into(), args: vec![Term::Ent(c)] }), Origin::System);
         }
         let mut by_owner: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
@@ -575,15 +589,23 @@ impl Canon {
         self.entries.push(Entry { n, contrib: c.clone(), author: author.to_string(), status: Status::Active, date: c.date.clone() });
         // Continuities first, so that later sections may use them whatever their order.
         for s in &c.sections {
-            if let Section::Continuity { name, parent, line } = s {
+            if let Section::Continuity { name, parent, merges, line } = s {
                 if self.cont(name).is_some() {
                     probs.push(problem(*line, format!("continuity {name} already exists")));
                 } else if self.cont(parent).is_none() {
                     probs.push(problem(*line, format!("parent continuity {parent} does not exist")));
                 } else if self.retired(parent) {
                     probs.push(problem(*line, format!("parent continuity {parent} is retired: it accepts no contributions")));
+                } else if let Some(m) = self.merge_problem(name, parent, merges) {
+                    probs.push(problem(*line, m));
                 } else {
-                    self.conts.push(Cont { name: name.clone(), parent: Some(parent.clone()), owner: n, retired: None });
+                    self.conts.push(Cont {
+                        name: name.clone(),
+                        parent: Some(parent.clone()),
+                        owner: n,
+                        retired: None,
+                        merges: merges.clone(),
+                    });
                 }
             }
         }
@@ -639,6 +661,18 @@ impl Canon {
                         continue;
                     }
                     for src in stmts {
+                        if let Stmt::Fact(a) = &src.stmt {
+                            if SYSTEM_FACTS.contains(&a.pred.as_str()) {
+                                probs.push(problem(
+                                    src.line,
+                                    format!(
+                                        "{} facts belong to the system, which states them in each view; no contribution can retract one",
+                                        a.pred
+                                    ),
+                                ));
+                                continue;
+                            }
+                        }
                         if prelude().iter().any(|l| l.stmt.to_string() == src.text) {
                             probs.push(problem(src.line, "this statement is part of the system prelude, which no contribution can change"));
                             continue;
@@ -667,10 +701,45 @@ impl Canon {
                         continue;
                     }
                     for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
-                        self.stmts.push(CStmt { owner: n, cont: cont.clone(), src: src.clone(), retracted: None, adopted_from: None });
+                        self.stmts.push(CStmt {
+                            owner: n,
+                            cont: cont.clone(),
+                            src: src.clone(),
+                            retracted: None,
+                            adopted_from: None,
+                            carried: None,
+                        });
                     }
                     for src in excludes {
                         self.excludes.push(Excl { owner: n, cont: cont.clone(), src: src.clone() });
+                    }
+                }
+                Section::Carry { cont, strand, stmts, line } => {
+                    if !known(self, cont, *line, &mut probs) {
+                        continue;
+                    }
+                    let merges = self.cont(cont).map(|x| x.merges.clone()).unwrap_or_default();
+                    if merges.is_empty() {
+                        probs.push(problem(
+                            *line,
+                            format!("{cont} is not a merged continuity: only a merged continuity carries facts (spec 17)"),
+                        ));
+                        continue;
+                    }
+                    if !merges.contains(strand) {
+                        probs
+                            .push(problem(*line, format!("{strand} is not one of the continuities {cont} merges ({})", merges.join(", "))));
+                        continue;
+                    }
+                    for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
+                        self.stmts.push(CStmt {
+                            owner: n,
+                            cont: cont.clone(),
+                            src: src.clone(),
+                            retracted: None,
+                            adopted_from: None,
+                            carried: Some(strand.clone()),
+                        });
                     }
                 }
                 Section::Proposed { cont, stmts, line } => {
@@ -743,7 +812,14 @@ impl Canon {
                                 ));
                             }
                         } else {
-                            self.stmts.push(CStmt { owner: n, cont: p.cont, src: p.src, retracted: None, adopted_from: Some(*entry) });
+                            self.stmts.push(CStmt {
+                                owner: n,
+                                cont: p.cont,
+                                src: p.src,
+                                retracted: None,
+                                adopted_from: Some(*entry),
+                                carried: None,
+                            });
                         }
                         self.proposals[i].adopted = Some(n);
                     }
@@ -822,6 +898,137 @@ impl Canon {
         }
     }
 
+    /// Why `@continuity name from parent merges ...` cannot create a merged continuity (spec 17), if it cannot. The
+    /// strands must exist, be live and distinct, at least two, and each be the base or below it. Every continuity a
+    /// merged one refers to exists before it and names are never reused, so the graph of parents and strands has no
+    /// cycle: no continuity can merge itself, its descendants or a continuity created after it.
+    fn merge_problem(&self, name: &str, parent: &str, merges: &[String]) -> Option<String> {
+        if merges.is_empty() {
+            return None;
+        }
+        let mut seen: Vec<&String> = vec![];
+        for e in merges {
+            if seen.contains(&e) {
+                return Some(format!("{e} is listed twice among the continuities {name} merges"));
+            }
+            seen.push(e);
+            if e == name {
+                return Some(format!("{name} cannot merge itself"));
+            }
+            if self.cont(e).is_none() {
+                return Some(format!("{e} does not exist: a merged continuity merges continuities that exist already"));
+            }
+            if self.retired(e) {
+                return Some(format!("{e} is retired: a retired continuity cannot be merged"));
+            }
+            if !self.chain(e).iter().any(|x| x == parent) {
+                return Some(format!(
+                    "{parent} is not an ancestor of {e}: the base of a merged continuity must be an ancestor of every continuity it merges, or one of them (spec 17)"
+                ));
+            }
+        }
+        (merges.len() < 2).then(|| {
+            format!(
+                "{name} merges only {}: a merged continuity merges two or more; one that merges a single continuity is an ordinary branch",
+                merges[0]
+            )
+        })
+    }
+
+    /// The canonical texts of the statements in strand `e`'s view; empty when it is retired.
+    fn strand_view(&self, e: &str) -> BTreeSet<&str> {
+        if self.retired(e) {
+            return BTreeSet::new();
+        }
+        self.stmts_in(e).into_iter().map(|i| self.stmts[i].src.text.as_str()).collect()
+    }
+
+    /// The carried facts that are no longer the strand's (spec 17), with why: each statement index into `stmts` of a
+    /// live carried fact (not retracted, of an entry in view, in a continuity that is not retired) that has left its
+    /// strand's view, or that would no longer mean in the merged continuity what it means in the strand: an unknown it
+    /// mentions is declared differently there (the marking included, so that no carried fact sheds a marking's
+    /// protection), or an entity it names is not declared there.
+    pub fn broken_carries(&self) -> Vec<(usize, String)> {
+        let mut out = vec![];
+        let mut views: BTreeMap<String, BTreeSet<&str>> = BTreeMap::new();
+        let mut decls: BTreeMap<String, (BTreeMap<String, String>, BTreeSet<String>)> = BTreeMap::new();
+        let mut decls_of = |c: &str| -> (BTreeMap<String, String>, BTreeSet<String>) {
+            decls.entry(c.to_string()).or_insert_with(|| self.declarations(c)).clone()
+        };
+        for (i, s) in self.stmts.iter().enumerate() {
+            let Some(e) = &s.carried else { continue };
+            if s.retracted.is_some() || !self.status(s.owner).in_view() || self.retired(&s.cont) {
+                continue;
+            }
+            let Stmt::Fact(a) = &s.src.stmt else { continue };
+            let view = views.entry(e.clone()).or_insert_with(|| self.strand_view(e));
+            if !view.contains(s.src.text.as_str()) {
+                out.push((i, format!("{} is not in the view of {e}: {}", s.src.text, self.why_gone(e, &s.src.text))));
+                continue;
+            }
+            let ((mu, me), (eu, _)) = (decls_of(&s.cont), decls_of(e));
+            for t in &a.args {
+                let why = match t {
+                    Term::Sym(u) | Term::Off(u, _) => match (mu.get(u), eu.get(u)) {
+                        (None, Some(d)) => format!(
+                            "it mentions {u}, which the view of {} does not declare; declare it there exactly as {e} does ({d}), marking included, so that the carried fact means there what it means in {e}",
+                            s.cont
+                        ),
+                        (Some(m), Some(d)) if m != d => format!(
+                            "it mentions {u}, which {} declares as {m} and {e} as {d}: a carried fact must mean in {} what it means in {e}, so the declaration, marking included, must be the same",
+                            s.cont, s.cont
+                        ),
+                        _ => continue,
+                    },
+                    Term::Ent(x) if !me.contains(x) => format!(
+                        "it names {x}, which the view of {} does not declare; declare it there (entity {x} : ...) before carrying a fact about it",
+                        s.cont
+                    ),
+                    _ => continue,
+                };
+                out.push((i, format!("{} cannot be carried from {e} into {}: {why}", s.src.text, s.cont)));
+                break;
+            }
+        }
+        out
+    }
+
+    /// The unknowns and choices declared in a continuity's view, with their declarations' texts, and the entities it
+    /// declares (continuities and claim sets included).
+    fn declarations(&self, cont: &str) -> (BTreeMap<String, String>, BTreeSet<String>) {
+        let (mut us, mut es) = (BTreeMap::new(), BTreeSet::new());
+        for i in self.stmts_in(cont) {
+            match &self.stmts[i].src.stmt {
+                Stmt::Symbol(u, ..) => _ = us.insert(u.clone(), self.stmts[i].src.text.clone()),
+                Stmt::Entity(x, _) => _ = es.insert(x.clone()),
+                _ => {}
+            }
+        }
+        es.extend(self.conts.iter().map(|c| c.name.clone()));
+        es.extend(self.claimsets_in(cont).into_iter().map(|i| self.claimsets[i].name.clone()));
+        (us, es)
+    }
+
+    /// Why a statement text is not in strand `e`'s view: the strand retired, the statement retracted or its entry out
+    /// of view, or an exclusion.
+    fn why_gone(&self, e: &str, text: &str) -> String {
+        if let Some(r) = self.cont(e).and_then(|x| x.retired) {
+            return format!("{e} was retired by entry {r}");
+        }
+        let chain = self.chain(e);
+        let held: Vec<&CStmt> = self.stmts.iter().filter(|s| s.src.text == text && chain.contains(&s.cont)).collect();
+        if let Some(s) = held.iter().find(|s| s.retracted.is_none() && !self.status(s.owner).in_view()) {
+            return format!("entry {} that states it there is {}", s.owner, self.status(s.owner).word());
+        }
+        if let Some(k) = held.iter().find_map(|s| s.retracted) {
+            return format!("entry {k} retracted it");
+        }
+        if !held.is_empty() {
+            return format!("it is excluded from {e}");
+        }
+        "it is not stated there".into()
+    }
+
     /// Whether entry `o` has content in some continuity, all of it in retired ones, and no telling rule.
     fn all_retired(&self, o: u32) -> bool {
         let conts: Vec<&str> = self
@@ -848,9 +1055,14 @@ fn placeable(cont: &str, src: &Src, probs: &mut Vec<Problem>) -> bool {
         probs.push(problem(src.line, "sorts, predicates, rules, constraints and unreachable statements belong in trunk"));
         return false;
     }
-    if matches!(&src.stmt, Stmt::Fact(a) if a.pred == "in_continuity") {
-        probs.push(problem(src.line, "in_continuity facts are the system's: each continuity's view states its own and its ancestors'"));
-        return false;
+    if let Stmt::Fact(a) = &src.stmt {
+        if SYSTEM_FACTS.contains(&a.pred.as_str()) {
+            probs.push(problem(
+                src.line,
+                format!("{} facts are the system's: each continuity's view states its own and its ancestors'", a.pred),
+            ));
+            return false;
+        }
     }
     if let Stmt::Constraint(name, ..) | Stmt::Unreachable(name, ..) = &src.stmt {
         if name.starts_with("expect_") {

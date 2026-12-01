@@ -482,6 +482,13 @@ fn search_all<'v>(
                 .unwrap_or_default(),
         };
         start.extend(c.witness_for(&ev.name));
+        // A merged continuity's unknowns that it has no value for yet start from the values its strands have (spec 17).
+        for e in canon.cont(&ev.name).map(|x| x.merges.clone()).unwrap_or_default() {
+            let w = evals.iter().position(|x| x.name == e).and_then(|k| out.get(k)).map(|s| &s.witness).or(canon.witness.get(&e));
+            for (u, v) in w.into_iter().flatten() {
+                start.entry(u.clone()).or_insert_with(|| v.clone());
+            }
+        }
         let recorded = replay.and_then(|v| v.continuities.iter().find(|x| x.continuity == ev.name)).map(|x| &x.witness);
         out.push(search_cont(canon, ev, me, &start, recorded).map_err(|m| format!("in {}: {m}", ev.name))?);
     }
@@ -663,6 +670,20 @@ pub fn run(world: &World, input: Input) -> Outcome {
     if !out.problems.is_empty() {
         return out;
     }
+    // A carried fact the merged continuity already has (from its base, say) is a notice too.
+    for s in &c.sections {
+        let Section::Carry { cont, stmts, .. } = s else { continue };
+        let have = cand.stmts_in(cont);
+        for src in stmts {
+            if let Some(&k) = have.iter().find(|&&k| cand.stmts[k].owner != me && cand.stmts[k].src.text == src.text) {
+                let st = &cand.stmts[k];
+                out.notes.push(format!(
+                    "line {}: {} is already in the view of {cont} (entry {} line {}); carrying it adds nothing",
+                    src.line, src.text, st.owner, st.src.line
+                ));
+            }
+        }
+    }
     // A fact already in canon is a notice, not an error.
     for s in &cx.sections {
         let Section::In { cont, stmts, .. } = s else { continue };
@@ -709,6 +730,42 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let mut kept: BTreeSet<u32> = BTreeSet::new();
     let mut undo: Option<(u32, Vec<Status>, usize)> = None;
     let evals: Vec<ContEval> = 'outer: loop {
+        // Carried facts are the strand's, not copies (spec 17): an entry whose carried fact has left its strand's view,
+        // or would no longer mean what it means there, is quarantined in the merged continuity, which may remove facts
+        // that other merged continuities carry, and so on. A carried fact of this contribution that fails is rejected.
+        loop {
+            let broken = cand.broken_carries();
+            if broken.is_empty() {
+                break;
+            }
+            let own: Vec<Problem> = broken
+                .iter()
+                .filter(|(i, _)| cand.stmts[*i].owner == me || cand.stmts[*i].owner == 1)
+                .map(|(i, why)| {
+                    let st = &cand.stmts[*i];
+                    let message =
+                        if st.owner == me { why.clone() } else { format!("{why} (the genesis carried it, so it cannot be quarantined)") };
+                    Problem { line: if st.owner == me { st.src.line } else { 0 }, message }
+                })
+                .collect();
+            if !own.is_empty() {
+                out.problems.extend(own);
+                return out;
+            }
+            for (i, why) in broken {
+                let (o, cont) = (cand.stmts[i].owner, cand.stmts[i].cont.clone());
+                if cand.status(o) == Status::Quarantined {
+                    continue;
+                }
+                cand.entries[o as usize - 1].status = Status::Quarantined;
+                quarantined.push(Affected {
+                    entry: o,
+                    continuity: cont,
+                    reason: format!("a fact it carried is no longer the strand's: {why}"),
+                    detail: vec![],
+                });
+            }
+        }
         let mut evals: Vec<ContEval> = vec![];
         for cont in cand.cont_names() {
             if input.replay.is_some_and(|v| !v.continuities.iter().any(|x| x.continuity == cont)) {
@@ -1155,9 +1212,15 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     message: format!("in {}: no candidate of the {} unknown {} remains feasible", ev.name, m.word(), u.name),
                 });
             }
-            // A continuity this contribution creates starts from its parent's candidates.
+            // A continuity this contribution creates starts from its parent's candidates; an unknown that a merged
+            // continuity (or one below it) has no record of yet, from a strand's, since a fact carried from there may
+            // narrow it (spec 17).
             let base = bases.get(&ev.name).unwrap_or(&ev.name);
-            if let Some(before) = world.derived.feasible.get(base).and_then(|f| f.get(&u.name)) {
+            let from_strands = || {
+                let strands = cand.chain(&ev.name).into_iter().flat_map(|k| cand.cont(&k).map(|x| x.merges.clone()).unwrap_or_default());
+                strands.into_iter().find_map(|e| world.derived.feasible.get(&e).and_then(|f| f.get(&u.name)))
+            };
+            if let Some(before) = world.derived.feasible.get(base).and_then(|f| f.get(&u.name)).or_else(from_strands) {
                 // An undecided unknown is settled only when one candidate is left (spec 5, item 4).
                 let counts = m.protected() || (after.len() == 1 && before.len() > 1);
                 if before.iter().any(|b| !after.contains(b)) && counts {
@@ -1174,7 +1237,11 @@ pub fn run(world: &World, input: Input) -> Outcome {
                     out.narrowing.push(nw);
                 }
             }
-            derived.feasible.entry(ev.name.clone()).or_default().insert(u.name.clone(), after);
+            // Recorded only while the marking now calls for it: one that a relaxation leaves unmarked is judged here
+            // under its old marking, and not tracked from now on (so a rebuild from the log records the same).
+            if now.protected() || now == Marking::Undecided {
+                derived.feasible.entry(ev.name.clone()).or_default().insert(u.name.clone(), after);
+            }
         }
     }
     // Telling rules (spec 14): the mechanical layer. This contribution's artifacts must not contain a forbidden phrase of
@@ -1552,6 +1619,15 @@ pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>)
     let touched: BTreeSet<String> =
         canon.proposals.iter().filter(|p| p.owner == entry && p.adopted.is_none()).flat_map(|p| cand.descendants(&p.cont)).collect();
     let (mut lines, mut diags) = (vec![], vec![]);
+    // A proposed removal that takes a carried fact out of its strand would quarantine the entry that carried it (spec 17).
+    for (i, _) in cand.broken_carries() {
+        let st = &cand.stmts[i];
+        let e = st.carried.clone().unwrap_or_default();
+        lines.push(format!(
+            "in {}: adopting it would quarantine entry {}, which carried {} from {e}: it would no longer be the strand's",
+            st.cont, st.owner, st.src.text
+        ));
+    }
     let mut evals: Vec<ContEval> = vec![];
     for cont in cand.cont_names() {
         match load_cont(&cand, &cont, n) {

@@ -221,6 +221,11 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
             let mut canon: Canon = world.canon.clone();
             canon.entries[n as usize - 1].status = Status::Active;
             let w2 = World { canon, derived: world.derived.clone() };
+            // A fact it carried into a merged continuity that its strand no longer holds (spec 17).
+            for (i, why) in w2.canon.broken_carries().into_iter().filter(|(i, _)| w2.canon.stmts[*i].owner == n) {
+                s += &format!("  in {}, line {}: {why}\n", w2.canon.stmts[i].cont, w2.canon.stmts[i].src.line);
+                items.push(json!({"continuity": w2.canon.stmts[i].cont, "carried": why}));
+            }
             let conts: BTreeSet<String> = w2.canon.stmts.iter().filter(|x| x.owner == n).map(|x| x.cont.clone()).collect();
             for cont in conts {
                 for c2 in w2.canon.descendants(&cont) {
