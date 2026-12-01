@@ -227,9 +227,9 @@ pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> 
         Some(Origin::Stmt(i)) => {
             let s = &canon.stmts[i];
             if s.owner == me {
-                format!("this contribution, line {}", s.src.line)
+                format!("this contribution, line {}{}", s.src.line, carried(canon, i))
             } else {
-                format!("entry {} line {}", s.owner, s.src.line)
+                format!("entry {} line {}{}", s.owner, s.src.line, carried(canon, i))
             }
         }
         Some(Origin::Claim(i)) => format!("claim set {} (entry {})", canon.claimsets[i].name, canon.claimsets[i].owner),
@@ -254,14 +254,20 @@ pub fn place_attr(canon: &Canon, built: &Built, file: &str, line: usize, me: u32
 
 fn stmt_place(canon: &Canon, i: usize, me: u32) -> String {
     let s = &canon.stmts[i];
+    let from = carried(canon, i);
     if s.owner == me {
         match &s.src.by {
-            Some(_) => format!("this contribution, line {}, {}", s.src.line, canon.attribution(i)),
-            None => format!("this contribution, line {}", s.src.line),
+            Some(_) => format!("this contribution, line {}{from}, {}", s.src.line, canon.attribution(i)),
+            None => format!("this contribution, line {}{from}", s.src.line),
         }
     } else {
-        format!("entry {} line {}, {}", s.owner, s.src.line, canon.attribution(i))
+        format!("entry {} line {}{from}, {}", s.owner, s.src.line, canon.attribution(i))
     }
+}
+
+/// `, carried from E` for a fact carried into a merged continuity (spec 17), else nothing.
+fn carried(canon: &Canon, i: usize) -> String {
+    canon.stmts[i].carried.as_ref().map(|e| format!(", carried from {e}")).unwrap_or_default()
 }
 
 /// Where a fact (canonical atom as written) was stated, with its attribution, and whether by entry `me`.

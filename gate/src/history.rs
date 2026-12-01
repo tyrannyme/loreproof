@@ -107,6 +107,12 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
             events[0] = format!("attributed to {} (proposed in entry {p} line {}){note_text}", who(&name, &date), st.src.line);
             events.push(format!("adopted into canon by entry {}, attributed to {}", st.owner, who(&ae.author, &ae.date)));
         }
+        if let Some(e) = &st.carried {
+            events.push(format!(
+                "carried from {e} into the merged continuity {}: it stays in canon there only while {e}'s view holds it",
+                st.cont
+            ));
+        }
         if let Some(k) = st.retracted {
             events.push(undone(canon, st.owner, k));
         }

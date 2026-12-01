@@ -120,9 +120,18 @@ pub enum Section {
         cont: String,
         line: usize,
     },
+    /// `@continuity C from P`, or `@continuity M from B merges E1, E2, ...` with the strands it merges (spec 17).
     Continuity {
         name: String,
         parent: String,
+        merges: Vec<String>,
+        line: usize,
+    },
+    /// `@carry E` after an `@in M` section: facts of strand `E`'s view that hold in the merged continuity `M` (spec 17).
+    Carry {
+        cont: String,
+        strand: String,
+        stmts: Vec<Src>,
         line: usize,
     },
     Retract {
@@ -548,13 +557,31 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                     _ => return bad(line, "@exclude must directly follow an @in section for a continuity other than trunk"),
                 }
             }
-            "@continuity" if toks.len() == 4 && toks[2] == "from" => {
+            "@continuity" if toks.len() >= 4 && toks[2] == "from" && (toks.len() == 4 || toks[4] == "merges") => {
                 if !blank_body() {
                     return bad(line, "@continuity takes no body");
                 }
                 let name = ident(line, toks[1], "continuity")?;
                 let parent = ident(line, toks[3], "continuity")?;
-                c.sections.push(Section::Continuity { name, parent, line });
+                let mut merges = vec![];
+                if toks.len() > 4 {
+                    for e in toks[5..].join(" ").split(',').map(str::trim) {
+                        merges.push(ident(line, e, "continuity")?);
+                    }
+                }
+                c.sections.push(Section::Continuity { name, parent, merges, line });
+            }
+            "@carry" if toks.len() == 2 => {
+                let strand = ident(line, toks[1], "continuity")?;
+                let cont = match c.sections.last() {
+                    Some(Section::In { cont, .. } | Section::Carry { cont, .. }) => cont.clone(),
+                    _ => return bad(line, "@carry must follow the @in section of the merged continuity it carries into"),
+                };
+                let stmts = view_block(file, line + 1, body)?;
+                if let Some(s) = stmts.iter().find(|s| !matches!(s.stmt, Stmt::Fact(_))) {
+                    return bad(s.line, "@carry lists facts only");
+                }
+                c.sections.push(Section::Carry { cont, strand, stmts, line });
             }
             "@proposed-retract" if toks.len() == 2 => {
                 let cont = ident(line, toks[1], "continuity")?;

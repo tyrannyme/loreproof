@@ -47,6 +47,7 @@ const USAGE: &str = "usage:
   loreproof proposals WORLD
   loreproof accounts WORLD [--in C]
   loreproof suppose WORLD S [S ...] [--in C] [--query 'BODY'] [--prove]
+  loreproof strands WORLD M 'BODY'
   loreproof telling WORLD
   loreproof history WORLD 'ATOM' | ENTITY
   loreproof diff WORLD C
@@ -553,7 +554,8 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             s += "continuities:\n";
             for c in &st.continuities {
                 let n = world.canon.stmts_in(&c.name).len();
-                let from = c.parent.as_ref().map(|p| format!(" (from {p})")).unwrap_or_default();
+                let merging = if c.merges.is_empty() { String::new() } else { format!(", merging {}", c.merges.join(", ")) };
+                let from = c.parent.as_ref().map(|p| format!(" (from {p}{merging})")).unwrap_or_default();
                 s += &match c.retired_by {
                     Some(r) => format!("  {}{from}: retired by entry {r}; no longer evaluated, accepts no contributions\n", c.name),
                     None => format!("  {}{from}: {n} statements, consistent (checked) under a stored witness\n", c.name),
@@ -758,6 +760,12 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let cont = cont_of(&a);
             let (s, j) = suppose(&world, &cont, &a.pos[2..], a.flags.get("--query").map(String::as_str), a.flags.contains_key("--prove"))
                 .map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "strands" => {
+            need(4)?;
+            let world = world_of(&store)?;
+            let (s, j) = query::strands(&world, &a.pos[2], &a.pos[3]).map_err(|e| fail(e, 2))?;
             done(s, j, 0)
         }
         "telling" => {

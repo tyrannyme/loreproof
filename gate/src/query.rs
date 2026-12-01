@@ -282,6 +282,91 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
     Ok(out)
 }
 
+/// `strands M 'BODY'` (spec 17): the body answered in merged continuity `M` and in each continuity it merges, side by
+/// side, each under the read commands' rules: a cell shows an answer only when it holds there for every completion of
+/// the unknowns and every choice; what is left out is counted. No witness is read.
+pub fn strands(world: &World, merged: &str, body: &str) -> Result<(String, Value), String> {
+    let c = world.canon.cont(merged).ok_or(format!("continuity {merged} does not exist"))?;
+    if c.merges.is_empty() {
+        return Err(format!("{merged} is not a merged continuity: it merges nothing (spec 17)"));
+    }
+    let mut cols: Vec<(String, &str)> = vec![(merged.to_string(), "merged")];
+    cols.extend(c.merges.iter().map(|e| (e.clone(), "strand")));
+    let mut s = format!(
+        "{body} in {merged} (from {}) and in each continuity it merges; each column shows only what holds there in every completion of the unknowns:\n",
+        c.parent.clone().unwrap_or_default()
+    );
+    let (mut rows, mut results, mut tail) = (BTreeSet::new(), vec![], String::new());
+    let mut got: Vec<Option<QueryOut>> = vec![];
+    for (k, role) in &cols {
+        if world.canon.retired(k) {
+            tail += &format!("{k} is retired: no longer evaluated\n");
+            results.push(json!({"continuity": k, "role": role, "retired": true}));
+            got.push(None);
+            continue;
+        }
+        match query(world, k, body, false) {
+            Ok(q) => {
+                rows.extend(q.answers.iter().map(|a| a.bindings.clone()));
+                if q.left_out.count > 0 {
+                    tail += &format!("{k}: {}\n", q.left_out.text("answer(s)"));
+                }
+                for n in &q.notes {
+                    tail += &format!("note ({k}): {n}\n");
+                }
+                results.push(json!({"continuity": k, "role": role, "query": q}));
+                got.push(Some(q));
+            }
+            Err(e) => {
+                tail += &format!("not answerable in {k}: {e}\n");
+                results.push(json!({"continuity": k, "role": role, "error": e}));
+                got.push(None);
+            }
+        }
+    }
+    let label = |b: &BTreeMap<String, String>| {
+        if b.is_empty() {
+            "yes".to_string()
+        } else {
+            b.iter().map(|(v, x)| format!("{v} = {x}")).collect::<Vec<_>>().join(", ")
+        }
+    };
+    let cells: Vec<(String, Vec<String>)> = rows
+        .iter()
+        .map(|r| {
+            let cs = got
+                .iter()
+                .map(|q| {
+                    q.as_ref().and_then(|q| q.answers.iter().find(|a| &a.bindings == r)).map_or("-".to_string(), |a| a.assurance.clone())
+                })
+                .collect();
+            (label(r), cs)
+        })
+        .collect();
+    let w0 = cells.iter().map(|c| c.0.len()).max().unwrap_or(0).max(3);
+    let widths: Vec<usize> = cols.iter().map(|(k, _)| k.len().max(7)).collect();
+    let line = |first: &str, xs: &[String]| {
+        let mut l = format!("  {first:w0$}");
+        for (x, w) in xs.iter().zip(&widths) {
+            l += &format!("  {x:w$}");
+        }
+        l.trim_end().to_string() + "\n"
+    };
+    s += &line("", &cols.iter().map(|c| c.0.clone()).collect::<Vec<_>>());
+    for (l, cs) in &cells {
+        s += &line(l, cs);
+    }
+    if cells.is_empty() {
+        s += "  no answer holds in any of them for every completion\n";
+    }
+    s += &tail;
+    s += &format!(
+        "{merged} holds only what it states, inherits from {} and carries; the strands stay as they were\n",
+        c.parent.clone().unwrap_or_default()
+    );
+    Ok((s, json!({"merged": merged, "base": c.parent, "strands": c.merges, "body": body, "results": results})))
+}
+
 /// The positive atoms of a query body (for a single-atom query, that atom).
 fn query_atoms(body: &str) -> Vec<Atom> {
     let Ok(stmts) = syntax::parse_view("q", format!("constraint q() :- {body}.").as_bytes()) else { return vec![] };

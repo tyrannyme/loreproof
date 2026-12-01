@@ -25,6 +25,9 @@ pub struct ContState {
     pub created_by: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retired_by: Option<u32>,
+    /// For a merged continuity, the continuities it merges (spec 17).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub merges: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -100,7 +103,7 @@ pub struct Store {
 
 pub fn empty_world() -> World {
     let mut canon = Canon::default();
-    canon.conts.push(Cont { name: "trunk".into(), parent: None, owner: 0, retired: None });
+    canon.conts.push(Cont { name: "trunk".into(), parent: None, owner: 0, retired: None, merges: vec![] });
     World { canon, derived: Derived::default() }
 }
 
@@ -347,7 +350,13 @@ impl Store {
             continuities: c
                 .conts
                 .iter()
-                .map(|x| ContState { name: x.name.clone(), parent: x.parent.clone(), created_by: x.owner, retired_by: x.retired })
+                .map(|x| ContState {
+                    name: x.name.clone(),
+                    parent: x.parent.clone(),
+                    created_by: x.owner,
+                    retired_by: x.retired,
+                    merges: x.merges.clone(),
+                })
                 .collect(),
             entries: c
                 .entries

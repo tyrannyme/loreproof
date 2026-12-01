@@ -287,13 +287,15 @@ pub fn proposals(world: &World) -> (String, Value) {
     (s, json!({"proposals": out}))
 }
 
-/// `diff C`: what continuity `C` excludes from and adds to its parent.
+/// `diff C`: what continuity `C` excludes from and adds to its parent; for a merged continuity, also what it carries
+/// from each continuity it merges (spec 17).
 pub fn diff(world: &World, cont: &str) -> Result<(String, Value), String> {
     let canon = &world.canon;
     let c = canon.cont(cont).ok_or(format!("continuity {cont} does not exist"))?;
     let Some(parent) = c.parent.clone() else { return Err(format!("{cont} is the trunk: it has no parent to differ from")) };
     let live = |o: u32| canon.status(o).in_view();
-    let mut s = format!("{cont}, from {parent} (created by entry {})\n", c.owner);
+    let merging = if c.merges.is_empty() { String::new() } else { format!(", merging {}", c.merges.join(", ")) };
+    let mut s = format!("{cont}, from {parent}{merging} (created by entry {})\n", c.owner);
     let excl: Vec<(String, String)> = canon
         .excludes
         .iter()
@@ -303,8 +305,21 @@ pub fn diff(world: &World, cont: &str) -> Result<(String, Value), String> {
     let adds: Vec<(String, String)> = canon
         .stmts
         .iter()
-        .filter(|x| x.cont == cont && x.retracted.is_none() && live(x.owner))
+        .filter(|x| x.cont == cont && x.retracted.is_none() && live(x.owner) && x.carried.is_none())
         .map(|x| (x.src.text.clone(), format!("entry {} line {}", x.owner, x.src.line)))
+        .collect();
+    let carries: Vec<(String, Vec<(String, String)>)> = c
+        .merges
+        .iter()
+        .map(|e| {
+            let xs = canon
+                .stmts
+                .iter()
+                .filter(|x| x.cont == cont && x.retracted.is_none() && live(x.owner) && x.carried.as_ref() == Some(e))
+                .map(|x| (x.src.text.clone(), format!("entry {} line {}", x.owner, x.src.line)))
+                .collect();
+            (e.clone(), xs)
+        })
         .collect();
     let sets: Vec<(String, String)> = canon
         .claimsets
@@ -318,23 +333,27 @@ pub fn diff(world: &World, cont: &str) -> Result<(String, Value), String> {
         .filter(|x| x.cont == cont && live(x.owner))
         .map(|x| (x.item.text.clone(), format!("expectation {}.{}", x.owner, x.index)))
         .collect();
-    for (title, xs) in [
-        (format!("excludes from {parent}"), &excl),
-        ("adds".to_string(), &adds),
-        ("claim sets declared here".to_string(), &sets),
-        ("expectations about it".to_string(), &exps),
-    ] {
+    let mut sections = vec![(format!("excludes from {parent}"), &excl), ("adds".to_string(), &adds)];
+    sections.extend(carries.iter().map(|(e, xs)| (format!("carries from {e}"), xs)));
+    sections.push(("claim sets declared here".to_string(), &sets));
+    sections.push(("expectations about it".to_string(), &exps));
+    for (title, xs) in sections {
         s += &format!("{title} ({}):\n", xs.len());
         for (t, at) in xs.iter() {
             s += &format!("  {t}    [{at}]\n");
         }
     }
     s += &format!("everything else in {parent}'s view, and in its ancestors', is inherited\n");
+    if !c.merges.is_empty() {
+        s += "nothing else in the continuities it merges is: what is not carried stays in its strand\n";
+    }
     let j = |xs: &Vec<(String, String)>| xs.iter().map(|(t, a)| json!({"statement": t, "at": a})).collect::<Vec<_>>();
-    Ok((
-        s,
-        json!({"continuity": cont, "parent": parent, "created_by": c.owner, "excludes": j(&excl), "adds": j(&adds), "claim_sets": j(&sets), "expectations": j(&exps)}),
-    ))
+    let mut out = json!({"continuity": cont, "parent": parent, "created_by": c.owner, "excludes": j(&excl), "adds": j(&adds), "claim_sets": j(&sets), "expectations": j(&exps)});
+    if !c.merges.is_empty() {
+        out["merges"] = json!(c.merges);
+        out["carries"] = carries.iter().map(|(e, xs)| json!({"from": e, "facts": j(xs)})).collect();
+    }
+    Ok((s, out))
 }
 
 // ------------------------------------------------------------------------------------------------ coverage

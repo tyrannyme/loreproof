@@ -168,6 +168,7 @@ Also new since the first milestone, each described in [docs/authoring.md](docs/a
 - **Continuities:** branches can be retired, and `in_continuity` facts let a rule hold in one ending only.
 - **Read commands:** they show only what holds for every value of the unknowns and choices, without enumerating values.
 - **Hypotheses:** `accounts` supposes each claim set true and reports which could be true at all and which could be true together; `suppose` answers a question under a hypothesis. Neither touches canon.
+- **Merged continuities:** branches that come back together: one history continues after several exclusive ones, carrying only the facts that are explicitly brought across.
 - **Names and dates:** `same a = b.` makes two names one thing, and `?first_era + 668` dates something relative to an unknown.
 
 ## How the parts fit
@@ -182,7 +183,7 @@ The contracts are [docs/kernel-spec.md](docs/kernel-spec.md) and [docs/system-sp
 
 ## Status
 
-Gate 0.5.0, kernel specification 1.5. Known limits, from the [evaluation](docs/evaluation.md):
+Gate 0.6.0, kernel specification 1.5. Known limits, from the [evaluation](docs/evaluation.md):
 
 - One writer at a time, and every command re-evaluates every continuity in full.
 - Choices are enumerated, so domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
