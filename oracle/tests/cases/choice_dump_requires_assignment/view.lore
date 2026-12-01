@@ -1,0 +1,5 @@
+choice ?pick:int in [0,2].
+unknown ?fixed:int in [0,2].
+pred pair(int,int).
+pair(?pick,?fixed).
+constraint hit() :- pair(0,1).

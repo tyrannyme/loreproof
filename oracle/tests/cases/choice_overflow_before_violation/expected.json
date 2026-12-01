@@ -1,0 +1,10 @@
+{
+  "status": "error",
+  "errors": [
+    {
+      "code": "overflow",
+      "message": "view.lore:2: guard sum outside signed 64-bit range"
+    }
+  ],
+  "violations": []
+}

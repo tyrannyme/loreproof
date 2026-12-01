@@ -1,0 +1,4 @@
+choice ?n:int in [-2,2].
+pred value(int).
+value(?n).
+constraint at_mid() :- value(?n), ?n = 0.

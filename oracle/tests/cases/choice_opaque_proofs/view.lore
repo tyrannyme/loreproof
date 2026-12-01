@@ -1,0 +1,7 @@
+choice ?a:time in [0,2].
+unknown ?b:time in [0,4].
+pred pair(time,time).
+pred good(time).
+pair(?a,?b).
+before(?a,?b,1).
+good(A) :- pair(A,B), A < B.

@@ -1,0 +1,18 @@
+sort s.
+entity a:s. entity b:s. entity c:s.
+choice ?pick:s in {b,a}.
+unknown ?who:s in {a,b}.
+pred p(s). pred q(s). pred fixed(s).
+p(?pick). p(a). q(?pick). q(?who). fixed(a).
+pred alternative(). alternative() :- p(b).
+pred never(). never() :- fixed(b).
+pred r(s). r(X) :- q(X).
+constraint base_can_change() :- not p(b).
+constraint base_stable() :- not p(c).
+constraint derived_can_change() :- not alternative().
+constraint derived_stable() :- not never().
+constraint direct() :- fixed(?pick).
+constraint fact_with_literal_source() :- p(a).
+constraint from_rule() :- r(a).
+constraint from_seen() :- r(a).
+constraint only_witness() :- q(b).

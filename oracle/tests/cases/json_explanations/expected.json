@@ -4,7 +4,7 @@
   "violations": [
     {
       "constraint": "dependent", "args": ["-2"], "atom": "dependent(-2)",
-      "witness_dependent": true, "open_absences": [],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": [],
       "why": {
         "kind": "constraint", "atom": "dependent(-2)", "binding": {"N": "-2"},
         "body": [{"kind": "fact", "atom": "q(-2)", "sources": ["q(?t)"]}]
@@ -12,7 +12,7 @@
     },
     {
       "constraint": "explicit", "args": [], "atom": "explicit()",
-      "witness_dependent": true, "open_absences": [],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": [],
       "why": {
         "kind": "constraint", "atom": "explicit()", "binding": {},
         "body": [{"kind": "absent", "pattern": "denied(-2,_)", "closed": true}]
@@ -20,7 +20,7 @@
     },
     {
       "constraint": "stable", "args": ["-2"], "atom": "stable(-2)",
-      "witness_dependent": false, "open_absences": ["open(-2)"],
+      "witness_dependent": false, "choice_dependent": false, "open_absences": ["open(-2)"],
       "why": {
         "kind": "constraint", "atom": "stable(-2)", "binding": {"N": "-2"},
         "body": [

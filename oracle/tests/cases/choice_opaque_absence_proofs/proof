@@ -1,0 +1,13 @@
+proof symbolic: open(?x).
+1: fact present(?x).
+2: absent missing(?x).
+3: derive open(?x) with X=?x from 1,2.
+qed.
+proof same_domain: open(?y).
+1: fact present(?x).
+2: absent missing(?y).
+3: derive open(?y) with X=?y from 1,2.
+qed.
+proof may_match: present(a).
+1: absent present(a).
+qed.

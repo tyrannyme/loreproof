@@ -1,0 +1,8 @@
+proof symbolic: good(?a).
+1: fact pair(?a,?b).
+2: derive good(?a) with A=?a, B=?b from 1 using before(?a,?b,1).
+qed.
+proof concrete: good(0).
+1: fact pair(?a,?b).
+2: derive good(0) with A=0, B=?b from 1 using before(?a,?b,1).
+qed.

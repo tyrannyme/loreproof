@@ -3,17 +3,20 @@
 import clingo
 
 from ref_lpk import (
-    Atom, Guard, KernelError, MAX_INT, MIN_INT, canonical, cli, evaluate as trace_model, is_var,
+    Atom, DEFAULT_MAX_WORK, Guard, KernelError, MAX_INT, MIN_INT, WorkBudget, canonical, cli,
+    evaluate as trace_model, is_var,
 )
 
 
 class Program:
-    def __init__(self, view, witness):
+    def __init__(self, view, witness, budget):
         self.view = view
         self.witness = witness
+        self.budget = budget
         self.values = []
         self.value_ids = {}
         self.guards = []
+        self.locations = []
         self.names = {
             **{name: f"p{i}" for i, name in enumerate(sorted(view.predicates))},
             **{name: f"v{i}" for i, name in enumerate(sorted(view.constraints))},
@@ -56,6 +59,9 @@ class Program:
         return guard_id, f"@guard({','.join([str(guard_id), *variables])})"
 
     def rule(self, rule):
+        self.budget.spend(rule.location)
+        index = len(self.locations)
+        self.locations.append(rule.location)
         positives = []
         negatives = []
         guards = []
@@ -66,6 +72,14 @@ class Program:
                 negatives.append(self.negative(literal.atom))
             else:
                 positives.append(self.atom(literal.atom))
+        # Meter positive bindings during grounding, including those rejected
+        # by a guard or negation. Clingo may simplify duplicate bindings.
+        variables = sorted({
+            term for literal in rule.body if not isinstance(literal, Guard) and not literal.negative
+            for term in literal.atom.args if is_var(term)
+        })
+        spend = f"@spend({','.join([str(index), *variables])})"
+        self.emit(f"work({index})", [*positives, f"{spend}=1"])
         for index, guard in guards:
             self.emit(f"overflow({index})", [*positives, f"{guard}=2"])
         self.emit(self.atom(rule.head), [*positives, *negatives, *(f"{guard}=1" for _, guard in guards)])
@@ -97,6 +111,10 @@ class GuardValues:
     def __init__(self, program):
         self.program = program
 
+    def spend(self, index, *binding):
+        self.program.budget.spend(self.program.locations[index.number])
+        return clingo.Number(1)
+
     def guard(self, index, *arguments):
         guard, variables, _ = self.program.guards[index.number]
         bindings = self.program.witness | dict(zip(variables, map(self.program.decode, arguments)))
@@ -122,8 +140,10 @@ class GuardValues:
         return clingo.Number(int(holds[guard.op]))
 
 
-def evaluate(view, witness, *, trace=None, max_work=None):
-    program = Program(view, witness)
+def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=None):
+    if budget is None:
+        budget = WorkBudget(max_work)
+    program = Program(view, witness, budget)
     control = clingo.Control(["--warn=none"])
     control.add("base", [], program.translate())
     control.ground([("base", [])], context=GuardValues(program))
@@ -139,7 +159,7 @@ def evaluate(view, witness, *, trace=None, max_work=None):
     for symbol in symbols:
         atom = Atom(names[symbol.name], tuple(map(program.decode, symbol.arguments)))
         (facts if symbol.name.startswith("p") else violations).add(atom)
-    if trace is not None:
+    if trace is not None and violations:
         # The solver supplies the model and verdict. Reuse reference provenance
         # for explanations, since clingo's model does not include derivations.
         trace_model(view, witness, trace=trace, max_work=None)

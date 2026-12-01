@@ -1,0 +1,3 @@
+choice ?a:int in [0,999].
+choice ?b:time in [0,1000].
+constraint hit() :- 0 = 0.

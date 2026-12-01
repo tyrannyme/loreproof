@@ -1,0 +1,4 @@
+unknown ?open:int in [0,1] undecided.
+unknown ?open:int in [00,1] undecided.
+unknown ?secret:time in [2,3] unknowable.
+before(?secret,2,?open).

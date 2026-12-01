@@ -1,0 +1,10 @@
+{
+  "status": "error",
+  "errors": [
+    {
+      "code": "witness",
+      "message": "choices:1: missing ?x"
+    }
+  ],
+  "violations": []
+}

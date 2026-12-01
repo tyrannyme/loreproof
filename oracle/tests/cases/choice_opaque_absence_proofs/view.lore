@@ -1,0 +1,6 @@
+sort s. entity a:s. entity b:s.
+choice ?x:s in {a}.
+choice ?y:s in {a}.
+pred present(s). pred missing(s). pred open(s).
+present(?x). closed present(_). closed missing(_).
+open(X) :- present(X), not missing(X).

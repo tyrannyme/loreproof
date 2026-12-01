@@ -1,0 +1,6 @@
+sort s.
+entity zed:s.
+entity aa:s.
+entity a:s.
+choice ?pick:s in {zed,a,aa}.
+constraint found() :- ?pick != a.

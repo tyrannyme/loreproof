@@ -1,0 +1,2 @@
+choice ?gap:int in [0,3].
+before(1,2,?gap).

@@ -4,7 +4,7 @@
   "violations": [
     {
       "constraint": "missing", "args": [], "atom": "missing()",
-      "witness_dependent": true, "open_absences": ["picked()"],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": ["picked()"],
       "why": {
         "kind": "constraint", "atom": "missing()", "binding": {},
         "body": [{"kind": "absent", "pattern": "picked()", "closed": false}]

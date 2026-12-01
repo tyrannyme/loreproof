@@ -1,0 +1,17 @@
+status violations
+choices ?pick=a
+violation base_can_change()
+violation base_stable()
+violation derived_can_change()
+violation derived_stable()
+violation direct()
+violation fact_with_literal_source()
+violation from_rule()
+violation from_seen()
+violation only_witness()
+fact fixed(a)
+fact p(a)
+fact q(a)
+fact q(b)
+fact r(a)
+fact r(b)

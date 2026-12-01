@@ -1,0 +1,35 @@
+{
+  "status": "violations",
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "at_mid",
+      "args": [],
+      "atom": "at_mid()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "at_mid()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "fact",
+            "atom": "value(0)",
+            "sources": [
+              "value(?n)"
+            ]
+          },
+          {
+            "kind": "guard",
+            "text": "0 = 0"
+          }
+        ]
+      }
+    }
+  ],
+  "choices": {
+    "?n": "0"
+  }
+}

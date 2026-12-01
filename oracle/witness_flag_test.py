@@ -8,7 +8,7 @@ import argparse
 from random import Random
 
 from fuzz import source
-from proof_soundness import witness_product
+from proof_soundness import assignment_product
 from ref_lpk import KernelError, check_json_output, evaluate, parse_view
 
 
@@ -91,21 +91,29 @@ def sample_view(rng, number):
     return tuple(lines)
 
 
-def inspect(lines):
+def inspect(lines, fixed=None, *, flag="witness_dependent"):
     view = parse_view([("view.lore", source(lines))])
+    fixed = {} if fixed is None else fixed
+    domains, fixed_domains = ((view.unknowns, view.choices) if flag == "witness_dependent"
+                              else (view.choices, view.unknowns))
+    if fixed_domains.keys() != fixed.keys() or any(
+        not fixed_domains[name].contains(value) for name, value in fixed.items()
+    ):
+        raise ValueError("incomplete or invalid fixed assignment")
     completed = []
     errors = 0
-    for witness in witness_product(view):
+    for assignment in assignment_product(domains):
+        values = fixed | assignment
         trace = {}
         try:
-            facts, violations = evaluate(view, witness, trace=trace)
+            facts, violations = evaluate(view, values, trace=trace)
         except KernelError:
             errors += 1
             continue
-        reports = check_json_output(view, witness, facts, violations, trace, False)["violations"]
+        reports = check_json_output(view, values, facts, violations, trace, False)["violations"]
         all_atoms = {report["atom"] for report in reports}
-        independent = {report["atom"] for report in reports if not report["witness_dependent"]}
-        completed.append((witness, all_atoms, independent))
+        independent = {report["atom"] for report in reports if not report[flag]}
+        completed.append((assignment, all_atoms, independent))
     return completed, errors
 
 
@@ -130,12 +138,12 @@ def reductions(lines):
                     yield lines[:index] + (head + sep + ", ".join(remaining) + ".",) + lines[index + 1:]
 
 
-def minimize(lines, atom):
+def minimize(lines, atom, inspect_view=inspect):
     while True:
         for candidate in reductions(lines):
             try:
-                completed, _ = inspect(candidate)
-            except KernelError:
+                completed, _ = inspect_view(candidate)
+            except (KernelError, ValueError):
                 continue
             if any(other == atom for other, _, _ in failures(completed)):
                 lines = candidate

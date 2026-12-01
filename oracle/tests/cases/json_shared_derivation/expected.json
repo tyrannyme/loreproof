@@ -4,7 +4,7 @@
   "violations": [
     {
       "constraint": "a", "args": ["0"], "atom": "a(0)",
-      "witness_dependent": true, "open_absences": ["open(0)"],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": ["open(0)"],
       "why": {
         "kind": "constraint", "atom": "a(0)", "binding": {"X": "0"},
         "body": [
@@ -22,7 +22,7 @@
     },
     {
       "constraint": "z", "args": ["0"], "atom": "z(0)",
-      "witness_dependent": true, "open_absences": ["open(0)"],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": ["open(0)"],
       "why": {
         "kind": "constraint", "atom": "z(0)", "binding": {"X": "0"},
         "body": [{"kind": "seen", "atom": "safe(0)"}]

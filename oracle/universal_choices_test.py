@@ -1,0 +1,99 @@
+"""Compare universal checks with an independently ordered loop of --choices checks."""
+
+import argparse
+from collections import Counter
+from itertools import product
+from pathlib import Path
+from random import Random
+from tempfile import TemporaryDirectory
+
+from ref_lpk import cli
+
+
+def sample(rng):
+    entities = rng.sample(("a", "aa", "z"), 3)
+    start = rng.randint(-2, 2)
+    numbers = tuple(range(start, start + rng.randint(1, 3)))
+    times = tuple(range(-1, rng.randint(0, 2)))
+    # Randomize which domain is most significant, independently of statement order.
+    person, number, clock = rng.sample(("?a", "?z", "?aa"), 3)
+    domains = {person: entities, number: numbers, clock: times}
+    witness = rng.randint(-2, 2)
+    lore = [
+        "sort s.", *(f"entity {entity}:s." for entity in entities),
+        f"choice {person}:s in {{{','.join(entities)}}}.",
+        f"choice {number}:int in [{numbers[0]},{numbers[-1]}].",
+        f"choice {clock}:time in [{times[0]},{times[-1]}].",
+        "unknown ?u:int in [-2,2].",
+        "pred selected(s,int).", f"selected({person},{number}).",
+        "pred witnessed(int).", "witnessed(?u).",
+        "pred picked(s,int).", "picked(X,N) :- selected(X,N), witnessed(U), N >= U.",
+    ]
+    for index in range(rng.randrange(4)):
+        entity, value = rng.choice(entities), rng.choice(numbers)
+        lore.append(rng.choice([
+            f"constraint hit{index}() :- picked({entity},{value}), {clock} = {rng.choice(times)}.",
+            f"constraint hit{index}(X) :- picked(X,{value}), X = {entity}.",
+            f"constraint hit{index}() :- selected({entity},{value}), not picked({entity},{value}).",
+        ]))
+    if rng.random() < 0.5:
+        lore.append(f"before({clock},{rng.choice(times)},{number}).")
+    if rng.random() < 0.25:
+        entity, value = rng.choice(entities), rng.choice(numbers)
+        lore.append(f"constraint over() :- selected({entity},{value}), {clock} + 9223372036854775807 < 0.")
+    rng.shuffle(lore)
+    return lore, witness, domains
+
+
+def verdict(arguments):
+    lines = []
+    code = cli(argv=arguments, output=lines.append)
+    # The error code carries semantics and its location and message are free text.
+    relevant = tuple(" ".join(line.split(maxsplit=2)[:2]) if line.startswith("error ") else line
+                     for line in lines if line.startswith(("status ", "choices ", "error ")))
+    return code, relevant
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--cases", type=int, default=5000)
+    args = parser.parse_args()
+    if args.cases < 0:
+        parser.error("cases must be nonnegative")
+    rng = Random(args.seed)
+    statuses = Counter()
+    restricted_checks = 0
+    with TemporaryDirectory() as directory:
+        view, witness, choices = (Path(directory) / name for name in ("view.lore", "witness", "choices"))
+        command = ["check", "--witness", str(witness), str(view)]
+        for case in range(args.cases):
+            lore, value, domains = sample(rng)
+            view.write_text("\n".join(lore) + "\n")
+            witness.write_text(f"?u = {value}.\n")
+            names = sorted(domains, key=str.encode)
+            columns = [sorted(domains[name], key=str.encode if isinstance(domains[name][0], str) else None)
+                       for name in names]
+            expected = None
+            for values in product(*columns):
+                choices.write_text("".join(f"{name} = {value}.\n" for name, value in zip(names, values)))
+                observed = verdict([*command, "--choices", str(choices)])
+                restricted_checks += 1
+                if expected is None and observed[0] != 0:
+                    expected = observed
+            if expected is None:
+                expected = (0, ("status consistent", "choices all"))
+            actual = verdict(command)
+            if actual != expected:
+                print(f"Seed {args.seed}, case {case + 1}\n{view.read_text()}Witness: {witness.read_text()}"
+                      f"Expected {expected}, got {actual}")
+                return 1
+            statuses[actual[1][0]] += 1
+    print(f"{args.cases} views, {restricted_checks} restricted checks, "
+          f"{statuses['status consistent']} consistent, {statuses['status violations']} violations, "
+          f"{statuses['status error']} errors, 0 mismatches")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,1 @@
+sort s. sort t. entity a:t. choice ?x:s in {a}.

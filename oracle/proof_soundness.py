@@ -1,4 +1,4 @@
-"""Enumerate witnesses for accepted certificates and exercise fact extensions."""
+"""Check accepted certificates over every witness, choice assignment and sampled extension."""
 
 import argparse
 from dataclasses import dataclass, replace
@@ -12,7 +12,7 @@ from fuzz_inputs import Input
 from proof_candidates import claim_text, proof_text, trace_proof
 from ref_lpk import (
     Atom, Claim, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, check_output,
-    evaluate, instantiate, is_unknown, parse_proofs, parse_view, read_witness, verify_output,
+    evaluate, instantiate, is_unknown, parse_proofs, parse_view, read_assignment, read_witness, verify_output,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -31,20 +31,20 @@ def atom(name, *args):
     return Claim(Atom(name, args))
 
 
-def witness_product(view):
-    names = sorted(view.domains)
-    domains = []
+def assignment_product(domains):
+    names = sorted(domains)
+    columns = []
     for name in names:
-        domain = view.domains[name]
+        domain = domains[name]
         if domain.kind in NUMERIC:
             lo, hi = domain.values
             if hi - lo > 3:
                 raise ValueError("soundness tests require tiny domains")
-            domains.append(range(lo, hi + 1))
+            columns.append(range(lo, hi + 1))
         else:
-            domains.append(sorted(domain.values))
-    for choices in product(*domains):
-        yield dict(zip(names, choices))
+            columns.append(sorted(domain.values))
+    for values in product(*columns):
+        yield dict(zip(names, values))
 
 
 def before_holds(view, witness):
@@ -121,10 +121,10 @@ def random_trial(rng, number):
     a, b, c, d = rng.sample(["a", "b", "c", "d"], 4)
     entities = (
         "sort s.", *(f"entity {name}:s." for name in (a, b, c, d)),
-        f"unknown ?x:s in {{{a},{b}}}.", f"unknown ?y:s in {{{c},{d}}}.",
+        f"choice ?x:s in {{{a},{b}}}.", f"unknown ?y:s in {{{c},{d}}}.",
     )
     lo = rng.randint(-5, 5)
-    numbers = (f"unknown ?i:int in [{lo},{lo + 2}].", f"unknown ?j:int in [{lo - 4},{lo - 2}].")
+    numbers = (f"choice ?i:int in [{lo},{lo + 2}].", f"unknown ?j:int in [{lo - 4},{lo - 2}].")
     family = number % 8
     if family == 0:
         lore = (
@@ -148,7 +148,7 @@ def random_trial(rng, number):
         gap = rng.randint(1, 3)
         guards = (f"A + {gap} <= B", f"B > A + {gap - 1}", "A < B", "A - B != 0")
         lore = (
-            f"unknown ?a:time in [{lo},{lo + 2}].", f"unknown ?b:time in [{lo + gap - 1},{lo + gap + 1}].",
+            f"choice ?a:time in [{lo},{lo + 2}].", f"unknown ?b:time in [{lo + gap - 1},{lo + gap + 1}].",
             "pred pair(time,time).", "pred good().", "pair(?a,?b).",
             f"before(?a,?b,{gap}).", f"before({lo - 1},?a,1).", f"before(?b,{lo + gap + 1},0).",
             "good() :- pair(A,B), " + rng.choice(guards) + ".",
@@ -157,7 +157,7 @@ def random_trial(rng, number):
     if family == 3:
         t = lo + 2
         lore = (
-            f"unknown ?t:time in [{lo},{lo + 3}].", "pred seen(time).", "seen(?t).",
+            f"choice ?t:time in [{lo},{lo + 3}].", "pred seen(time).", "seen(?t).",
             f"before({lo},?t,2).", f"before(?t,{lo + 3},1).",
             f"constraint fixed() :- seen(T), T = {t}.",
         )
@@ -170,7 +170,7 @@ def random_trial(rng, number):
         return Trial(lore, atom("flag"))
     if family == 5:
         lore = (
-            f"unknown ?a:time in [{lo},{lo + 2}].", f"unknown ?b:time in [{lo},{lo + 2}].",
+            f"choice ?a:time in [{lo},{lo + 2}].", f"unknown ?b:time in [{lo},{lo + 2}].",
             "pred pair(time,time).", "pred good().", "pair(?a,?b).",
             "before(?a,?b,1).", "before(?b,?a,1).",
             "good() :- pair(A,B), A - B > 100.",
@@ -186,9 +186,9 @@ def random_trial(rng, number):
         second = rng.randint(-2, 2)
         total = first + second
         lore = (
-            f"unknown ?a:time in [{lo},{lo + 2}].",
+            f"choice ?a:time in [{lo},{lo + 2}].",
             f"unknown ?b:time in [{lo + first - 1},{lo + first + 1}].",
-            f"unknown ?c:time in [{lo + total - 1},{lo + total + 1}].",
+            f"choice ?c:time in [{lo + total - 1},{lo + total + 1}].",
             "pred times(time,time,time).", "pred good().", "times(?a,?b,?c).",
             f"before(?a,?b,{first}).", f"before(?b,?c,{second}).",
             f"good() :- times(A,_,C), A - C <= {-total}.",
@@ -206,27 +206,29 @@ def random_trial(rng, number):
 def overflow_trials():
     return (
         Trial(
-            (f"unknown ?u:int in [{MAX_INT - 1},{MAX_INT}].", "pred p(int).", "pred q().",
+            (f"choice ?u:int in [{MAX_INT - 1},{MAX_INT}].", "pred p(int).", "pred q().",
              "p(?u).", "q() :- p(X), X + 1 - 1 = X."),
             atom("q"),
         ),
         Trial(
-            ("pred p(int).", "p(0).", f"constraint c() :- p(X), X + {MAX_INT} > 0."),
+            ("choice ?c:int in [0,1].", "pred p(int).", "p(0).",
+             f"constraint c() :- p(X), X + {MAX_INT} > 0."),
             atom("p", 0), ("proof generated: p(0).", "1: fact p(0).", "qed."),
-            ("p(1).",), False,
+            ("p(?c).",), False,
         ),
     )
 
 
 def evaluate_trial(trial, rng, totals):
     view = parse_view([("view.lore", source(trial.lore))])
-    witnesses = list(witness_product(view))
+    completions = list(product(assignment_product(view.unknowns), assignment_product(view.choices)))
     proof_lines = trial.proof
     if proof_lines is None:
-        for witness in witnesses:
-            if before_holds(view, witness):
-                target = Claim(instantiate(trial.target.atom, witness), trial.target.violation)
-                proof = trace_proof(view, witness, rng, goal=target)
+        for witness, choices in completions:
+            values = witness | choices
+            if before_holds(view, values):
+                target = Claim(instantiate(trial.target.atom, values), trial.target.violation)
+                proof = trace_proof(view, values, rng, goal=target)
                 if proof is not None:
                     proof_lines = proof_text(proof)
                     break
@@ -237,6 +239,7 @@ def evaluate_trial(trial, rng, totals):
     if verdict:
         raise RuntimeError(f"soundness generator produced an invalid certificate: {lines}")
     totals["certificates"] += 1
+    totals["with_choices"] += bool(view.choices)
     generated = random_additions(view, proof, rng) if trial.randomize_extension else ()
     extensions = tuple(dict.fromkeys((trial.additions, trial.additions + generated)))
     patterns = [step.claim.atom for step in proof.steps if step.kind == "absent"]
@@ -248,20 +251,26 @@ def evaluate_trial(trial, rng, totals):
                 raise RuntimeError("generated an extension that may match an absent pattern")
             augmented_views.append((additions, augmented))
     eligible = 0
-    for witness in witnesses:
-        totals["witnesses"] += 1
-        witness_lines = tuple(f"{name}={value}." for name, value in witness.items())
+    for witness, choices in completions:
+        totals["completions"] += 1
+        values = witness | choices
         for additions, tested_view in [((), view), *augmented_views]:
-            lines = check_lines(tested_view, witness)
+            lines = check_lines(tested_view, values)
             if lines[0] == "status error":
                 totals["extension_errors" if additions else "original_errors"] += 1
             if not eligible_check(lines):
                 continue
             totals["extension_checks" if additions else "original_checks"] += 1
             eligible += 1
-            if missing_goal(witness, proof, lines):
-                yield Input(trial.lore, witness_lines, proof_lines), additions, lines
+            if missing_goal(values, proof, lines):
+                yield Input(
+                    trial.lore, assignment_lines(witness), proof_lines, choices=assignment_lines(choices),
+                ), additions, lines
     totals["vacuous"] += eligible == 0
+
+
+def assignment_lines(assignment):
+    return tuple(f"{name}={value}." for name, value in assignment.items())
 
 
 def reduce_failure(case, additions, deadline):
@@ -269,6 +278,7 @@ def reduce_failure(case, additions, deadline):
         try:
             view = parse_view([("view.lore", source(candidate.lore))])
             witness = read_witness(view, source(candidate.witness))
+            choices = read_assignment(view.choices, source(candidate.choices), "choices")
             [proof] = parse_proofs(source(candidate.proof), "proof")
             if verify_output(view, [proof])[0]:
                 return None
@@ -278,8 +288,8 @@ def reduce_failure(case, additions, deadline):
                 if any(not extension_allowed(view, fact, patterns) for fact in augmented.facts - view.facts):
                     return None
                 view = augmented
-            lines = check_lines(view, witness)
-            if eligible_check(lines) and missing_goal(witness, proof, lines):
+            lines = check_lines(view, witness | choices)
+            if eligible_check(lines) and missing_goal(witness | choices, proof, lines):
                 return lines
         except (KernelError, ValueError):
             return None
@@ -305,6 +315,7 @@ def save_failure(directory, kind, case, additions, lines):
     destination.mkdir(parents=True, exist_ok=True)
     (destination / "view.lore").write_text(source(case.lore))
     (destination / "witness").write_text(source(case.witness))
+    (destination / "choices").write_text(source(case.choices))
     (destination / "proof").write_text(source(case.proof))
     (destination / "check.txt").write_text(source(lines))
     if additions:
@@ -324,7 +335,7 @@ def main():
         parser.error("cases must be nonnegative and time limit must be positive")
     deadline = time.monotonic() + args.time_limit
     rng = Random(args.seed)
-    totals = dict(certificates=0, witnesses=0, original_checks=0, extension_checks=0,
+    totals = dict(certificates=0, with_choices=0, completions=0, original_checks=0, extension_checks=0,
                   original_errors=0, extension_errors=0, vacuous=0, failures=0)
     trials = (random_trial(rng, index) for index in range(args.cases))
     if args.include_overflow_probes:
@@ -341,7 +352,8 @@ def main():
                 reduced = reduce_failure(case, additions, min(deadline, time.monotonic() + 10))
                 save_failure(args.save_to, kind, *reduced)
     print(
-        f"{totals['certificates']} certificates, {totals['witnesses']} witnesses enumerated, "
+        f"{totals['certificates']} certificates ({totals['with_choices']} with choices), "
+        f"{totals['completions']} witness/choice pairs enumerated, "
         f"{totals['original_checks']} original and {totals['extension_checks']} extended checks met §4.4, "
         f"{totals['original_errors']} original and {totals['extension_errors']} extended check errors excluded, "
         f"{totals['vacuous']} certificates with no eligible check, {totals['failures']} counterexamples"

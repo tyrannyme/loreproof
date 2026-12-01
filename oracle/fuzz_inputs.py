@@ -13,6 +13,8 @@ class Input:
     defect: str | None = None
     missing_view: bool = False
     line_ending: str = "\n"
+    choices: tuple[str, ...] | None = None
+    dump: bool = True
 
 
 def sample_view(rng, size, *, defects=True):
@@ -24,11 +26,12 @@ def sample_view(rng, size, *, defects=True):
     tick = rng.randrange(-5, 5)
     gap = rng.randrange(-2, 3)
     chosen = rng.sample(people, 2)
+    marking = rng.choice(("sealed", "undecided", "unknowable"))
     lore = [
         "sort person.", "sort place.",
         *(f"entity {person}:person." for person in people),
         *(f"entity {place}:place." for place in places),
-        f"unknown ?who:person in {{{','.join(chosen)}}} sealed.",
+        f"unknown ?who:person in {{{','.join(chosen)}}} {marking}.",
         f"unknown ?other:person in {{{','.join(people)}}}.",
         f"unknown ?amount:int in [{low},{high}].",
         f"unknown ?other_amount:int in [{low},{high}].",
@@ -136,9 +139,24 @@ def sample_view(rng, size, *, defects=True):
             f" marked(-{offset}), not unmatched(-{offset + 1},_).",
         ])
 
+    choice_values = {}
+    if rng.random() < 0.65:
+        lore.extend([
+            f"choice ?pick:person in {{{','.join(chosen)}}}.",
+            f"choice ?weight:int in [{low},{high}].",
+            f"choice ?turn:time in [{tick},{tick + 2}].",
+            f"site(?pick,{rng.choice(places)},?turn,?weight).",
+            "score(?weight).",
+            f"before(?turn,{tick + 2},?weight).",
+            "constraint chosen_site() :- site(?pick,_,?turn,?weight), not deny(?pick,_), ?weight > ?amount.",
+        ])
+        choice_values = {"?pick": rng.choice(chosen), "?weight": rng.randint(low, high),
+                         "?turn": rng.randint(tick, tick + 2)}
+    choice_file = choice_values.copy() if choice_values and rng.random() < 0.4 else None
+    extra_choices = []
     defect = None
     if defects and rng.random() < 0.14:
-        code, bad = rng.choice([
+        defects_to_sample = [
             ("parse", ["pred broken(int).", "broken(1)"]),
             ("parse", ["unknown ?broken:person in {}."]),
             ("parse", ["pred proof()."]),
@@ -155,7 +173,28 @@ def sample_view(rng, size, *, defects=True):
             ("overflow", [f"score({MAX_INT + 1})."]),
             ("witness", []),
             ("io", []),
-        ])
+            ("parse", ["pred undecided()."]),
+            ("parse", ["pred unknowable()."]),
+            ("parse", ["unknown ?choice:int in [0,1]."]),
+            ("parse", ["unknown ?broken:int in [0,1] sealed unknowable."]),
+            ("parse", ["choice ?broken:int in [0,1] undecided."]),
+            ("parse", ["choice ?broken:person in {}."]),
+            ("type", ["choice ?broken:int in [1,0]."]),
+            ("type", ["choice ?broken:place in {p0}."]),
+            ("type", ["choice ?broken:person in {p0,p0}."]),
+            ("name", ["choice ?broken:person in {missing}."]),
+            ("name", ["choice ?broken:missing in {p0}."]),
+            ("overflow", [f"choice ?broken:int in [0,{MAX_INT + 1}]."]),
+            ("name", [f"choice ?amount:int in [{low},{high}]."]),
+        ]
+        if choice_values:
+            defects_to_sample.extend([
+                ("witness_choice", []), ("choice_missing", []), ("choice_domain", []),
+                ("choice_unknown", []), ("choice_duplicate", []),
+                ("choice_parse", []), ("choice_overflow", []),
+                ("resource", ["choice ?huge:int in [0,1000000]."]),
+            ])
+        code, bad = rng.choice(defects_to_sample)
         defect = code
         lore.extend(bad)
         if code == "witness":
@@ -164,9 +203,36 @@ def sample_view(rng, size, *, defects=True):
                 del assignments[name]
             else:
                 assignments[name] = "no_such_entity" if name in {"?who", "?other"} else MAX_INT
+        elif code == "witness_choice":
+            assignments["?pick"] = choice_values["?pick"]
+            defect = "witness"
+        elif code.startswith("choice_"):
+            defect = "witness"
+            choice_file = choice_values.copy()
+            if code == "choice_missing":
+                del choice_file["?pick"]
+            elif code == "choice_domain":
+                choice_file["?weight"] = high + 1
+            elif code == "choice_unknown":
+                choice_file["?who"] = assignments["?who"]
+            elif code == "choice_duplicate":
+                extra_choices.append(f"?weight={choice_values['?weight']}.")
+            elif code == "choice_parse":
+                choice_file["?pick"] = "_"
+                defect = "parse"
+            else:
+                choice_file["?weight"] = MAX_INT + 1
+                defect = "overflow"
+        elif code == "resource":
+            choice_file = None
     rng.shuffle(lore)
     witness = [f"{name}={value}." for name, value in assignments.items()]
     rng.shuffle(witness)
+    choices = None
+    if choice_file is not None:
+        choices = [*(f"{name}={value}." for name, value in choice_file.items()), *extra_choices]
+        rng.shuffle(choices)
     line_ending = "\r\n" if rng.random() < 0.1 else "\n"
     return Input(tuple(lore), tuple(witness), defect=defect, missing_view=defect == "io",
-                 line_ending=line_ending)
+                 line_ending=line_ending, choices=None if choices is None else tuple(choices),
+                 dump=choices is not None or not choice_values)

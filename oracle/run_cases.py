@@ -73,7 +73,9 @@ def run_case_in(prefix, case, exact_messages, exact_json):
     if (case / "proof").is_file():
         arguments = ["verify-proof", "--proof", "proof"]
     else:
-        arguments = ["check", "--dump"]
+        arguments = ["check"]
+        if not (case / "no-dump").is_file():
+            arguments.append("--dump")
         budget = case / "max-work"
         if budget.is_file():
             arguments.extend(["--max-work", budget.read_text().strip()])
@@ -81,7 +83,18 @@ def run_case_in(prefix, case, exact_messages, exact_json):
             arguments.extend(["--witness", "witness"])
         if (case / "missing-witness").is_file():
             arguments.extend(["--witness", "missing.witness"])
+        if (case / "choices").is_file():
+            arguments.extend(["--choices", "choices"])
+        if (case / "missing-choices").is_file():
+            arguments.extend(["--choices", "missing.choices"])
     expected = (case / "expected.txt").read_text().splitlines()
+    if (case / "usage-error").is_file():
+        for options in ([], ["--json"]):
+            code, actual, stderr = invoke(prefix, [*arguments, *options, *files], case)
+            if code != 2 or actual or not stderr:
+                print(f"{case.name}: expected usage error, got exit {code}, stdout {actual}, stderr {stderr}")
+                return False
+        return True
     code, actual, stderr = invoke(prefix, [*arguments, *files], case)
     left = normalize(expected, exact_messages=exact_messages)
     right = normalize(actual, exact_messages=exact_messages)
@@ -95,9 +108,10 @@ def run_case_in(prefix, case, exact_messages, exact_json):
         witness = None
         if "--witness" in arguments:
             witness = case / arguments[arguments.index("--witness") + 1]
+        choices = case / arguments[arguments.index("--choices") + 1] if "--choices" in arguments else None
         try:
             document = decode_json(fixture.read_text().splitlines())
-            for dump in (True, False):
+            for dump in ((True, False) if "--dump" in arguments else (False,)):
                 json_args = [*arguments, "--json"]
                 fixture_data = dict(document)
                 verdict = normalize(expected)
@@ -105,12 +119,13 @@ def run_case_in(prefix, case, exact_messages, exact_json):
                     fixture_data.setdefault("facts", [line[5:] for line in verdict if line.startswith("fact ")])
                 else:
                     fixture_data.pop("facts", None)
-                    json_args.remove("--dump")
+                    if "--dump" in json_args:
+                        json_args.remove("--dump")
                     verdict = [line for line in verdict if not line.startswith("fact ")]
                 json_code, actual_json, stderr = invoke(prefix, [*json_args, *files], case)
                 for json_result, status in (([json_line(fixture_data)], code), (actual_json, json_code)):
                     validate_output(status, json_result, [case / file for file in files],
-                                    witness, dump=dump, expected=verdict)
+                                    witness, choices_file=choices, dump=dump, expected=verdict)
                 if exact_json and fixture_data != decode_json(actual_json):
                     raise ValidationError("JSON output differs from fixture")
         except (KernelError, ValidationError) as error:

@@ -1,0 +1,2 @@
+proof symbolic ok
+proof concrete invalid step 2: missing positive premise pair(0,?b)

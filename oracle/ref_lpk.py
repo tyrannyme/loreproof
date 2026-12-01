@@ -1,9 +1,10 @@
-"""Independent implementation of Loreproof kernel specification, version 1.2."""
+"""Independent implementation of Loreproof kernel specification, version 1.3."""
 
 import argparse
 from collections import defaultdict
 from dataclasses import dataclass
 import json
+from math import prod
 from pathlib import Path
 import operator
 import re
@@ -12,11 +13,13 @@ import unicodedata
 
 MIN_INT, MAX_INT = -(2**63), 2**63 - 1
 DEFAULT_MAX_WORK = 2_000_000_000
+MAX_CHOICE_ASSIGNMENTS = 1_000_000
 NUMERIC = {"int", "time"}
+MARKINGS = {"sealed", "undecided", "unknowable"}
 RESERVED = set(
-    "sort pred entity unknown closed constraint not in int time guarded sealed "
+    "sort pred entity unknown choice closed constraint not in int time guarded "
     "proof fact absent derive with from using violation qed".split()
-)
+) | MARKINGS
 BUILTINS = {"before", "before_violated"}
 COMPARE = {
     "=": operator.eq, "!=": operator.ne, ">": operator.gt,
@@ -104,6 +107,18 @@ class Domain:
             lo, hi = self.values
             return isinstance(value, int) and lo <= value <= hi
         return value in self.values
+
+    def ordered_values(self):
+        if self.kind in NUMERIC:
+            lo, hi = self.values
+            return range(lo, hi + 1)
+        return sorted(self.values)
+
+    def size(self):
+        if self.kind in NUMERIC:
+            lo, hi = self.values
+            return hi - lo + 1
+        return len(self.values)
 
 
 @dataclass(frozen=True)
@@ -282,7 +297,7 @@ class Parser:
     def statement(self):
         location = self.location
         name = self.advance() if self.token in {
-            "sort", "pred", "entity", "unknown", "closed", "constraint"
+            "sort", "pred", "entity", "unknown", "choice", "closed", "constraint"
         } else self.name()
         match name:
             case "sort":
@@ -295,8 +310,8 @@ class Parser:
                 entity = self.name()
                 self.expect(":")
                 statement = Declaration(name, entity, self.name(), location)
-            case "unknown":
-                unknown = self.name(UNKNOWN)
+            case "unknown" | "choice":
+                symbol = self.name(UNKNOWN)
                 self.expect(":")
                 kind = self.type_name()
                 self.expect("in")
@@ -310,7 +325,8 @@ class Parser:
                     self.expect("{")
                     values = self.separated(self.name)
                     self.expect("}")
-                statement = Declaration(name, unknown, (kind, values, self.accept("sealed")), location)
+                marking = self.advance() if name == "unknown" and self.token in MARKINGS else None
+                statement = Declaration(name, symbol, (kind, values, marking), location)
             case "closed":
                 statement = Declaration(name, "", self.atom(anonymous=True), location)
             case "constraint":
@@ -404,7 +420,9 @@ class View:
         self.guarded = set()
         self.entities = {}
         self.domains = {}
-        self.sealed = set()
+        self.unknowns = {}
+        self.choices = {}
+        self.markings = {}
         self.facts = set()
         self.closures = defaultdict(set)
         self.rules = defaultdict(list)
@@ -433,7 +451,6 @@ BEFORE_VIOLATED = Rule(
 def build_view(declarations):
     view = View()
     predicates = {"before": (("time", "time", "int"), False)}
-    domains = {}
     declared = {}
     for declaration in declarations:
         kind, name, value, location = (
@@ -441,9 +458,9 @@ def build_view(declarations):
         )
         if kind in {"pred", "constraint"} and name in BUILTINS:
             raise KernelError("name", location, f"reserved name {name}")
-        if kind in {"sort", "pred", "entity", "unknown"}:
-            key = kind, name
-            if declared.setdefault(key, value) != value:
+        if kind in {"sort", "pred", "entity", "unknown", "choice"}:
+            key = ("symbol" if kind in {"unknown", "choice"} else kind), name
+            if declared.setdefault(key, (kind, value)) != (kind, value):
                 raise KernelError("name", location, f"conflicting declaration of {name}")
         if kind == "sort":
             view.sorts.add(name)
@@ -451,13 +468,16 @@ def build_view(declarations):
             predicates[name] = value
         elif kind == "entity":
             view.entities[name] = value
-        elif kind == "unknown":
-            domain_type, values, sealed = value
+        elif kind in {"unknown", "choice"}:
+            domain_type, values, marking = value
             if domain_type not in NUMERIC:
                 if len(set(values)) != len(values):
                     raise KernelError("type", location, f"invalid domain of {name}")
                 values = frozenset(values)
-            domains[name] = Domain(domain_type, values), sealed
+            domain = view.domains[name] = Domain(domain_type, values)
+            (view.unknowns if kind == "unknown" else view.choices)[name] = domain
+            if marking is not None:
+                view.markings[name] = marking
         elif kind == "constraint":
             if name in view.constraints:
                 raise KernelError("name", location, f"duplicate constraint {name}")
@@ -469,8 +489,6 @@ def build_view(declarations):
 
     view.predicates = {name: types for name, (types, _) in predicates.items()}
     view.guarded = {name for name, (_, guarded) in predicates.items() if guarded}
-    view.domains = {name: domain for name, (domain, _) in domains.items()}
-    view.sealed = {name for name, (_, sealed) in domains.items() if sealed}
     for declaration in declarations:
         kind, name, location = declaration.kind, declaration.name, declaration.location
         if kind == "constraint" and name in view.predicates:
@@ -481,7 +499,7 @@ def build_view(declarations):
         if kind == "entity":
             if view.entities[name] not in view.sorts:
                 raise KernelError("name", location, f"undeclared sort {view.entities[name]}")
-        if kind == "unknown":
+        if kind in {"unknown", "choice"}:
             domain = view.domains[name]
             check_type_name(view, domain.kind, location)
             if domain.kind in NUMERIC:
@@ -640,22 +658,43 @@ def stratify(view):
     return {name: levels[index] for name, index in component.items()}
 
 
-# §3.1
-def read_witness(view, source=None, file="<witness>"):
-    witness = {}
+# §3.1 and §3.5
+def read_assignment(domains, source, file):
+    assignment = {}
     if source is not None:
         parser = Parser(tokenize(source, file))
         assignments = []
         while parser.token:
             assignments.append(parser.assignment())
         for name, value, location in assignments:
-            if name in witness or name not in view.domains or not view.domains[name].contains(value):
+            if name in assignment or name not in domains or not domains[name].contains(value):
                 raise KernelError("witness", location, f"invalid assignment {name} = {value}")
-            witness[name] = value
-    missing = view.domains.keys() - witness.keys()
+            assignment[name] = value
+    missing = domains.keys() - assignment.keys()
     if missing:
         raise KernelError("witness", Location(file, 1), f"missing {', '.join(sorted(missing))}")
-    return witness
+    return assignment
+
+
+def read_witness(view, source=None, file="<witness>"):
+    return read_assignment(view.unknowns, source, file)
+
+
+def choice_assignments(choices):
+    # Advance the least significant choice first without materializing ranges.
+    names = sorted(choices)
+    values = [choices[name].ordered_values() for name in names]
+    sizes = [choices[name].size() for name in names]
+    positions = [0] * len(names)
+    while True:
+        yield {name: domain[index] for name, domain, index in zip(names, values, positions)}
+        for index in reversed(range(len(names))):
+            positions[index] += 1
+            if positions[index] < sizes[index]:
+                break
+            positions[index] = 0
+        else:
+            return
 
 
 def instantiate(atom, binding):
@@ -795,9 +834,10 @@ def provenance(rule, binding, rows):
 
 
 # §3.2
-def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK):
+def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=None):
     model = Model()
-    budget = WorkBudget(max_work)
+    if budget is None:
+        budget = WorkBudget(max_work)
     for fact in sorted(view.facts, key=canonical):
         grounded = instantiate(fact, witness)
         model.add(grounded)
@@ -831,8 +871,16 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK):
 
 
 # §5.2
-def check_output(facts, violations, dump):
+def choice_line(choices):
+    if choices == "all":
+        return "choices all"
+    return "choices " + ",".join(f"{name}={value}" for name, value in sorted(choices.items()))
+
+
+def check_output(facts, violations, dump, choices=None):
     lines = ["status violations" if violations else "status consistent"]
+    if choices is not None:
+        lines.append(choice_line(choices))
     lines.extend(f"violation {atom}" for atom in sorted(map(canonical, violations)))
     if dump:
         lines.extend(f"fact {atom}" for atom in sorted(map(canonical, facts)))
@@ -862,7 +910,7 @@ def open_patterns(branch):
     return sorted(patterns)
 
 
-def derived_with_unknown_dependencies(view, unknown_facts):
+def derived_with_symbol_dependencies(view, symbol_facts):
     dependents = defaultdict(set)
     for head, rules in view.rules.items():
         for rule in rules:
@@ -871,7 +919,7 @@ def derived_with_unknown_dependencies(view, unknown_facts):
                     dependents[literal.atom.name].add(head)
 
     derived = set()
-    pending = list(unknown_facts)
+    pending = list(symbol_facts)
     while pending:
         for head in dependents[pending.pop()]:
             if head not in derived:
@@ -880,18 +928,18 @@ def derived_with_unknown_dependencies(view, unknown_facts):
     return derived
 
 
-def justification(view, trace, sources, unknown_facts, unknown_derived, violation, expanded):
+def justification(view, trace, sources, dependencies, violation, expanded):
     root = []
-    flags = []
-    pending = [(root, flags, Claim(violation, True), None)]
+    root_summary = []
+    pending = [(root, root_summary, Claim(violation, True), None)]
     while pending:
         siblings, summaries, item, children = pending.pop()
         if children is not None:
             # Keep the union as shared branches until the root needs the
             # patterns. Copying a set into every ancestor can be quadratic.
-            branches = tuple(branch for _, branch in children if branch is not None)
+            branches = tuple(branch for _, _, branch in children if branch is not None)
             branch = branches[0] if len(branches) == 1 else branches or None
-            summary = any(dependent for dependent, _ in children), branch
+            summary = any(unknown for unknown, _, _ in children), any(choice for _, choice, _ in children), branch
             if not item.violation:
                 expanded[item.atom] = summary
             summaries.append(summary)
@@ -903,16 +951,21 @@ def justification(view, trace, sources, unknown_facts, unknown_derived, violatio
             pattern = canonical(item.atom)
             closed = any(covers(closure, item.atom.args) for closure in view.closures.get(item.atom.name, ()))
             siblings.append({"kind": "absent", "pattern": pattern, "closed": closed})
-            dependent = item.atom.name in unknown_derived or any(
-                may_match(view, fact, item.atom) for fact in unknown_facts.get(item.atom.name, ())
+            flags = (
+                item.atom.name in derived or any(
+                    may_match(view, fact, item.atom) for fact in facts.get(item.atom.name, ())
+                )
+                for _, facts, derived in dependencies
             )
-            summaries.append((dependent, None if closed else pattern))
+            summaries.append((*flags, None if closed else pattern))
             continue
         atom = canonical(item.atom)
         if item.atom in sources and not item.violation:
             raw = sources[item.atom]
             siblings.append({"kind": "fact", "atom": atom, "sources": list(map(canonical, raw))})
-            summaries.append((all(any(map(is_unknown, fact.args)) for fact in raw), None))
+            flags = (all(any(term in symbols for term in fact.args) for fact in raw)
+                     for symbols, _, _ in dependencies)
+            summaries.append((*flags, None))
             continue
         if not item.violation and item.atom in expanded:
             siblings.append({"kind": "seen", "atom": atom})
@@ -920,8 +973,8 @@ def justification(view, trace, sources, unknown_facts, unknown_derived, violatio
             continue
         rule, binding, premises = trace[item]
         children = []
-        if item.violation and any(map(is_unknown, binding)):
-            children.append((True, None))
+        if item.violation:
+            children.append((*(any(term in symbols for term in binding) for symbols, _, _ in dependencies), None))
         body = []
         siblings.append({
             "kind": "constraint" if item.violation else "rule",
@@ -940,32 +993,37 @@ def justification(view, trace, sources, unknown_facts, unknown_derived, violatio
                 grounded.append(Claim(next(positive)))
         pending.append((siblings, summaries, item, children))
         pending.extend((body, children, child, None) for child in reversed(grounded))
-    [(dependent, absences)] = flags
-    return root[0], dependent, open_patterns(absences)
+    [(witness_dependent, choice_dependent, absences)] = root_summary
+    return root[0], witness_dependent, choice_dependent, open_patterns(absences)
 
 
-def check_json_output(view, witness, facts, violations, trace, dump):
+def check_json_output(view, witness, facts, violations, trace, dump, choices=None):
     result = {
         "status": "violations" if violations else "consistent",
         "errors": [],
         "violations": [],
     }
+    if choices is not None:
+        result["choices"] = choices if choices == "all" else {name: str(value) for name, value in choices.items()}
     if violations:
         sources = defaultdict(list)
-        unknown_facts = defaultdict(list)
+        symbol_facts = [(symbols, defaultdict(list)) for symbols in (view.unknowns, view.choices)]
         expanded = {}
         for fact in sorted(view.facts, key=canonical):
             sources[instantiate(fact, witness)].append(fact)
-            if any(map(is_unknown, fact.args)):
-                unknown_facts[fact.name].append(fact)
-        unknown_derived = derived_with_unknown_dependencies(view, unknown_facts)
+            for symbols, by_predicate in symbol_facts:
+                if any(term in symbols for term in fact.args):
+                    by_predicate[fact.name].append(fact)
+        dependencies = [(symbols, facts, derived_with_symbol_dependencies(view, facts))
+                        for symbols, facts in symbol_facts]
         for violation in sorted(violations, key=canonical):
-            why, dependent, absences = justification(
-                view, trace, sources, unknown_facts, unknown_derived, violation, expanded,
+            why, witness_dependent, choice_dependent, absences = justification(
+                view, trace, sources, dependencies, violation, expanded,
             )
             result["violations"].append({
                 "constraint": violation.name, "args": list(map(str, violation.args)),
-                "atom": canonical(violation), "witness_dependent": dependent,
+                "atom": canonical(violation), "witness_dependent": witness_dependent,
+                "choice_dependent": choice_dependent,
                 "open_absences": absences, "why": why,
             })
     if dump:
@@ -1242,11 +1300,33 @@ def work_limit(text):
     raise argparse.ArgumentTypeError("expected a nonnegative integer")
 
 
+def check_view(view, witness, restricted, evaluator, *, dump, as_json, max_work):
+    count = prod(domain.size() for domain in view.choices.values())
+    if count > MAX_CHOICE_ASSIGNMENTS:
+        raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
+    budget = WorkBudget(max_work)
+    assignments = (restricted,) if restricted is not None else choice_assignments(view.choices)
+    for assignment in assignments:
+        values = witness | assignment
+        trace = {} if as_json else None
+        facts, violations = evaluator(view, values, trace=trace, budget=budget)
+        if violations or restricted is not None:
+            choices = assignment if view.choices else None
+            break
+    else:
+        choices = "all" if view.choices else None
+    if as_json:
+        result = check_json_output(view, values, facts, violations, trace, dump, choices)
+        return int(bool(violations)), [json_line(result)]
+    return check_output(facts, violations, dump, choices)
+
+
 def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
     check = commands.add_parser("check")
     check.add_argument("--witness")
+    check.add_argument("--choices")
     check.add_argument("--dump", action="store_true")
     check.add_argument("--json", action="store_true")
     check.add_argument("--max-work", type=work_limit, default=DEFAULT_MAX_WORK)
@@ -1259,16 +1339,17 @@ def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
     try:
         view = parse_view((file, read_text(file)) for file in args.files)
         if args.command == "check":
+            if view.choices and args.dump and args.choices is None:
+                check.error("--dump requires --choices for a view with choices")
             witness = read_witness(
                 view, read_text(args.witness), args.witness
             ) if args.witness else read_witness(view)
-            if args.json:
-                trace = {}
-                facts, violations = evaluator(view, witness, trace=trace, max_work=args.max_work)
-                result = check_json_output(view, witness, facts, violations, trace, args.dump)
-                status, lines = int(bool(violations)), [json_line(result)]
-            else:
-                status, lines = check_output(*evaluator(view, witness, max_work=args.max_work), args.dump)
+            restricted = read_assignment(
+                view.choices, read_text(args.choices), args.choices
+            ) if args.choices is not None else None
+            status, lines = check_view(
+                view, witness, restricted, evaluator, dump=args.dump, as_json=args.json, max_work=args.max_work,
+            )
         else:
             status, lines = verify_output(view, parse_proofs(read_text(args.proof), args.proof))
     except KernelError as error:

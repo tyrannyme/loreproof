@@ -1,0 +1,11 @@
+sort s.
+entity z:s.
+entity a:s.
+choice ?person:s in {z,a}.
+choice ?when:time in [-2,2].
+choice ?gap:int in [-1,01].
+choice ?gap:int in [-1,1].
+pred reserved(s,time,int).
+reserved(?person,?when,?gap).
+before(?when,3,?gap).
+constraint impossible() :- reserved(_,_,_), ?gap > 1.

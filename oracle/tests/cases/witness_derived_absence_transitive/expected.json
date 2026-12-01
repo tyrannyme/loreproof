@@ -4,7 +4,7 @@
   "violations": [
     {
       "constraint": "missing", "args": [], "atom": "missing()",
-      "witness_dependent": true, "open_absences": ["picked(_)"],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": ["picked(_)"],
       "why": {
         "kind": "constraint", "atom": "missing()", "binding": {},
         "body": [{"kind": "absent", "pattern": "picked(_)", "closed": false}]
@@ -12,7 +12,7 @@
     },
     {
       "constraint": "unreachable", "args": [], "atom": "unreachable()",
-      "witness_dependent": true, "open_absences": ["picked(0)"],
+      "witness_dependent": true, "choice_dependent": false, "open_absences": ["picked(0)"],
       "why": {
         "kind": "constraint", "atom": "unreachable()", "binding": {},
         "body": [{"kind": "absent", "pattern": "picked(0)", "closed": false}]

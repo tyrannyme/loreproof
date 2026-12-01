@@ -1,0 +1,4 @@
+choice ?z:int in [0,1].
+choice ?a:int in [0,1].
+constraint second() :- ?a = 1, ?z = 0.
+constraint first() :- ?a = 0, ?z = 1.

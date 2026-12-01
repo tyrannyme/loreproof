@@ -12,7 +12,7 @@ import traceback
 from check_json import ValidationError, decode_json, validate_output
 from fuzz_inputs import Input, sample_view
 from proof_candidates import mutations, proof_text, trace_proof
-from ref_lpk import cli, parse_proofs, parse_view, read_witness, verify_output
+from ref_lpk import choice_assignments, cli, parse_proofs, parse_view, read_assignment, read_witness, verify_output
 from run_cases import command_prefix, expected_exit, invoke, normalize
 
 HERE = Path(__file__).resolve().parent
@@ -26,13 +26,15 @@ def source(lines, line_ending="\n"):
 
 def write_input(case, directory):
     (directory / "view.lore").write_bytes(source(case.lore, case.line_ending).encode("ascii"))
-    arguments = ["check", "--dump"]
+    arguments = ["check", "--dump"] if case.dump else ["check"]
     if case.proof is not None:
         (directory / "proof").write_bytes(source(case.proof, case.line_ending).encode("ascii"))
         arguments = ["verify-proof", "--proof", "proof"]
-    elif case.witness is not None:
-        (directory / "witness").write_bytes(source(case.witness, case.line_ending).encode("ascii"))
-        arguments.extend(["--witness", "witness"])
+    else:
+        for option, lines in (("witness", case.witness), ("choices", case.choices)):
+            if lines is not None:
+                (directory / option).write_bytes(source(lines, case.line_ending).encode("ascii"))
+                arguments.extend([f"--{option}", option])
     arguments.append("view.lore")
     if case.missing_view:
         arguments.append("missing.lore")
@@ -60,7 +62,8 @@ class Implementation:
     def run(self, arguments, cwd):
         if self.evaluator is None:
             return invoke(self.prefix, arguments, cwd)
-        argv = [str(cwd / arg) if arg in {"view.lore", "missing.lore", "witness", "proof"} else arg for arg in arguments]
+        argv = [str(cwd / arg) if arg in {"view.lore", "missing.lore", "witness", "choices", "proof"} else arg
+                for arg in arguments]
         lines = []
         try:
             return self.evaluator(argv=argv, output=lines.append), lines, ""
@@ -88,6 +91,7 @@ def compare(case, implementations, directory, *, validate_json=False):
     if validate_json and not bad and case.proof is None:
         files = [directory / name for name in arguments if name.endswith(".lore")]
         witness = directory / "witness" if case.witness is not None else None
+        choices = directory / "choices" if case.choices is not None else None
         for index, (implementation, (code, lines, stderr)) in enumerate(zip(implementations, outputs)):
             json_code, json_lines, json_stderr = implementation.run([*arguments, "--json"], directory)
             try:
@@ -97,9 +101,12 @@ def compare(case, implementations, directory, *, validate_json=False):
                         isinstance(error, dict) and error.get("code") == "resource"
                         for error in data.get("errors", [])
                     ):
-                        validate_output(json_code, json_lines, files, witness, dump=True)
+                        validate_output(json_code, json_lines, files, witness, choices_file=choices, dump=case.dump)
                         return None, (), outputs
-                validate_output(json_code, json_lines, files, witness, dump=True, expected=normalize(lines))
+                validate_output(
+                    json_code, json_lines, files, witness, choices_file=choices, dump=case.dump,
+                    expected=normalize(lines),
+                )
             except Exception as error:
                 bad = True
                 reason = str(error) if isinstance(error, ValidationError) else traceback.format_exc()
@@ -128,7 +135,7 @@ def drop_proof_steps(lines):
 
 
 def deletions(case):
-    for field in ("lore", "witness"):
+    for field in ("lore", "witness", "choices"):
         lines = getattr(case, field)
         if lines is not None:
             for index in range(len(lines)):
@@ -192,7 +199,7 @@ def main():
     parser.add_argument("--in-process", action="store_true",
                         help="use the Python CLI entry points directly for the two bundled scripts")
     parser.add_argument("--validate-json", action="store_true",
-                        help="validate check --json --dump output from every implementation")
+                        help="validate JSON output from every implementation")
     args = parser.parse_args()
     if (len(args.implementations) < 2 or args.size < 2 or args.cases < 0 or args.time_limit <= 0
             or not 0 <= args.proof_rate <= 1 or any(
@@ -233,7 +240,9 @@ def main():
                 continue
             view = parse_view([("view.lore", source(case.lore, case.line_ending))])
             witness = read_witness(view, source(case.witness, case.line_ending))
-            proof = trace_proof(view, witness, rng)
+            choices = (read_assignment(view.choices, source(case.choices, case.line_ending), "choices")
+                       if case.choices is not None else next(choice_assignments(view.choices)))
+            proof = trace_proof(view, witness | choices, rng)
             if proof is None:
                 continue
             trials = [(case.lore, proof), *mutations(proof, view, case.lore, rng)]

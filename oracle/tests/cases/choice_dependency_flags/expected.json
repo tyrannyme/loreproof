@@ -1,0 +1,214 @@
+{
+  "status": "violations",
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "base_can_change",
+      "args": [],
+      "atom": "base_can_change()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [
+        "p(b)"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "base_can_change()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "p(b)",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "base_stable",
+      "args": [],
+      "atom": "base_stable()",
+      "witness_dependent": false,
+      "choice_dependent": false,
+      "open_absences": [
+        "p(c)"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "base_stable()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "p(c)",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "derived_can_change",
+      "args": [],
+      "atom": "derived_can_change()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [
+        "alternative()"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "derived_can_change()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "alternative()",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "derived_stable",
+      "args": [],
+      "atom": "derived_stable()",
+      "witness_dependent": false,
+      "choice_dependent": false,
+      "open_absences": [
+        "never()"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "derived_stable()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "never()",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "direct",
+      "args": [],
+      "atom": "direct()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "direct()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "fact",
+            "atom": "fixed(a)",
+            "sources": [
+              "fixed(a)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "fact_with_literal_source",
+      "args": [],
+      "atom": "fact_with_literal_source()",
+      "witness_dependent": false,
+      "choice_dependent": false,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "fact_with_literal_source()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "fact",
+            "atom": "p(a)",
+            "sources": [
+              "p(?pick)",
+              "p(a)"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "from_rule",
+      "args": [],
+      "atom": "from_rule()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "from_rule()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "rule",
+            "atom": "r(a)",
+            "binding": {
+              "X": "a"
+            },
+            "body": [
+              {
+                "kind": "fact",
+                "atom": "q(a)",
+                "sources": [
+                  "q(?pick)"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "from_seen",
+      "args": [],
+      "atom": "from_seen()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "from_seen()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "seen",
+            "atom": "r(a)"
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "only_witness",
+      "args": [],
+      "atom": "only_witness()",
+      "witness_dependent": true,
+      "choice_dependent": false,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "only_witness()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "fact",
+            "atom": "q(b)",
+            "sources": [
+              "q(?who)"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "choices": {
+    "?pick": "a"
+  }
+}

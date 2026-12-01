@@ -9,7 +9,7 @@ import re
 
 from ref_lpk import (
     Atom, Guard, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, control_character,
-    evaluate, parse_view, read_text, read_witness,
+    evaluate, parse_view, read_assignment, read_text, read_witness,
 )
 
 ERROR_CODES = {"parse", "name", "type", "unsafe", "unstratified", "witness", "overflow", "resource", "io"}
@@ -158,12 +158,14 @@ def body_matches(literals, children):
 
 
 class Validator:
-    def __init__(self, view, witness, facts):
+    def __init__(self, view, values, facts):
         self.view = view
-        self.witness = witness
+        self.values = values
+        self.symbols = {"witness_dependent": view.unknowns, "choice_dependent": view.choices}
         self.model = defaultdict(set)
         self.sources = defaultdict(set)
-        self.unknown_facts = defaultdict(list)
+        self.source_flags = defaultdict(lambda: set(self.symbols))
+        symbol_facts = {flag: defaultdict(list) for flag in self.symbols}
         self.expanded = {}
         for fact in facts:
             atom = ground_atom(fact)
@@ -172,22 +174,27 @@ class Validator:
             self.check_types(zip(atom.args, types), f"model atom {fact}")
             self.model[atom.name].add(atom)
         for fact in view.facts:
-            self.sources[substitute(fact, witness)].add(canonical(fact))
-            if any(term in view.domains for term in fact.args):
-                self.unknown_facts[fact.name].append(fact.args)
+            grounded = substitute(fact, values)
+            self.sources[grounded].add(canonical(fact))
+            for flag, domains in self.symbols.items():
+                if any(term in domains for term in fact.args):
+                    symbol_facts[flag][fact.name].append(fact.args)
+                else:
+                    self.source_flags[grounded].discard(flag)
         base = {atom for name, atoms in self.model.items() if name not in view.rules for atom in atoms}
         require(base == self.sources.keys(), "dumped base facts differ from the witnessed view")
-        self.unknown_dependencies = self.find_unknown_dependencies()
+        self.symbol_facts = symbol_facts
+        self.dependencies = {flag: self.find_dependencies(facts) for flag, facts in symbol_facts.items()}
 
-    def find_unknown_dependencies(self):
-        # Mark every rule head reachable from an unknown-bearing base predicate.
+    def find_dependencies(self, facts):
+        # Mark every rule head reachable from a base predicate bearing the relevant symbols.
         consumers = defaultdict(list)
         for rules in self.view.rules.values():
             for rule in rules:
                 for literal in rule.body:
                     if not isinstance(literal, Guard):
                         consumers[literal.atom.name].append(rule.head.name)
-        reachable = set(self.unknown_facts)
+        reachable = set(facts)
         queue = deque(reachable)
         while queue:
             for head in consumers.pop(queue.popleft(), ()):
@@ -196,18 +203,18 @@ class Validator:
                     queue.append(head)
         return reachable
 
-    def absence_may_change(self, pattern):
+    def absence_may_change(self, pattern, flag):
         if pattern.name in self.view.rules:
-            return pattern.name in self.unknown_dependencies
+            return pattern.name in self.dependencies[flag]
         return any(
             all(target == "_" or target == term or (
                 term in self.view.domains and self.view.domains[term].contains(target)
             ) for term, target in zip(fact, pattern.args))
-            for fact in self.unknown_facts.get(pattern.name, ())
+            for fact in self.symbol_facts[flag].get(pattern.name, ())
         )
 
     def summarize(self, children):
-        dependent = False
+        dependent = set()
         refs = set()
         for kind, value in children:
             if kind == "positive":
@@ -219,9 +226,9 @@ class Validator:
                     elif absences:
                         refs.add(value)
                 else:
-                    dependent |= all("?" in source for source in self.sources[value])
+                    dependent.update(self.source_flags[value])
             elif kind == "absent":
-                dependent |= self.absence_may_change(value)
+                dependent.update(flag for flag in self.symbols if self.absence_may_change(value, flag))
                 if not any(matches(Atom(value.name, closure), value)
                            for closure in self.view.closures.get(value.name, ())):
                     refs.add(canonical(value))
@@ -246,7 +253,7 @@ class Validator:
             require(correct, f"{value!r} has the wrong type in {context}")
 
     def instance(self, rule, atom, binding, children):
-        values = self.witness | binding
+        values = self.values | binding
         if substitute(rule.head, values) != atom:
             return False
         types = {}
@@ -267,18 +274,18 @@ class Validator:
         return body_matches(literals, children)
 
     def violation(self, report):
-        fields(report, "constraint", "args", "atom", "witness_dependent", "open_absences", "why")
+        fields(report, "constraint", "args", "atom", "open_absences", "why", *self.symbols)
         root = ground_atom(report["atom"])
         rule = self.view.constraints.get(root.name)
         require(rule is not None, f"unknown constraint {root.name}")
         expected_args = tuple(map(ground_value, strings(report["args"])))
         require(report["constraint"] == root.name and expected_args == root.args, "violation fields disagree")
-        terms = (
+        terms = {
             term for literal in rule.body
             for term in (literal.atom.args if not isinstance(literal, Guard)
                          else (term for _, term in literal.left + literal.right))
-        )
-        dependent = any(isinstance(term, str) and term.startswith("?") for term in terms)
+        }
+        dependent = {flag for flag, domains in self.symbols.items() if domains.keys() & terms}
         active = set()
         root_children = []
         pending = [(root_children, report["why"], None)]
@@ -343,7 +350,8 @@ class Validator:
                 fields(node, "kind", "text")
                 require(kind == "guard", f"unknown node kind {kind!r}")
                 siblings.append(("guard", parse_guard(node["text"])))
-        require(report["witness_dependent"] is dependent, "wrong witness_dependent flag")
+        for flag in self.symbols:
+            require(report[flag] is (flag in dependent), f"wrong {flag} flag")
 
 
 def unique_keys(pairs):
@@ -402,12 +410,19 @@ def decode_json(lines):
         raise ValidationError(str(error)) from error
 
 
-def validate_output(code, lines, files, witness_file=None, *, dump, expected=None):
+def validate_output(code, lines, files, witness_file=None, *, choices_file=None, dump, expected=None):
     """Check the JSON shape and derivations, optionally matching an independent text verdict."""
     data = decode_json(lines)
-    fields(data, "status", "errors", "violations", *("facts",) if dump else ())
-    status = data["status"]
+    require(isinstance(data, dict), "expected one JSON object")
+    status = data.get("status")
     require(status in ("consistent", "violations", "error"), f"unknown status {status!r}")
+    view = None if status == "error" else parse_view((str(path), read_text(path)) for path in files)
+    keys = ["status", "errors", "violations"]
+    if dump:
+        keys.append("facts")
+    if view is not None and view.choices:
+        keys.append("choices")
+    fields(data, *keys)
     require(isinstance(data["errors"], list) and isinstance(data["violations"], list), "invalid errors or violations")
     facts = strings(data["facts"]) if dump else []
     violations = data["violations"]
@@ -424,12 +439,29 @@ def validate_output(code, lines, files, witness_file=None, *, dump, expected=Non
         text.append(f"error {error['code']}")
     else:
         require(not data["errors"] and bool(violations) == (status == "violations"), "status disagrees with result")
-        view = parse_view((str(path), read_text(path)) for path in files)
         witness = read_witness(view, read_text(witness_file), str(witness_file)) if witness_file else read_witness(view)
+        restricted = (read_assignment(view.choices, read_text(choices_file), str(choices_file))
+                      if choices_file is not None else None)
+        choices = {}
+        if view.choices:
+            reported = data["choices"]
+            if restricted is None and status == "consistent":
+                require(reported == "all" and not dump, "expected choices all")
+                text.append("choices all")
+            else:
+                require(isinstance(reported, dict) and reported.keys() == view.choices.keys(),
+                        "expected a complete choice assignment")
+                choices = {name: ground_value(value) for name, value in reported.items()}
+                require(all(view.choices[name].contains(value) for name, value in choices.items()),
+                        "reported choice is outside its domain")
+                require(restricted is None or restricted == choices, "reported choices differ from --choices")
+                require(not dump or restricted is not None, "dump with choices requires --choices")
+                text.append("choices " + ",".join(f"{name}={choices[name]}" for name in sorted(choices)))
+        values = witness | choices
         atoms = set()
         if dump or violations:
-            model = facts if dump else list(map(canonical, evaluate(view, witness)[0]))
-            validator = Validator(view, witness, model)
+            model = facts if dump else list(map(canonical, evaluate(view, values)[0]))
+            validator = Validator(view, values, model)
             for violation in violations:
                 validator.violation(violation)
                 atom = violation["atom"]
@@ -438,7 +470,7 @@ def validate_output(code, lines, files, witness_file=None, *, dump, expected=Non
         text.extend(f"violation {atom}" for atom in sorted(atoms))
         text.extend(f"fact {atom}" for atom in sorted(facts))
     if expected is not None:
-        require(text == expected, "JSON verdict, violations, facts or error code differ from text output")
+        require(text == expected, "JSON verdict, choices, violations, facts or error code differ from text output")
 
 
 def main():
@@ -447,6 +479,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("implementation", help="quoted command prefix")
     parser.add_argument("--witness", type=Path)
+    parser.add_argument("--choices", type=Path)
     parser.add_argument("--dump", action="store_true")
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_intermixed_args()
@@ -456,9 +489,11 @@ def main():
         arguments.append("--dump")
     if args.witness:
         arguments.extend(["--witness", str(args.witness)])
+    if args.choices:
+        arguments.extend(["--choices", str(args.choices)])
     code, lines, stderr = invoke(prefix, [*arguments, *map(str, args.files)], Path.cwd())
     try:
-        validate_output(code, lines, args.files, args.witness, dump=args.dump)
+        validate_output(code, lines, args.files, args.witness, choices_file=args.choices, dump=args.dump)
     except (KernelError, ValidationError) as error:
         print(f"Invalid JSON output: {error}")
         if stderr:

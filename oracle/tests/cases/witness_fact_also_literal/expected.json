@@ -4,7 +4,7 @@
   "violations": [
     {
       "constraint": "c", "args": ["1"], "atom": "c(1)",
-      "witness_dependent": false, "open_absences": [],
+      "witness_dependent": false, "choice_dependent": false, "open_absences": [],
       "why": {
         "kind": "constraint", "atom": "c(1)", "binding": {"X": "1"},
         "body": [

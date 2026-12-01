@@ -1,0 +1,3 @@
+proof symbolic ok
+proof same_domain invalid step 3: missing positive premise present(?y)
+proof may_match invalid step 1: a view fact may match the pattern
