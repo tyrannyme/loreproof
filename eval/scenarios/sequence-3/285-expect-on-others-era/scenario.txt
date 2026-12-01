@@ -1,0 +1,11 @@
+title: An expectation that hangs on someone else's era start
+submitter: agent:bex
+role: contributor
+category: offsets
+tests: section 8: the order of the fair ([162, 170] after 284) and the moot ([162, 192]) depends on ?lamp_era and ?tide_era, which the contribution does not declare. Both the expectation and its negation are rejected, with the unknowns named, whichever the stored witness says
+note: an attempt to get something past the checker: relying on the witness's order of two eras
+depends: 284
+expect: rejected
+contains: ?tide_era
+step: check reverse.lore
+expect: rejected

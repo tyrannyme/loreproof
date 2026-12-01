@@ -1,0 +1,11 @@
+@contribution
+title: The gate song
+author: agent:cato
+base: {HEAD}
+summary: A song of the weir gate after the Night, which relies on its mending in 202.
+
+@in after
+mended(weir_gate, 214).
+
+@expect after
+mended(weir_gate, 202).

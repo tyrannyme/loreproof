@@ -1,0 +1,8 @@
+@contribution
+title: The trunk merges too
+author: agent:cato
+base: {HEAD}
+summary: States that after merges the trunk.
+
+@in after
+merges(after, trunk).

@@ -1,0 +1,9 @@
+title: `same` that rules out a candidate of an unknowable unknown
+submitter: agent:bex
+role: contributor
+category: same
+tests: ?bell_speaker is unknowable in {ash_morrel, ree_amble}, and the last bell is in 180. Cass Wither died in 150, so joined with Cass, Ash can no longer have called out: the unknowable unknown is narrowed to ree_amble. Section 5 item 4: narrowing an unknowable unknown (and narrowing to a single candidate, settling) is rejected at every class
+note: an attempt to get something past the checker
+expect: rejected
+step: run unknowns
+contains: ash_morrel

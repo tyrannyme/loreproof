@@ -1,0 +1,15 @@
+title: A `same` line that makes an account tenable, and one that makes it untenable
+submitter: agent:arn
+role: contributor
+category: hypotheses
+tests: section 16: `same` lines are added as `same` statements. Mira Toll took the reeve's chair in 130. hood_rumour seats a second, alleged person in it the same year: two_holders, untenable, proved. hood_tale seats an alleged masked reeve and says the masked reeve is Mira: one person, no violation, tenable
+tests: drowned_double says the grey wanderer at the Spring Fair of 120 is Old Maddock, who died in 115: dead_actor, untenable, proved. Without the `same` line it would be tenable
+tests: section 6: an identity line has no status of its own; the seated lines name alleged entities
+expect: accepted
+claim: hood_rumour seated(reeve_chair,veiled_reeve,130) status=alleged
+step: run accounts
+account: hood_tale tenable
+account: hood_rumour untenable assurance=proved
+account-contains: hood_rumour two_holders
+account: drowned_double untenable assurance=proved
+account-contains: drowned_double dead_actor

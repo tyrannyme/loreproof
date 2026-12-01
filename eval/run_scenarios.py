@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Apply the Loreproof scenario sequences in order and compare each verdict with its expectation.
 
-For each ordered sequence (1: eval/scenarios/NN-*/, 2: eval/scenarios/sequence-2/NNN-*/), builds a
-fresh world under runs/ from worlds/ondermere/genesis.lore, applies the sequence's scenarios in numeric
+For each ordered sequence (1: eval/scenarios/NN-*/, 2: eval/scenarios/sequence-2/NNN-*/, 3:
+eval/scenarios/sequence-3/NNN-*/), builds a fresh world under runs/ from its genesis
+(worlds/ondermere/genesis.lore for 1 and 2, eval/scenarios/sequence-3/world/genesis.lore for 3),
+applies the sequence's scenarios in numeric
 order with the given `loreproof` binary, compares the program's --json output with the expectations in
 each scenario.txt (format: eval/scenarios/README.md), prints a results table and writes it as JSON under
 runs/, then runs `loreproof replay` on that world and reports whether the state was reproduced. Exits 0
@@ -25,6 +27,8 @@ DEFAULT_BIN = REPO / "target" / "release" / "loreproof"
 GENESIS = REPO / "worlds" / "ondermere" / "genesis.lore"
 SCENARIOS = REPO / "eval" / "scenarios"
 SCENARIOS2 = SCENARIOS / "sequence-2"
+SCENARIOS3 = SCENARIOS / "sequence-3"
+GENESIS3 = SCENARIOS3 / "world" / "genesis.lore"
 
 HEADER_KEYS = {
     "title", "submitter", "role", "category", "tests", "depends", "kind", "file",
@@ -38,6 +42,9 @@ CHECK_KEYS = {
     # added for sequence 2
     "expect-not", "choice", "exit", "answer", "no-answer", "answers", "left-out", "proposal",
     "proposal-absent", "history", "violations", "claimset-contains",
+    # added for sequence 3
+    "account", "account-line", "account-contains", "account-same", "no-pair", "family", "families",
+    "no-family", "field", "hyp-marked", "every-line", "head-unchanged", "strand-answer", "strand-answers",
 }
 
 
@@ -96,14 +103,16 @@ class Runner:
         self.outputs = out / "outputs"
         self.outputs.mkdir(parents=True, exist_ok=True)
 
-    def run(self, label, *args):
-        """Run loreproof under the machine rules; return (exit, parsed JSON or None, text, seconds)."""
-        cmd = [self.binary, *[str(a) for a in args], "--json"]
+    def run(self, label, *args, json_out=True):
+        """Run loreproof under the machine rules; return (exit, parsed JSON or None, text, seconds).
+        With json_out=False the command runs without --json (its text output is in self.last_stdout)."""
+        cmd = [self.binary, *[str(a) for a in args]] + (["--json"] if json_out else [])
         wrapped = ["bash", "-c", '( ulimit -v 4000000; nice -n 19 timeout 120 "$@" )', "_", *cmd]
         start = time.monotonic()
         proc = subprocess.run(wrapped, capture_output=True, text=True)
         seconds = time.monotonic() - start
         text = proc.stdout
+        self.last_stdout = proc.stdout
         try:
             data = json.loads(text) if text.strip() else None
         except json.JSONDecodeError:
@@ -382,6 +391,8 @@ def evaluate(ctx, step, code, data, text, label):
             why = f"reported as {seen}" if seen else "fact not reported"
         elif key in NEW_CHECKS:
             ok, why = NEW_CHECKS[key](ctx, value, code, data, d, decision)
+        elif key in SEQ3_CHECKS:
+            ok, why = SEQ3_CHECKS[key](ctx, value, code, data, d, decision)
         if not ok:
             fails.append(f"{key}: {value} -- {why}")
     return decision, fails, extra
@@ -535,6 +546,202 @@ NEW_CHECKS = {
 }
 
 
+# ---------------------------------------------------------------- checks added for sequence 3
+
+
+def hyp_records(d, kinds=("singles", "pairs", "hypothesis")):
+    """Hypothesis reports in an `accounts` output (singles, pairs) or a `suppose` output (hypothesis)."""
+    recs = []
+    for k in kinds:
+        v = d.get(k)
+        if isinstance(v, dict):
+            recs.append(v)
+        elif isinstance(v, list):
+            recs += [r for r in v if isinstance(r, dict)]
+    return recs
+
+
+def find_hyp(d, names, kinds=("singles", "pairs", "hypothesis")):
+    """Reports whose claim sets are exactly NAMES ('a' or 'a+b+c')."""
+    want = sorted(names.split("+"))
+    return [r for r in hyp_records(d, kinds) if sorted(r.get("claim_sets") or []) == want]
+
+
+def assurance_ok(got, want):
+    """`proved` and `checked` name the first word (`checked` never `unresolved`); `unresolved` may appear
+    anywhere (section 5 writes it `checked: unresolved`)."""
+    g = (got or "").lower()
+    if want == "unresolved":
+        return "unresolved" in g
+    first = g.split(" ")[0].rstrip(":,")
+    if want == "checked":
+        return first == "checked" and "unresolved" not in g
+    return first == want
+
+
+def reported(d):
+    return ", ".join("+".join(r.get("claim_sets") or []) + f" {r.get('status')}" for r in hyp_records(d))[:300]
+
+
+def chk_account(ctx, value, code, data, d, decision):
+    """`NAMES STATUS [assurance=..] [choice=?c=v]`: the report for exactly these claim sets."""
+    spec, attrs = attrs_of(value)
+    names, status = spec.split()
+    recs = find_hyp(d, names)
+    if not recs:
+        return False, "not reported; reported: " + reported(d)
+    r = recs[0]
+    if r.get("status") != status:
+        return False, f"status {r.get('status')} ({r.get('assurance')})"
+    if "assurance" in attrs and not assurance_ok(r.get("assurance"), attrs["assurance"]):
+        return False, f"assurance {r.get('assurance')!r}"
+    if "choice" in attrs:
+        ok, why = chk_choice(ctx, attrs["choice"], code, r, r, decision)
+        if not ok:
+            return False, why
+    return True, ""
+
+
+def chk_account_line(ctx, value, code, data, d, decision):
+    """`NAMES LINE`: the report for these claim sets names LINE among the lines responsible."""
+    names, _, line = value.partition(" ")
+    recs = find_hyp(d, names)
+    if not recs:
+        return False, "not reported; reported: " + reported(d)
+    texts = [ln.get("text", "") for r in recs for ln in r.get("lines") or [] if isinstance(ln, dict)]
+    return any(norm(t) == norm(line) for t in texts), f"lines: {texts}"
+
+
+def chk_account_contains(ctx, value, code, data, d, decision):
+    names, _, text = value.partition(" ")
+    recs = find_hyp(d, names)
+    blob = json.dumps(recs)
+    return bool(recs) and text.strip() in blob, blob[:300] if recs else "not reported; reported: " + reported(d)
+
+
+def chk_account_same(ctx, value, code, data, d, decision):
+    """`S1 S2 ...`: the single reports agree in everything but the names (status, assurance, cases,
+    number of lines and contradictions, and which fields are present)."""
+    shapes = []
+    for name in value.split():
+        recs = find_hyp(d, name, ("singles",))
+        if not recs:
+            return False, f"{name} not reported"
+        r = recs[0]
+        shapes.append((name, json.dumps({"keys": sorted(r), "status": r.get("status"),
+                                         "assurance": r.get("assurance"), "cases": r.get("cases"),
+                                         "lines": len(r.get("lines") or []),
+                                         "contradictions": len(r.get("contradictions") or []),
+                                         "missing": len(r.get("missing") or r.get("unsupported") or [])},
+                                        sort_keys=True)))
+    return len({s for _, s in shapes}) == 1, "; ".join(f"{n}: {s}" for n, s in shapes)[:400]
+
+
+def chk_no_pair(ctx, value, code, data, d, decision):
+    recs = find_hyp(d, value, ("pairs",))
+    return not recs, f"listed: {json.dumps(recs)[:300]}"
+
+
+def families_of(d):
+    """Every family listed anywhere in the output: under a top-level `families` key, or under the
+    `families` key of each dispute (system-spec 16 reports families per dispute)."""
+    found = []
+    for node in walk(d):
+        if isinstance(node, dict) and isinstance(node.get("families"), list):
+            found += [set(f) for f in node["families"]
+                      if isinstance(f, list) and all(isinstance(x, str) for x in f)]
+    return found
+
+
+def chk_family(ctx, value, code, data, d, decision):
+    want = set(value.split())
+    fams = families_of(d)
+    return any(f == want for f in fams), f"families: {[sorted(f) for f in fams]}"[:400]
+
+
+def chk_families(ctx, value, code, data, d, decision):
+    n = len(families_of(d))
+    return count_ok(value, n), f"{n} families"
+
+
+def chk_no_family(ctx, value, code, data, d, decision):
+    want = set(value.split())
+    fams = [sorted(f) for f in families_of(d) if want <= f]
+    return not fams, f"contained in {fams}"[:300]
+
+
+def chk_field(ctx, value, code, data, d, decision):
+    """`PATH=VALUE`: a field of the JSON output (dotted path); booleans as true/false."""
+    path, _, want = value.partition("=")
+    cur = d
+    for part in path.split("."):
+        cur = cur.get(part) if isinstance(cur, dict) else None
+    got = str(cur).lower() if isinstance(cur, bool) else str(cur)
+    return got == want, f"{path} = {got}"
+
+
+def chk_hyp_marked(ctx, value, code, data, d, decision):
+    """Every answer of `suppose --query` is marked as holding under the hypothesis and carries no
+    assurance word that could be read as one about canon (section 16)."""
+    if not d.get("supposed"):
+        return False, "the output does not name the claim sets supposed"
+    bad = []
+    for a in answers_of(d):
+        strings = [v for k, v in a.items() if isinstance(v, str)]
+        if not any("hypothes" in s for s in strings):
+            bad.append(f"unmarked {a.get('bindings')}")
+        assurance = a.get("assurance")
+        if isinstance(assurance, str) and "hypothes" not in assurance:
+            bad.append(f"assurance {assurance!r} for {a.get('bindings')}")
+    return not bad, "; ".join(bad)[:300]
+
+
+def chk_every_line(ctx, value, code, data, d, decision):
+    lines = [ln for ln in getattr(ctx.runner, "last_stdout", "").splitlines() if ln.strip()]
+    bad = [ln for ln in lines if value not in ln]
+    return bool(lines) and not bad, f"{len(bad)} of {len(lines)} lines without it, e.g. {bad[:2]}"
+
+
+def chk_head_unchanged(ctx, value, code, data, d, decision):
+    state, _ = ctx.status("head-unchanged")
+    return state.get("head") == ctx.start_head, f"head {state.get('head')}, at the start {ctx.start_head}"
+
+
+def strand_query(d, cont):
+    for r in d.get("results") or []:
+        if isinstance(r, dict) and r.get("continuity") == cont:
+            return r.get("query") or {}
+    return None
+
+
+def chk_strand_answer(ctx, value, code, data, d, decision):
+    cont, _, spec = value.partition(" ")
+    spec, attrs = attrs_of(spec)
+    q = strand_query(d, cont)
+    if q is None:
+        return False, f"{cont} not in the strands output"
+    ok, why = chk_answer(ctx, value.partition(" ")[2], code, q, q, decision)
+    return ok, f"{cont}: {why}"
+
+
+def chk_strand_answers(ctx, value, code, data, d, decision):
+    cont, n = value.split()
+    q = strand_query(d, cont)
+    if q is None:
+        return False, f"{cont} not in the strands output"
+    got = len(answers_of(q))
+    return count_ok(n, got), f"{cont}: {got} answers"
+
+
+SEQ3_CHECKS = {
+    "account": chk_account, "account-line": chk_account_line, "account-contains": chk_account_contains,
+    "account-same": chk_account_same, "no-pair": chk_no_pair, "family": chk_family,
+    "families": chk_families, "no-family": chk_no_family, "field": chk_field, "hyp-marked": chk_hyp_marked,
+    "every-line": chk_every_line, "head-unchanged": chk_head_unchanged, "strand-answer": chk_strand_answer,
+    "strand-answers": chk_strand_answers,
+}
+
+
 # ---------------------------------------------------------------- applying scenarios
 
 
@@ -574,14 +781,20 @@ def run_steps(ctx, num, slug, src_dir, header, steps, files, work, label):
     step_results = []
     seconds = 0.0
     decisions_ok = True
+    if any(k == "head-unchanged" for st in steps for k, _ in st["checks"]):
+        state, s = ctx.status(f"{label}-start")
+        seconds += s
+        ctx.start_head = state.get("head")
     for i, step in enumerate(steps):
         cmd, args = step["cmd"], step["args"]
         lab = f"{label}-{i}-{cmd}"
         if cmd == "submit":
             if step.get("implicit"):
                 rel, who = h1(header, "file", "contribution.lore"), h1(header, "submitter")
-            else:
+            elif args.split()[0] in files:
                 rel, who = files[args.split()[0]]
+            else:  # `submit FILE --as ID`: another file of this scenario
+                rel, who = args.split()[0], opt(args, "as") or h1(header, "submitter")
             state, s = ctx.status(lab + "-head")
             seconds += s
             path = prepare(src_dir, rel, work, ctx, state.get("head"))
@@ -641,6 +854,12 @@ def run_steps(ctx, num, slug, src_dir, header, steps, files, work, label):
             seconds += s
         elif cmd == "status":
             code, data, text, s = ctx.runner.run(lab, "status", ctx.world)
+            seconds += s
+        elif cmd == "text":
+            # `text CMD ARGS...`: as `run`, without --json, for checks on the text output
+            words = shlex.split(args)
+            rest = [str(ctx.ref(w) or 0) if re.match(r"^@(\d+[a-z]?|genesis)$", w) else w for w in words[1:]]
+            code, data, text, s = ctx.runner.run(lab, words[0], ctx.world, *rest, json_out=False)
             seconds += s
         else:
             raise ValueError(f"unknown step {cmd}")
@@ -802,10 +1021,10 @@ def concurrency_test(runner, out, scenarios):
     return res
 
 
-def run_sequence(runner, out, scen_dir, world_name, stop_after):
+def run_sequence(runner, out, scen_dir, world_name, stop_after, genesis=GENESIS):
     """Apply one ordered sequence of scenarios to a fresh world; return (rows, replay result)."""
     world = out / world_name
-    code, data, text, secs = runner.run(f"init-{world_name}", "init", world, GENESIS)
+    code, data, text, secs = runner.run(f"init-{world_name}", "init", world, genesis)
     if code != 0:
         print(f"init failed (exit {code}):\n{text[:2000]}", file=sys.stderr)
         return None, None
@@ -876,7 +1095,9 @@ def main():
     ap.add_argument("--bin", default=str(DEFAULT_BIN), help="loreproof binary (default: target/release/loreproof)")
     ap.add_argument("--scenarios", default=str(SCENARIOS), help="sequence 1 (default eval/scenarios)")
     ap.add_argument("--scenarios2", default=str(SCENARIOS2), help="sequence 2 (default eval/scenarios/sequence-2)")
-    ap.add_argument("--sequence", choices=("1", "2", "all"), default="all",
+    ap.add_argument("--scenarios3", default=str(SCENARIOS3),
+                    help="sequence 3 (default eval/scenarios/sequence-3; its genesis is world/genesis.lore there)")
+    ap.add_argument("--sequence", choices=("1", "2", "3", "all"), default="all",
                     help="which ordered sequence to run, each on its own fresh world (default all)")
     ap.add_argument("--out", default=None, help="run directory (default runs/eval-TIMESTAMP)")
     ap.add_argument("--stop-after", default=None, help="stop after this scenario number")
@@ -894,14 +1115,15 @@ def main():
         (out / "results.json").write_text(json.dumps({"binary": str(a.bin), "concurrency": res}, indent=1))
         return 0 if res["ok"] else 1
 
-    sequences = [("1", a.scenarios, "world"), ("2", a.scenarios2, "world-2")]
+    sequences = [("1", a.scenarios, "world", GENESIS), ("2", a.scenarios2, "world-2", GENESIS),
+                 ("3", a.scenarios3, "world-3", Path(a.scenarios3) / "world" / "genesis.lore")]
     rows, replays = [], {}
-    for name, sdir, world_name in sequences:
+    for name, sdir, world_name, genesis in sequences:
         if a.sequence not in ("all", name):
             continue
         print(f"\n== sequence {name}: {sdir}")
         print_row.done = False
-        seq_rows, replay = run_sequence(runner, out, sdir, world_name, a.stop_after)
+        seq_rows, replay = run_sequence(runner, out, sdir, world_name, a.stop_after, genesis)
         if seq_rows is None:
             return 2
         for r in seq_rows:

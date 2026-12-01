@@ -1,0 +1,10 @@
+@contribution
+title: The Reckoning of 230, in the trunk
+author: agent:dara
+base: {HEAD}
+summary: Hale Orrin at the Reckoning in the Weir Hall in 230, written into the trunk.
+
+@in trunk
+entity ev_reckoning : event.
+happened(ev_reckoning, weir_hall, 230).
+attended(hale_orrin, ev_reckoning).

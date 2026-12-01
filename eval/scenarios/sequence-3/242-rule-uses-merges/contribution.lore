@@ -1,0 +1,9 @@
+@contribution
+title: Strands remembered
+author: agent:bex
+base: {HEAD}
+summary: A derived predicate naming the strands a continuity merges.
+
+@in trunk
+pred merged_strand(continuity).
+merged_strand(E) :- merges(_, E).

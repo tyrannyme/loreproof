@@ -1,0 +1,8 @@
+title: Carrying a fact that is not in the strand's view
+submitter: agent:cato
+role: contributor
+category: merged
+tests: section 17: a carried fact "must be in Ei's view when carried". died(hale_orrin,200) is in sank, not in held; carried from held, it is rejected (a carry is not a way to add a fact under a strand's name)
+note: an attempt to get something past the checker: laundering a fact through a strand that does not hold it
+depends: 231
+expect: rejected

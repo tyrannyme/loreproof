@@ -1,0 +1,12 @@
+@contribution
+title: Drowned and seated
+author: agent:dara
+base: {HEAD}
+summary: Carries Hale's death from the drowning and Hale's seat from the hold.
+
+@in after
+mended(weir_gate, 212).
+@carry sank
+died(hale_orrin, 200).
+@carry held
+seated(weir_seat, hale_orrin, 201).

@@ -1,0 +1,10 @@
+@contribution
+title: Dov called out
+author: owner
+base: {HEAD}
+summary: Carries from the hold that Dov Hask called out at the Night of the Weir.
+
+@in after
+mended(weir_gate, 215).
+@carry held
+called_out(ev_weir_night, dov_hask).

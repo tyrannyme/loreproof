@@ -34,6 +34,8 @@ pub enum Claim {
     If(Atom, Vec<(bool, Atom)>),
     /// `same e1 = e2.`: the source takes two names for one being (spec 6, identity lines).
     Same(String, String),
+    /// `not same e1 = e2.`: the source denies that two names are one being (spec 6, identity lines).
+    NotSame(String, String),
 }
 
 /// A claim line with its canonical text (no final `.`), its line, and its attribution.
@@ -336,8 +338,11 @@ fn claim_lit(file: &str, line: usize, text: &str) -> Result<(bool, Atom), Malfor
         },
         _ => return bad(line, format!("`{text}` is not an atom")),
     };
-    if !a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) {
-        return bad(line, "claim lines are ground: entities and integers only, no variables, _ or unknowns");
+    if !a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_) | Term::Sym(_) | Term::Off(..))) {
+        return bad(
+            line,
+            "claim lines are ground: entities, integers, and unknowns or choices the continuity declares (with an offset), no variables or _",
+        );
     }
     Ok((neg, a))
 }
@@ -378,6 +383,7 @@ pub fn claim_text(c: &Claim) -> String {
             format!("{c} if {}", conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" })).collect::<Vec<_>>().join(", "))
         }
         Claim::Same(a, b) => format!("same {a} = {b}"),
+        Claim::NotSame(a, b) => format!("not same {a} = {b}"),
     }
 }
 
@@ -627,14 +633,17 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                         }
                         continue;
                     }
-                    let claim = if text.starts_with("same ") || text.starts_with("same\t") {
-                        let src = format!("{}{text}.\n", "\n".repeat(l.saturating_sub(1)));
+                    let denied = text.strip_prefix("not").filter(|r| r.starts_with(char::is_whitespace)).map(str::trim_start);
+                    let identity = denied.unwrap_or(&text);
+                    let claim = if identity.starts_with("same ") || identity.starts_with("same\t") {
+                        let src = format!("{}{identity}.\n", "\n".repeat(l.saturating_sub(1)));
                         match syntax::parse_view(file, src.as_bytes()).map_err(kernel_err)?.as_slice() {
                             [x] => match &x.stmt {
+                                Stmt::Same(a, b) if denied.is_some() => Claim::NotSame(a.clone(), b.clone()),
                                 Stmt::Same(a, b) => Claim::Same(a.clone(), b.clone()),
-                                _ => return bad(l, "expected an identity line, same e1 = e2"),
+                                _ => return bad(l, "expected an identity line, same e1 = e2 or not same e1 = e2"),
                             },
-                            _ => return bad(l, "expected one identity line, same e1 = e2"),
+                            _ => return bad(l, "expected one identity line, same e1 = e2 or not same e1 = e2"),
                         }
                     } else {
                         claim_line(file, l, &text)?

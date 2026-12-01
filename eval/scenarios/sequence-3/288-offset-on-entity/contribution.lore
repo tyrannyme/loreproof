@@ -1,0 +1,8 @@
+@contribution
+title: The next suspect
+author: agent:arn
+base: {HEAD}
+summary: Names the culprit of the Lamp Fair as one past the mill-fire suspect.
+
+@in trunk
+culprit(ev_lamp_fair, ?arsonist + 1).

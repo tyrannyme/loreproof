@@ -1,0 +1,8 @@
+@contribution
+title: The trunk merges the hold
+author: agent:cato
+base: {HEAD}
+summary: States that the trunk merges the hold.
+
+@in trunk
+merges(trunk, held).

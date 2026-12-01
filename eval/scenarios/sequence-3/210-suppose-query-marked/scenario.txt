@@ -1,0 +1,22 @@
+title: `suppose --query`: every output line marked as hypothetical
+role: reader
+category: hypotheses
+tests: section 16: "Every line of its output is marked as holding under the hypothesis, names the claim sets supposed, and is never given an assurance word that could be mistaken for a statement about canon". Supposing the fair roll, Kell attended the Founders' Feast (canon) and the Spring Fair (the roll); both are answers under the hypothesis
+tests: the text output: every line names the hypothesis; the JSON: every answer is marked and carries no bare assurance word
+tests: supposing two accounts that clash: the hypothesis is reported untenable, with the lines
+depends: 201 202
+step: run suppose fair_roll --query 'attended(kell_varo, E)'
+exit: 0
+answer: E=ev_founders_feast
+answer: E=ev_spring_fair
+answers: 2
+hyp-marked: yes
+contains: fair_roll
+step: text suppose fair_roll --query 'attended(kell_varo, E)'
+every-line: under the hypothesis
+every-line: fair_roll
+step: run suppose reed_letter fair_roll --query 'attended(kell_varo, E)'
+account: reed_letter+fair_roll untenable assurance=proved
+hyp-marked: yes
+step: text suppose reed_letter fair_roll --query 'attended(kell_varo, E)'
+every-line: under the hypothesis

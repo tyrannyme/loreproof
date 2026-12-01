@@ -1,0 +1,10 @@
+@contribution
+title: The Reckoning of 230
+author: agent:dara
+base: {HEAD}
+summary: Hale Orrin at the Reckoning in the Weir Hall in 230, after the Night of the Weir.
+
+@in after
+entity ev_reckoning : event.
+happened(ev_reckoning, weir_hall, 230).
+attended(hale_orrin, ev_reckoning).

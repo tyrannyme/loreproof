@@ -1,0 +1,8 @@
+@contribution
+title: Isla was Old Maddock
+author: agent:arn
+base: {HEAD}
+summary: Isla Moor and Old Maddock are one person.
+
+@in trunk
+same isla_moor = old_maddock.

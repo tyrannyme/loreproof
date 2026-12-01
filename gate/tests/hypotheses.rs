@@ -81,24 +81,25 @@ fn accounts_reports_singles_clashing_pairs_and_exact_families() {
     assert_eq!(texts, ["at(oswin,mill,50)", "not at(oswin,mill,50)"], "{}", o.stdout);
     // The requirement of a `not` line is what c_oswin violates.
     assert!(j["pairs"][1]["contradictions"][0].as_str().unwrap().contains("`not at(oswin,mill,50)`"), "{}", o.stdout);
-    // e, f and g are pairwise compatible but not all three: the families take two of them each.
-    let mut fams: Vec<Vec<String>> = j["families"].as_array().unwrap().iter().map(names).collect();
-    fams.sort();
-    let mut want = vec![];
-    for x in ["a_harbor", "b_mill"] {
-        for y in ["c_oswin", "d_not"] {
-            for z in [["e_pa", "f_pb"], ["e_pa", "g_pc"], ["f_pb", "g_pc"]] {
-                let mut f = vec![x.to_string(), y.to_string(), z[0].to_string(), z[1].to_string()];
-                f.sort();
-                want.push(f);
-            }
-        }
-    }
-    want.sort();
-    assert_eq!(fams, want, "{}", o.stdout);
-    assert_eq!(j["families_exact"], true);
+    // Families per dispute (spec 16): a and b clash, c and d clash, and e, f and g are pairwise compatible but not
+    // all three, a clash of three. Each dispute's families are listed on their own, never multiplied across disputes.
+    let ds = j["disputes"].as_array().unwrap();
+    let got: Vec<(Vec<String>, Vec<Vec<String>>)> =
+        ds.iter().map(|d| (names(&d["claim_sets"]), d["families"].as_array().unwrap().iter().map(names).collect())).collect();
+    let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+    assert_eq!(
+        got,
+        [
+            (v(&["a_harbor", "b_mill"]), vec![v(&["a_harbor"]), v(&["b_mill"])]),
+            (v(&["c_oswin", "d_not"]), vec![v(&["c_oswin"]), v(&["d_not"])]),
+            (v(&["e_pa", "f_pb", "g_pc"]), vec![v(&["e_pa", "f_pb"]), v(&["e_pa", "g_pc"]), v(&["f_pb", "g_pc"])]),
+        ],
+        "{}",
+        o.stdout
+    );
+    assert!(ds.iter().all(|d| d["exact"] == true) && j["compatible_with_all"] == serde_json::json!([]), "{}", o.stdout);
     let t = lp(&["accounts", &w]);
-    assert!(t.has("families computed exactly (7 claim sets, at most 16)"), "{}", t.stdout);
+    assert!(t.has("families computed exactly (every dispute has at most 16 claim sets)"), "{}", t.stdout);
     assert!(t.has("a_harbor + b_mill: untenable (proved under the hypothesis)"), "{}", t.stdout);
 }
 
@@ -259,8 +260,8 @@ fn or_if_derived_and_identity_lines_under_a_hypothesis() {
     let st = state(&w);
     let rep = st["claims"].as_array().unwrap().iter().find(|r| r["claim_set"] == "same_one").unwrap();
     assert_eq!(rep["facts"][0]["status"], "identity", "{rep}");
-    // Identity lines make families non-monotone: every subset is tried.
-    assert_eq!(j["families_exact"], true, "{j}");
+    // Identity lines make families non-monotone: every subset of a dispute is tried.
+    assert!(j["disputes"].as_array().unwrap().iter().all(|d| d["exact"] == true), "{j}");
 }
 
 /// A claim set none of whose lines canon refutes, but which cannot be true as a whole.
@@ -365,14 +366,22 @@ fn accounts_and_suppose_are_the_same_whichever_witness_is_stored() {
 }
 
 #[test]
-fn more_than_sixteen_claim_sets_report_singles_and_pairs_only() {
+fn a_dispute_of_more_than_sixteen_claim_sets_reports_singles_and_pairs_only() {
+    // Seventeen claim sets that put Ines somewhere in 100, each somewhere else: one dispute of seventeen.
     let mut g = String::from(MISTAKEN);
     for i in 0..17 {
-        g += &format!("\n@claims s{i:02} in trunk\nat(ines, harbor, {}).\n", 100 + i);
+        g += &format!("\n@claims s{i:02} in trunk\nentity place{i:02} : place.\nat(ines, place{i:02}, 100).\n");
+    }
+    // Seventeen more that clash with nothing are no dispute at all.
+    for i in 0..17 {
+        g += &format!("\n@claims t{i:02} in trunk\nat(ines, harbor, {}).\n", 200 + i);
     }
     let (_, w) = tiny("hyp_seventeen", &g);
     let j = lp(&["accounts", &w, "--json"]).json();
-    assert_eq!(j["singles"].as_array().unwrap().len(), 17);
-    assert!(j.get("families").is_none() && j["families_exact"] == false, "{j}");
-    assert!(j["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("only up to 16")), "{j}");
+    assert_eq!(j["singles"].as_array().unwrap().len(), 34);
+    let ds = j["disputes"].as_array().unwrap();
+    assert_eq!(ds.len(), 1, "{j}");
+    assert!(ds[0].get("families").is_none() && ds[0]["exact"] == false, "{j}");
+    assert_eq!(j["compatible_with_all"].as_array().unwrap().len(), 17, "{j}");
+    assert!(j["notes"].as_array().unwrap().iter().any(|n| n.as_str().unwrap().contains("at most 16 claim sets")), "{j}");
 }

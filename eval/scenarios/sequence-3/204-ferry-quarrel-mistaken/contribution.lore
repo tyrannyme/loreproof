@@ -1,0 +1,9 @@
+@contribution
+title: The ferry quarrel, called mistaken
+author: agent:dara
+base: {HEAD}
+summary: Two neighbours each swear the other never kept the old ferry; declared mistaken.
+
+@claims ferry_quarrel in trunk standing mistaken
+not kept(old_ferry, odo_brisk).
+not kept(old_ferry, sanna_reel).

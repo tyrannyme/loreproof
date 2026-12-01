@@ -1,0 +1,10 @@
+@contribution
+title: A wedding in year 20 of the Lamp
+author: agent:cato
+base: {HEAD}
+summary: Corra Fenn weds in the twentieth year of the Lamp Reckoning.
+
+@in trunk
+entity ev_lamp_wedding : event.
+happened(ev_lamp_wedding, weir_hall, ?lamp_era + 20).
+attended(corra_fenn, ev_lamp_wedding).

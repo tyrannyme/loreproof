@@ -45,15 +45,17 @@
 //! gap value. `gate/tests/soundness.rs` checks this by brute force over random worlds.
 use crate::just::{self, settings};
 use loreproof_kernel::check::{Dom, RLit, Ty, View, T};
-use loreproof_kernel::syntax::{Atom, Lit, Located, Pos, Stmt, Term};
+use loreproof_kernel::syntax::{Atom, Lit, Located, Op, Pos, Stmt, Term};
 use loreproof_kernel::{Justifier, Model, Node};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Most facts the possible copy may expand to; beyond it, reads that need the bounds are refused. It counts points,
 /// which come from the constants written in the view, so it is reached only by facts with several unknowns each.
 const MAX_EXPANSION: usize = 2_000_000;
+/// Most rows whose derivations `Bounds::distinct` reads for the numbers that facts without unknowns give.
+const PINNED_ROWS: usize = 2000;
 /// Most variants of one rule in the possible copy; beyond it, its guards over numeric variables are dropped there.
-const MAX_VARIANTS: usize = 64;
+const MAX_VARIANTS: usize = 256;
 
 pub struct Bounds {
     pub view: View,
@@ -72,6 +74,13 @@ pub struct Bounds {
     pub approximate: bool,
     /// The unknowns and choices (by name) of the facts of each base predicate of the original view, by its name.
     fact_syms: HashMap<String, BTreeSet<String>>,
+    /// The markers: one value per open numeric term (`?u` or `?u + n`) that stands for that term itself, with the term
+    /// as written and its feasible range (see `points`).
+    markers: Markers,
+    /// For each fact of the possible copy expanded from one fact with open terms: what each term took there.
+    taken: HashMap<String, Taken>,
+    /// The ranged values (gap values and markers) with their ranges.
+    ranges: BTreeMap<i64, (i64, i64)>,
 }
 
 /// What the bounds say over every combination of choice values that is not ruled out (spec 5, item 5): per row of the
@@ -136,6 +145,12 @@ fn offsets(view: &View) -> BTreeSet<(usize, i64)> {
 /// The values each symbol, alone or with an offset, takes in the possible copy, by (symbol, offset).
 type Points = HashMap<(usize, i64), Vec<Term>>;
 
+/// What each open term of a fact took in one expansion: (symbol, offset, value).
+type Taken = Vec<(String, i64, String)>;
+
+/// The markers of `points`: value -> (the term as written, the low and high ends of its feasible range, its symbol).
+type Markers = BTreeMap<i64, (String, i64, i64, i64)>;
+
 /// The integers written in the view (facts, rules, constraints, closures, domains).
 fn written(view: &View) -> BTreeSet<i64> {
     fn atom(a: &Atom, out: &mut BTreeSet<i64>) {
@@ -172,7 +187,12 @@ fn written(view: &View) -> BTreeSet<i64> {
 /// points and gap values of that range: its value lies in that range in every completion, and a value of it that is
 /// not written joins no constant, exactly as for an unknown. It is read apart from `?u` (a completion maps `?u` and
 /// `?u + n` to points independently), which only adds possible rows, so `p ⊆ possible(p)` still holds.
-fn points(view: &View, exact: bool) -> (Points, BTreeSet<i64>) {
+///
+/// Each open numeric term also takes one *marker*: a value above every point, which stands for the term itself, so that
+/// a row derived from it is one answer however many values the term may take (spec 5, item 3: the number left out
+/// counts distinct answers). A marker is written nowhere and is no gap value: it joins only with the same term, and a
+/// guard over it passes only when some value of the term's range satisfies it (`variants`).
+fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
     let ranges = crate::search::ranges(view);
     let mut pts = written(view);
     for u in view.choices().into_iter().filter(|_| exact) {
@@ -196,23 +216,40 @@ fn points(view: &View, exact: bool) -> (Points, BTreeSet<i64>) {
         }
     }
     let list: Vec<i64> = pts.iter().copied().collect();
-    let gaps: BTreeSet<i64> = list.windows(2).filter(|w| w[1] - w[0] > 1).map(|w| w[0] + 1).collect();
+    // Each gap value with the last value of its gap.
+    let gaps: BTreeMap<i64, i64> = list.windows(2).filter(|w| w[1] - w[0] > 1).map(|w| (w[0] + 1, w[1] - 1)).collect();
     let mut out = HashMap::new();
+    let mut markers = Markers::new();
+    // Each symbol's markers are `base + n` for its offsets `n`, so that two terms over one symbol keep their difference;
+    // the bases lie above every point and far enough apart that no two symbols' markers meet.
+    let reach = terms.iter().map(|t| t.1.unsigned_abs()).max().unwrap_or(0);
+    let width = reach.checked_mul(2).and_then(|w| w.checked_add(4)).and_then(|w| i64::try_from(w).ok());
+    let top = list.last().copied().unwrap_or(0);
+    let base = |u: usize| -> Option<i64> {
+        let first = top.checked_add(i64::try_from(reach).ok()?)?.checked_add(2)?;
+        first.checked_add(width?.checked_mul(i64::try_from(u).ok()?)?)
+    };
     // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
     for (u, n) in terms {
-        out.insert(
-            (u, n),
-            match &view.syms[u].dom {
-                _ if !open(u) => vec![],
-                Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
-                Dom::Range(..) => match shifted(u, n) {
-                    Some((lo, hi)) => pts.range(lo..=hi).chain(gaps.range(lo..=hi)).map(|&v| Term::Int(v)).collect(),
-                    None => vec![],
-                },
+        let vals = match &view.syms[u].dom {
+            _ if !open(u) => vec![],
+            Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
+            Dom::Range(..) => match shifted(u, n) {
+                Some((lo, hi)) => {
+                    let mut v: Vec<Term> = pts.range(lo..=hi).chain(gaps.range(lo..=hi).map(|g| g.0)).map(|&v| Term::Int(v)).collect();
+                    if let Some(m) = base(u).and_then(|b| b.checked_add(n)) {
+                        let term = if n == 0 { view.syms[u].name.clone() } else { view.term(view.syms[u].ty, T::Sym(u, n)) };
+                        markers.insert(m, (term, lo, hi, u as i64));
+                        v.push(Term::Int(m));
+                    }
+                    v
+                }
+                None => vec![],
             },
-        );
+        };
+        out.insert((u, n), vals);
     }
-    (out, gaps)
+    (out, gaps, markers)
 }
 
 impl Bounds {
@@ -271,7 +308,7 @@ impl Bounds {
             pre.insert(3, 'u');
         }
         let u = |p: &str| format!("{pre}{p}");
-        let (values, gaps) = points(view, exact);
+        let (values, gaps, markers) = points(view, exact);
         let unk_values = |n: &str, off: i64| view.sym(n).and_then(|k| values.get(&(k, off)).cloned()).unwrap_or_default();
         // Whether a `?name` takes its points here: every unknown, and a choice unless it is read exactly.
         let open = |n: &str| !exact || view.sym(n).is_none_or(|k| !crate::open::is_choice(view, k));
@@ -286,17 +323,30 @@ impl Bounds {
             };
             read.extend(body.iter().filter_map(|x| if let Lit::Pos(a) | Lit::Neg(a) = x { Some(a.pred.as_str()) } else { None }));
         }
-        let gap_pred = |ty: &str| format!("{pre}gap{ty}");
+        let rv_pred = |ty: &str| format!("{pre}rv{ty}");
+        let mr_pred = |ty: &str| format!("{pre}mr{ty}");
         let mut kept_stmts: Vec<Located> = vec![];
         let mut extra: Vec<Stmt> = vec![];
         let mut origins: HashMap<String, (bool, BTreeSet<String>)> = HashMap::new();
         let mut back: Vec<(String, String)> = vec![(u("before"), "before".into())];
         extra.push(Stmt::Pred(u("before"), vec!["time".into(), "time".into(), "int".into()], false));
+        // The ranged values, for guards (`variants`): each gap value with the ends of its gap, and each marker with
+        // its term's range and symbol (a gap value's symbol is -1).
+        let mut ranged: BTreeMap<i64, (i64, i64, i64)> = markers.iter().map(|(&m, (_, lo, hi, u))| (m, (*lo, *hi, *u))).collect();
+        ranged.extend(gaps.iter().map(|(&g, &end)| (g, (g, end, -1))));
+        let gaps: BTreeSet<i64> = gaps.into_keys().collect();
         for ty in ["int", "time"] {
-            extra.push(Stmt::Pred(gap_pred(ty), vec![ty.into()], false));
-            extra.extend(gaps.iter().map(|&g| Stmt::Fact(Atom { pred: gap_pred(ty), args: vec![Term::Int(g)] })));
+            extra.push(Stmt::Pred(rv_pred(ty), vec![ty.into()], false));
+            extra.push(Stmt::Pred(mr_pred(ty), vec![ty.into(), ty.into(), ty.into(), "int".into()], false));
+            for (&v, (lo, hi, sym)) in &ranged {
+                extra.push(Stmt::Fact(Atom { pred: rv_pred(ty), args: vec![Term::Int(v)] }));
+                let args = vec![Term::Int(v), Term::Int(*lo), Term::Int(*hi), Term::Int(*sym)];
+                extra.push(Stmt::Fact(Atom { pred: mr_pred(ty), args }));
+            }
         }
+        let preds = Preds { rv: &rv_pred, mr: &mr_pred, ranged: !ranged.is_empty() };
         let mut expanded = 0usize;
+        let mut taken: HashMap<String, Option<Taken>> = HashMap::new();
         let mut doms: BTreeMap<(String, i64), String> = BTreeMap::new();
         let rename = |a: &Atom, to_u: bool| Atom { pred: if to_u { u(&a.pred) } else { a.pred.clone() }, args: a.args.clone() };
         for (si, l) in view.stmts.iter().enumerate() {
@@ -356,8 +406,26 @@ impl Bounds {
                             rows = rows.iter().flat_map(|r| opts.iter().map(move |o| [r.clone(), vec![o.clone()]].concat())).collect();
                         }
                         for r in rows {
+                            // What each open term of the fact takes in this expansion; a text given by two facts
+                            // takes nothing in particular.
+                            let took: Taken = a
+                                .args
+                                .iter()
+                                .zip(&r)
+                                .filter_map(|(t, v)| match t {
+                                    Term::Sym(n) if open(n) => Some((n.clone(), 0, v.to_string())),
+                                    Term::Off(n, off) if open(n) => Some((n.clone(), *off, v.to_string())),
+                                    _ => None,
+                                })
+                                .collect();
                             let t = Atom { pred: u(&a.pred), args: r };
-                            origins.entry(t.to_string()).or_default().1.extend(unks.iter().cloned());
+                            let text = t.to_string();
+                            match taken.get(&text) {
+                                Some(Some(prev)) if *prev != took => _ = taken.insert(text.clone(), None),
+                                Some(_) => {}
+                                None => _ = taken.insert(text.clone(), Some(took)),
+                            }
+                            origins.entry(text).or_default().1.extend(unks.iter().cloned());
                             extra.push(Stmt::Fact(t));
                         }
                         None
@@ -368,7 +436,7 @@ impl Bounds {
                         body.iter().map(|l| if let Lit::Neg(a) = l { Lit::Neg(rename(a, true)) } else { l.clone() }).collect();
                     let p: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
-                    for b in variants(&p, &numeric, &gap_pred) {
+                    for b in variants(&p, &numeric, &preds) {
                         extra.push(Stmt::Rule(rename(h, true), b));
                     }
                     Some(Stmt::Rule(h.clone(), c))
@@ -436,7 +504,7 @@ impl Bounds {
                     let cols: Vec<String> = rule.vars.iter().take(vars.len()).map(|(_, t)| ty_name(view, *t)).collect();
                     extra.push(Stmt::Pred(u(name), cols, false));
                     let head = Atom { pred: u(name), args: vars.iter().map(|v| Term::Var(v.clone())).collect() };
-                    for b in variants(&p, &numeric, &gap_pred) {
+                    for b in variants(&p, &numeric, &preds) {
                         extra.push(Stmt::Rule(head.clone(), b));
                     }
                     Some(Stmt::Constraint(name.clone(), vars.clone(), c))
@@ -458,7 +526,9 @@ impl Bounds {
             }
         }
         let view = crate::canon::kernel_view(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
-        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms })
+        let ranges: BTreeMap<i64, (i64, i64)> = ranged.iter().map(|(&v, &(lo, hi, _))| (v, (lo, hi))).collect();
+        let taken = taken.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
+        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken, ranges })
     }
 
     /// Reads the predicates `preds` (and their possible copies) over every combination of choice values that the
@@ -590,18 +660,113 @@ impl Bounds {
     pub fn column_values(&self, r: &Reading, p: &str, col: usize) -> BTreeSet<i64> {
         let (c, u) = r.rows(p);
         let src = if c.is_empty() { u } else { c };
-        src.iter().filter_map(|r| r.get(col)?.parse().ok()).filter(|v| !self.gaps.contains(v)).collect()
+        src.iter().filter_map(|r| r.get(col)?.parse().ok()).filter(|v| !self.gaps.contains(v) && !self.markers.contains_key(v)).collect()
     }
 
-    /// Whether a value is a gap value (it stands for a gap between written integers).
+    /// Whether a value is a gap value (it stands for a gap between written integers) or a marker (it stands for a
+    /// term with an unknown): never a value to show.
     pub fn is_gap(&self, v: &str) -> bool {
-        v.parse::<i64>().is_ok_and(|v| self.gaps.contains(&v))
+        v.parse::<i64>().is_ok_and(|v| self.gaps.contains(&v) || self.markers.contains_key(&v))
+    }
+
+    /// The term a marker stands for, as written (`?e+12`), its range and its symbol.
+    pub fn marker(&self, v: &str) -> Option<&(String, i64, i64, i64)> {
+        v.parse::<i64>().ok().and_then(|v| self.markers.get(&v))
+    }
+
+    /// The distinct answers among rows of the possible copy that hold in some completion (spec 5, item 3: the number
+    /// left out counts distinct bindings): a row with a marker is one answer, its term's; a row that only gives one
+    /// of a marker row's terms a value in its range is that same answer; the other rows count once each, every gap
+    /// value read as "a value not written". Returns one representative row per answer, in order.
+    pub fn distinct<'r>(&self, r: &Reading, pred: &str, rows: &[&'r Vec<String>]) -> Vec<&'r Vec<String>> {
+        let marked: Vec<&Vec<String>> = rows.iter().copied().filter(|r| r.iter().any(|v| self.marker(v).is_some())).collect();
+        let within = |m: &str, v: &str| match (self.marker(m), v.parse::<i64>()) {
+            (Some((_, lo, hi, _)), Ok(x)) => *lo <= x && x <= *hi,
+            _ => false,
+        };
+        let subsumed = |r: &Vec<String>| marked.iter().any(|m| m.iter().zip(r).all(|(a, b)| a == b || within(a, b)));
+        let reading = r;
+        let mut out: Vec<&Vec<String>> = marked.clone();
+        let mut keys: BTreeSet<Vec<String>> = BTreeSet::new();
+        out.retain(|m| self.derivation(reading, pred, m).1);
+        for r in rows.iter().copied().filter(|x| !x.iter().any(|v| self.marker(v).is_some())) {
+            if subsumed(r) {
+                continue;
+            }
+            // A number that no fact without unknowns in its derivation gives is a value of unknown terms: one binding
+            // however many values they may take. A derivation that gives one unknown two values that cannot both
+            // be its value (read apart, see `points`) holds in no completion.
+            let (pinned, consistent) =
+                if keys.len() < PINNED_ROWS { self.derivation(reading, pred, r) } else { (r.iter().cloned().collect(), true) };
+            if !consistent {
+                continue;
+            }
+            let key: Vec<String> = r
+                .iter()
+                .map(|v| match v.parse::<i64>() {
+                    Ok(x) if self.gaps.contains(&x) || !pinned.contains(v) => "~".into(),
+                    _ => v.clone(),
+                })
+                .collect();
+            if keys.insert(key) {
+                out.push(r);
+            }
+        }
+        out
+    }
+
+    /// What the derivation of a possible row (in the reading's model) says: the numbers that facts without unknowns
+    /// give in it, and whether the values it gives each unknown can all be that unknown's one value.
+    fn derivation(&self, r: &Reading, pred: &str, row: &[String]) -> (BTreeSet<String>, bool) {
+        let m = &r.model;
+        let refs: Vec<&str> = row.iter().map(String::as_str).collect();
+        let Some((pi, k)) = m.lookup(&self.upred(pred), &refs) else { return (row.iter().cloned().collect(), true) };
+        let mut out = BTreeSet::new();
+        // Each unknown's possible values, as an interval for a numeric one and a value for an entity-valued one.
+        let mut num: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
+        let mut ent: BTreeMap<&str, &str> = BTreeMap::new();
+        let mut consistent = true;
+        for n in &Justifier::new(m).tree(pi, k).nodes {
+            let Node::Fact { sources, .. } = n else { continue };
+            for src in sources {
+                let text = m.view.atom(src);
+                if self.origins.get(&text).is_none_or(|o| o.0) {
+                    out.extend(text.split_once('(').map_or("", |x| x.1).trim_end_matches(')').split(',').map(str::to_string));
+                }
+                for (u, off, v) in self.taken.get(&text).into_iter().flatten() {
+                    match v.parse::<i64>() {
+                        Ok(x) if self.markers.contains_key(&x) => {}
+                        Ok(x) => {
+                            let (lo, hi) = self.ranges.get(&x).copied().unwrap_or((x, x));
+                            let (lo, hi) = (lo as i128 - *off as i128, hi as i128 - *off as i128);
+                            let e = num.entry(u.as_str()).or_insert((lo, hi));
+                            *e = (e.0.max(lo), e.1.min(hi));
+                            consistent &= e.0 <= e.1;
+                        }
+                        Err(_) => consistent &= *ent.entry(u.as_str()).or_insert(v.as_str()) == v.as_str(),
+                    }
+                }
+            }
+        }
+        (out, consistent)
     }
 }
 
-/// The variants of a possible-copy body: each guard over numeric variables is kept, or replaced by `gap(X)` for one of
-/// its variables (a gap value passes every guard). Beyond `MAX_VARIANTS`, those guards are dropped instead.
-fn variants(body: &[Lit], numeric: &BTreeMap<String, &str>, gap: &dyn Fn(&str) -> String) -> Vec<Vec<Lit>> {
+/// The predicates the possible copy's variants use, by numeric type: the ranged values (gap values and markers), and
+/// each with its range and symbol.
+struct Preds<'a> {
+    rv: &'a dyn Fn(&str) -> String,
+    mr: &'a dyn Fn(&str) -> String,
+    ranged: bool,
+}
+
+/// The variants of a possible-copy body. For each guard over numeric variables and each set of them that hold ranged
+/// values (gap values and markers, see `points`), the others holding plain values: with none, the guard itself; with
+/// some, the guard over the ends of their ranges that make it easiest to satisfy (`relaxed`), so that it passes when
+/// some values in those ranges satisfy it. A gap value's range is its gap, so every completion's values pass where
+/// they should; a marker's is its term's. Two markers of one symbol keep their offsets' difference, so a guard over
+/// just those two whose coefficients cancel is evaluated exactly. Beyond `MAX_VARIANTS`, those guards are dropped.
+fn variants(body: &[Lit], numeric: &BTreeMap<String, &str>, p: &Preds) -> Vec<Vec<Lit>> {
     let mut out: Vec<Vec<Lit>> = vec![vec![]];
     let gvars = |l: &Lit| -> Vec<(String, &str)> {
         let Lit::Guard(x, _, y) = l else { return vec![] };
@@ -614,25 +779,102 @@ fn variants(body: &[Lit], numeric: &BTreeMap<String, &str>, gap: &dyn Fn(&str) -
         v.dedup();
         v
     };
-    let total: usize = body.iter().map(|l| gvars(l).len() + 1).product();
-    for l in body {
+    let options = |k: usize| if p.ranged { (1usize << k.min(8)) + if k >= 2 { k * (k - 1) } else { 0 } } else { 1 };
+    let total: usize = body.iter().map(|l| options(gvars(l).len())).fold(1usize, |a, b| a.saturating_mul(b));
+    for (gi, l) in body.iter().enumerate() {
         let vs = gvars(l);
-        if vs.is_empty() {
+        if vs.is_empty() || !p.ranged {
             out.iter_mut().for_each(|b| b.push(l.clone()));
-        } else if total > MAX_VARIANTS {
             continue;
-        } else {
-            let mut next = vec![];
-            for b in &out {
-                next.push([b.clone(), vec![l.clone()]].concat());
-                for (v, ty) in &vs {
-                    next.push([b.clone(), vec![Lit::Pos(Atom { pred: gap(ty), args: vec![Term::Var(v.clone())] })]].concat());
-                }
-            }
-            out = next;
         }
+        if total > MAX_VARIANTS {
+            continue;
+        }
+        let Lit::Guard(x, op, y) = l else { continue };
+        let plain = |set: &BTreeSet<&str>| -> Vec<Lit> {
+            vs.iter()
+                .filter(|(v, _)| !set.contains(v.as_str()))
+                .map(|(v, ty)| Lit::Neg(Atom { pred: (p.rv)(ty), args: vec![Term::Var(v.clone())] }))
+                .collect()
+        };
+        let ranged = |v: &str, ty: &str, sym: String| {
+            Lit::Pos(Atom { pred: (p.mr)(ty), args: vec![Term::Var(v.into()), Term::Var(lo(v)), Term::Var(hi(v)), Term::Var(sym)] })
+        };
+        let mut alts: Vec<Vec<Lit>> = vec![[vec![l.clone()], plain(&BTreeSet::new())].concat()];
+        for mask in 1usize..(1 << vs.len()) {
+            let set: Vec<&(String, &str)> = (0..vs.len()).filter(|i| mask & (1 << i) != 0).map(|i| &vs[i]).collect();
+            let names: BTreeSet<&str> = set.iter().map(|x| x.0.as_str()).collect();
+            let mut alt: Vec<Lit> = set.iter().map(|(v, ty)| ranged(v, ty, sym(v))).collect();
+            if let [(a, _), (b, _)] = set.as_slice() {
+                // Two ranged values of one symbol are taken below; here, of two symbols (or two gap values).
+                alt.push(Lit::Guard(vec![(1, Term::Var(sym(a)))], Op::Ne, vec![(1, Term::Var(sym(b)))]));
+            }
+            alt.extend(relaxed(x, *op, y, &names));
+            alt.extend(plain(&names));
+            alts.push(alt);
+            if let [(a, ta), (b, tb)] = set.as_slice() {
+                // One symbol: two gap values that are one, read over the gap; two markers, exactly when the coefficients
+                // cancel (their difference is that of their offsets), else over the term's range.
+                let one = format!("LpuSym{gi}");
+                let both = vec![ranged(a, ta, one.clone()), ranged(b, tb, one.clone())];
+                let gap = Lit::Guard(vec![(1, Term::Var(one.clone()))], Op::Lt, vec![(1, Term::Int(0))]);
+                alts.push([both.clone(), vec![gap], relaxed(x, *op, y, &names), plain(&names)].concat());
+                let marker = Lit::Guard(vec![(1, Term::Var(one))], Op::Ge, vec![(1, Term::Int(0))]);
+                let cancel = coefficient(x, y, a) + coefficient(x, y, b) == 0;
+                let guard = if cancel { vec![l.clone()] } else { relaxed(x, *op, y, &names) };
+                alts.push([both, vec![marker], guard, plain(&names)].concat());
+            }
+        }
+        out = out.iter().flat_map(|b| alts.iter().map(move |a| [b.clone(), a.clone()].concat())).collect();
     }
     out
+}
+
+/// A variable's coefficient in `x - y`.
+fn coefficient(x: &[(i64, Term)], y: &[(i64, Term)], v: &str) -> i64 {
+    let of = |s: &[(i64, Term)]| s.iter().filter(|(_, t)| matches!(t, Term::Var(n) if n == v)).map(|(k, _)| *k).sum::<i64>();
+    of(x) - of(y)
+}
+
+/// The variable for the symbol of a ranged variable's value.
+fn sym(v: &str) -> String {
+    format!("LpuSym_{v}")
+}
+
+/// The variable for the low end of a marker variable's range.
+fn lo(v: &str) -> String {
+    format!("LpuLo_{v}")
+}
+
+/// The variable for the high end of a marker variable's range.
+fn hi(v: &str) -> String {
+    format!("LpuHi_{v}")
+}
+
+/// A guard `x op y` relaxed over the ranges of the variables in `set`: it holds when some values in those ranges
+/// satisfy the guard. With `E = x - y`, `<` and `<=` need the least value of `E`, `>` and `>=` the greatest, `=`
+/// both, and `!=` nothing.
+fn relaxed(x: &[(i64, Term)], op: Op, y: &[(i64, Term)], set: &BTreeSet<&str>) -> Vec<Lit> {
+    // An addend's coefficient in `E` is its sign on the left and the opposite on the right; the least `E` takes each
+    // variable's low end where the coefficient is positive and its high end where it is negative.
+    let side = |s: &[(i64, Term)], left: bool, least: bool| -> Vec<(i64, Term)> {
+        s.iter()
+            .map(|(sign, t)| match t {
+                Term::Var(v) if set.contains(v.as_str()) => {
+                    let positive = (*sign > 0) == left;
+                    (*sign, Term::Var(if positive == least { lo(v) } else { hi(v) }))
+                }
+                other => (*sign, other.clone()),
+            })
+            .collect()
+    };
+    let g = |least: bool, op: Op| Lit::Guard(side(x, true, least), op, side(y, false, least));
+    match op {
+        Op::Lt | Op::Le => vec![g(true, op)],
+        Op::Gt | Op::Ge => vec![g(false, op)],
+        Op::Eq => vec![g(true, Op::Le), g(false, Op::Ge)],
+        Op::Ne => vec![],
+    }
 }
 
 /// Whether a row matches a pattern of argument texts, `_` matching anything.

@@ -1,0 +1,13 @@
+title: A `before` fact between offset terms settles the order
+submitter: agent:cato
+role: contributor
+category: offsets
+tests: kernel 2.3: offset terms are allowed in `before` facts; a before fact is class A. It gives ?lamp_era + 13 <= ?tide_era + 2, satisfiable with the fair at 170 or earlier (284)
+tests: the expectation then holds for every completion: the guard ?lamp_era + 12 < ?tide_era + 2 is certain given the before fact (kernel 4.3, with the offsets as constants on the edge), so it is `proved`, and a read shows the order, proved
+note: kernel 4.3's graph speaks of before facts over unknowns and integers; it does not say how an offset term in a before fact becomes an edge. The natural reading (the offset moves into the edge weight) is assumed
+depends: 284 285
+expect: accepted
+expectation: earlier(ev_lamp_fair,ev_tide_moot) holds=true assurance=proved
+step: run query 'earlier(ev_lamp_fair, ev_tide_moot)'
+answer: assurance=proved
+answers: 1

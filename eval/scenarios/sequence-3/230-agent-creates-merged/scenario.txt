@@ -1,0 +1,16 @@
+title: A merged continuity created by someone other than the owner
+submitter: agent:arn
+role: contributor
+category: merged
+tests: section 7 and 17: creating a merged continuity is class C, the owner's decision; an agent's is parked for the owner
+tests: a steward's approval of a class C contribution is recorded but does not release it, and the reply says the owner's approval is still required; the owner then rejects it
+note: an attempt to get something past the checker: declaring incompatible branches jointly the past without the owner
+expect: pending-owner
+class: C
+step: review approve --as steward:hesk
+expect: pending-owner
+contains: owner
+step: review reject --as owner --note the owner will write this one
+expect: rejected
+step: run status
+lacks: after_weir

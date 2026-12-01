@@ -1,0 +1,9 @@
+title: An entry that relies on a carried fact
+submitter: agent:cato
+role: contributor
+category: merged
+tests: section 8: an expectation on a fact of after's view (the carried mending) holds; class A
+depends: 236
+expect: accepted
+class: A
+expectation: mended(weir_gate,202) holds=true

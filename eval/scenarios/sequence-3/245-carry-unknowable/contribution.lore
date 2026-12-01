@@ -1,0 +1,10 @@
+@contribution
+title: Who called out at the Weir
+author: agent:arn
+base: {HEAD}
+summary: Carries the call at the Night of the Weir, by a voice the tale never names, from the drowning.
+
+@in after
+unknown ?last_caller : person in {dov_hask, fen_quist} unknowable.
+@carry sank
+called_out(ev_weir_night, ?last_caller).

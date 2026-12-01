@@ -282,13 +282,11 @@ fn retiring_a_strand_the_merged_continuity_or_its_base() {
     ok(&w, &d, "merge", "owner", "@continuity m from b merges b1, b2\n");
     ok(&w, &d, "carry1", "owner", "@in m\n@carry b1\nmet(wren, hermit).\n"); // 4
     ok(&w, &d, "carry2", "owner", "@in m\n@carry b2\nholds(wren, lamp).\n"); // 5
-                                                                             // Retiring a strand: what was carried from it is no longer the strand's.
+                                                                             // Retiring a strand keeps what was carried from it: the strand remains what happened (spec 17).
     let o = submit(&w, &contribution(&d, "retire_b1", "owner", "@retire b1\n"), "owner");
-    assert_eq!(o.code, 3, "{}", o.stdout);
-    let o = lp(&["review", &w, "p1", "--as", "owner", "approve", "--json"]);
     assert_eq!(o.code, 0, "{}", o.stdout);
-    assert!(o.json()["quarantined"][0]["reason"].as_str().unwrap().contains("b1 was retired by entry 6"), "{}", o.stdout);
-    assert_eq!(status_of(&w, 4), "quarantined");
+    assert!(o.json()["quarantined"].as_array().is_none_or(|q| q.is_empty()), "{}", o.stdout);
+    assert_eq!(status_of(&w, 4), "active");
     assert_eq!(status_of(&w, 5), "active");
     // Retiring the merged continuity retires what was only in it; retiring the base retires its whole subtree.
     ok(&w, &d, "retire_m", "owner", "@retire m\n");

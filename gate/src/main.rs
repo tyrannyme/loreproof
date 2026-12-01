@@ -681,7 +681,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 s += &format!(
                     "  also known as {} (same): the facts of every name are shown under {}\n",
                     b.also_known_as.join(", "),
-                    b.also_known_as.iter().chain(std::iter::once(&b.entity)).min().cloned().unwrap_or_default()
+                    b.shown_as
                 );
             }
             for d in &b.declared {
@@ -897,14 +897,21 @@ fn accounts_text(acc: &hypo::Accounts) -> String {
         s += &format!("  {}: {}\n", t.claim_sets.join(" + "), t.word());
         s += &t.render("    ");
     }
-    match &acc.families {
-        Some(fs) => {
-            s += &format!("families: the largest sets of claim sets that can be true together ({}):\n", fs.len());
-            for f in fs {
-                s += &format!("  {{{}}}\n", f.join(", "));
+    s += &format!("disputes: claim sets grouped by the clashes that connect them ({}):\n", acc.disputes.len());
+    for (k, d) in acc.disputes.iter().enumerate() {
+        s += &format!("  dispute {}: {}\n", k + 1, d.claim_sets.join(", "));
+        match &d.families {
+            Some(fs) => {
+                s += &format!("    families: the largest sets of its claim sets that can be true together ({}):\n", fs.len());
+                for f in fs {
+                    s += &format!("      {{{}}}\n", f.join(", "));
+                }
             }
+            None => s += "    families: not computed\n",
         }
-        None => s += "families: not computed\n",
+    }
+    if !acc.compatible_with_all.is_empty() {
+        s += &format!("compatible with every family (they clash with nothing): {}\n", acc.compatible_with_all.join(", "));
     }
     for n in &acc.notes {
         s += &format!("note: {n}\n");

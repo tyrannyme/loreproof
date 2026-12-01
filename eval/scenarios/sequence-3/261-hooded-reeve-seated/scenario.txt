@@ -1,0 +1,7 @@
+title: A second holder of the reeve's chair (before any `same`)
+submitter: agent:dara
+role: contributor
+category: same
+tests: Mira Toll took the reeve's chair in 130; a distinct hooded reeve taking it the same year violates two_holders (proved). Scenario 263 submits the identical file after 262 says the hooded reeve is Mira
+expect: rejected
+constraint: two_holders assurance=proved

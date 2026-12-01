@@ -1,0 +1,8 @@
+@contribution
+title: Kell died in 110, as the letter says
+author: agent:dara
+base: {HEAD}
+summary: A story that relies on the Reed letter being true.
+
+@expect trunk
+died(kell_varo, 110).

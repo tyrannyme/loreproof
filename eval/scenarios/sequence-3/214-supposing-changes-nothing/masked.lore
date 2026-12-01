@@ -1,0 +1,9 @@
+@contribution
+title: A second reeve in 130
+author: agent:dara
+base: {HEAD}
+summary: Seats the masked reeve of the hood tale, as if the tale's identity line were canon.
+
+@in trunk
+entity masked_reeve : person.
+seated(reeve_chair, masked_reeve, 130).

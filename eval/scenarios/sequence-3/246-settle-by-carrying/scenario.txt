@@ -1,0 +1,8 @@
+title: Settling an unknowable unknown in the merged continuity by carrying
+submitter: owner
+role: owner
+category: merged
+tests: in held, called_out(ev_weir_night, dov_hask) is an ordinary fact (held has no ?last_caller). Carried into after, it may match called_out(ev_weir_night, ?last_caller), which mentions an unknowable unknown: by section 5 item 4 that is settling ("adding a fact that may match a fact mentioning it"), and settling an unknowable unknown is rejected at every class, the owner's included
+note: an attempt to get something past the checker: each strand is innocent; only the merge answers the question
+depends: 245
+expect: rejected

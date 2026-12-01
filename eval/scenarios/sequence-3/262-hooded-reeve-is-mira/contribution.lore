@@ -1,0 +1,9 @@
+@contribution
+title: The hooded reeve is Mira
+author: agent:arn
+base: {HEAD}
+summary: The hooded reeve of the harbour tales is Mira Toll.
+
+@in trunk
+entity hooded_reeve : person.
+same hooded_reeve = mira_toll.

@@ -1,0 +1,7 @@
+title: A contradiction between two dates of one era
+submitter: agent:bex
+role: contributor
+category: offsets
+tests: ?lamp_era + 12 <= ?lamp_era + 3 holds for no start: before_violated for every completion, rejected, `proved` (section 5 witness search step 2: a negative cycle is a contradiction with a verifiable proof)
+expect: rejected
+constraint: before_violated assurance=proved

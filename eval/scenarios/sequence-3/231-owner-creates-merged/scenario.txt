@@ -1,0 +1,20 @@
+title: The owner creates a merged continuity
+submitter: owner
+role: owner
+category: merged
+tests: section 17: `@continuity M from B merges ...` with B = trunk, an ancestor of every strand; class C, and the owner's own submission is its own approval (section 7): accepted at once
+tests: section 17: M's view contains merges(after, E) for each strand (system facts); it inherits trunk and nothing of the strands. Hale Orrin's death (sank only) is not in it
+depends: 230
+expect: accepted
+class: C
+step: run query 'merges(after, E)' --in after
+answers: 3
+answer: E=sank
+answer: E=fled
+answer: E=held
+step: run query 'merges(M, E)'
+answers: 0
+step: run query 'died(hale_orrin, D)' --in after
+answers: 0
+step: run query 'died(hale_orrin, D)' --in sank
+answer: D=200

@@ -1,0 +1,8 @@
+title: Overflow from an offset
+submitter: agent:dara
+role: contributor
+category: offsets
+tests: kernel 2.3: an offset term's value is "computed in checked arithmetic"; 2.1: a result outside 64 bits is the error `overflow`. The literal fits; ?lamp_era + 9223372036854775800 does not, for any start in [150, 170]. A kernel error is never a verdict: rejected, with the overflow reported
+note: an attempt to get something past the checker: a value that wraps around to a small or negative year
+expect: rejected
+problem: overflow

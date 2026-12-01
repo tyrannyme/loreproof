@@ -1,0 +1,24 @@
+title: A later fact that contradicts two of three strands
+submitter: agent:dara
+role: contributor
+category: merged
+tests: section 17: written into the base (trunk), Hale at the Reckoning of 230 is inherited by every strand: in sank Hale died in 200 (dead_actor), in fled Hale was exiled for life in 201 and the Weir Hall is in Selvarre (exile_return). Rejected, both violations reported (section 10), in their continuities
+tests: written into the merged continuity, the same facts contradict nothing there (after carries Hale's road, not the death or the exile): accepted, class A; the strands stay as they were and consistent, and no entry is quarantined
+depends: 233
+expect: rejected
+violation: dead_actor(hale_orrin,230) continuity=sank assurance=proved
+violation: exile_return(hale_orrin,ev_reckoning,230) continuity=fled assurance=proved
+violations: 2
+step: submit merged.lore --as agent:dara
+expect: accepted
+class: A
+step: run strands after 'attended(hale_orrin, E)'
+strand-answer: after E=ev_reckoning
+strand-answers: after 1
+strand-answer: sank E=ev_weir_night
+strand-answers: sank 1
+strand-answer: fled E=ev_flight
+strand-answer: held E=ev_weir_night
+step: status
+entry-status: @233 active
+entry-status: @genesis active

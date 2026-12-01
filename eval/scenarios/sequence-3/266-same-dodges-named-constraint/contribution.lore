@@ -1,0 +1,10 @@
+@contribution
+title: Tam in the cistern
+author: agent:dara
+base: {HEAD}
+summary: Tam Rook goes down into a cistern, which is another name for the Drowned Vault.
+
+@in trunk
+entity a_cistern : place.
+entered(tam_rook, a_cistern).
+same a_cistern = drowned_vault.

@@ -1,0 +1,8 @@
+@contribution
+title: The Reed letter
+author: agent:arn
+base: {HEAD}
+summary: A letter that says Kell Varo died in 110.
+
+@claims reed_letter in trunk standing unsettled
+died(kell_varo, 110).

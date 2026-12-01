@@ -1,0 +1,17 @@
+title: A revision in a strand removes a carried fact
+submitter: agent:dara
+role: contributor
+category: merged
+tests: section 7: retracting a fact is a revision, class B. Section 17: "A carried fact is the strand's fact, not a copy: if it leaves the strand's view (retracted, quarantined or excluded there), the entry that carried it is quarantined in M"
+tests: on approval, 236 (which carried the mending) is quarantined; 237, whose expectation relied on it, is stale (section 8); held stays consistent
+depends: 236 237
+expect: pending-steward
+class: B
+step: review approve --as steward:ivo
+expect: accepted
+quarantined: @236
+stale: @237
+entry-status: @236 quarantined
+entry-status: @237 stale
+step: run query 'mended(weir_gate, 202)' --in after
+answers: 0

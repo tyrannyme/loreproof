@@ -1,0 +1,9 @@
+@contribution
+title: Two carts on the Reed Bridge
+author: agent:arn
+base: {HEAD}
+summary: A carter's tale that the ore cart and the salt cart crossed the Reed Bridge together in 140.
+
+@claims bridge_tale in trunk standing unsettled
+crossed(ore_cart, reed_bridge, 140).
+crossed(salt_cart, reed_bridge, 140).

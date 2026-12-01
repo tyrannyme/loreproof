@@ -1,0 +1,27 @@
+title: `not`, `or`, `if` and derived lines inside a hypothesis
+submitter: agent:cato
+role: contributor
+category: hypotheses
+tests: section 16: a `not` line is a requirement that the atom does not hold. ward_oath (Kell not at the Lamp Fair) is tenable; ward_denial (Kell not at the Founders' Feast, which canon states) is untenable, proved
+tests: a `not` line over a derived predicate: kell_absent requires active(kell_varo,105) not to hold, but canon derives it from the feast: untenable, proved
+tests: `or` lines by trying their cases: tam_fate holds in its second case (a death in 150; 103 contradicts Tam's feast of 105), tenable; tam_doom fails in both cases (101 and 103 are before the feast), untenable; each case has a ground certificate, so proved
+tests: `if` lines by trying their cases (the conclusion holds, or a condition fails): bel_promise is tenable; bel_trap states the condition as a plain line, so either the conclusion puts Bel at the Hollow Mass (150) after a death in 140, or the condition is required false against its own plain line: untenable, proved, and the death line is among those responsible. Its Hollow Mass is an alleged entity
+tests: a plain line over a derived predicate is a requirement that the atom holds; nothing supports active(tam_rook,190), which is a violation of kind `missing`, not a contradiction: tam_sighting is tenable and its report lists the line as unsupported
+tests: section 6 line statuses: ward_denial's line is refuted (the atom is entailed); tam_doom's line is refuted (all disjuncts refuted); bel_promise's line is open
+depends: 201
+expect: accepted
+claim: ward_denial not attended(kell_varo,ev_founders_feast) status=refuted
+claim: tam_doom died(tam_rook,101) or died(tam_rook,103) status=refuted
+claim: bel_promise attended(bel_carrow,ev_lamp_fair) if died(bel_carrow,140) status=open
+step: run accounts
+account: ward_oath tenable
+account: ward_denial untenable assurance=proved
+account-line: ward_denial not attended(kell_varo,ev_founders_feast)
+account: kell_absent untenable assurance=proved
+account: tam_fate tenable
+account: tam_doom untenable assurance=proved
+account: bel_promise tenable
+account: bel_trap untenable assurance=proved
+account-line: bel_trap died(bel_carrow,140)
+account: tam_sighting tenable
+account-contains: tam_sighting active(tam_rook,190)

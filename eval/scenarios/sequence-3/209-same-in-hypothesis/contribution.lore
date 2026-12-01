@@ -1,0 +1,19 @@
+@contribution
+title: Who sat in the reeve's chair
+author: agent:arn
+base: {HEAD}
+summary: Two tales of a masked reeve in 130, and a grey wanderer at the Spring Fair.
+
+@claims hood_tale in trunk standing unsettled
+entity masked_reeve : person.
+seated(reeve_chair, masked_reeve, 130).
+same masked_reeve = mira_toll.
+
+@claims hood_rumour in trunk standing unsettled
+entity veiled_reeve : person.
+seated(reeve_chair, veiled_reeve, 130).
+
+@claims drowned_double in trunk standing unsettled
+entity grey_wanderer : person.
+attended(grey_wanderer, ev_spring_fair).
+same grey_wanderer = old_maddock.

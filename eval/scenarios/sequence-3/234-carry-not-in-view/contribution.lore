@@ -1,0 +1,10 @@
+@contribution
+title: Hale drowned, says the hold
+author: agent:cato
+base: {HEAD}
+summary: Carries a death from the strand in which Hale held the weir.
+
+@in after
+mended(weir_gate, 211).
+@carry held
+died(hale_orrin, 200).

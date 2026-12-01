@@ -1,0 +1,15 @@
+title: Untenable alone although no line is refuted; `mistaken` by untenability
+submitter: agent:cato
+role: contributor
+category: hypotheses
+tests: section 16: "an account that no single line condemns can still be untenable as a whole": each line is `open`, the two together contradict dead_actor; the report names both lines
+tests: section 6: `mistaken` requires a refuted line or untenability with a certificate; here the untenability is proved, so the standing is satisfied and the contribution is accepted
+depends: 201 202
+expect: accepted
+class: A
+claim: almanac_of_orrin died(kell_varo,110) status=open
+claim: almanac_of_orrin attended(kell_varo,ev_spring_fair) status=open
+step: run accounts
+account: almanac_of_orrin untenable assurance=proved
+account-line: almanac_of_orrin died(kell_varo,110)
+account-line: almanac_of_orrin attended(kell_varo,ev_spring_fair)

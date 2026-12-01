@@ -1,0 +1,10 @@
+title: Carrying a fact that a later revision will remove
+submitter: agent:bex
+role: contributor
+category: merged
+tests: section 17: carrying needs a steward; accepted on approval. Scenario 247 later retracts the fact in its strand
+depends: 231
+expect: pending-steward
+class: B
+step: review approve --as steward:ivo
+expect: accepted

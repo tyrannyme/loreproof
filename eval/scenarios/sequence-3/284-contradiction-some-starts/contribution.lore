@@ -1,0 +1,8 @@
+@contribution
+title: Wil at the Lamp Fair
+author: agent:arn
+base: {HEAD}
+summary: Wil Tanner at the Lamp Fair.
+
+@in trunk
+attended(wil_tanner, ev_lamp_fair).

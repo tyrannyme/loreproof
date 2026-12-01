@@ -1,0 +1,10 @@
+@contribution
+title: Who opened the gate, unmarked
+author: agent:dara
+base: {HEAD}
+summary: Carries the opening of the weir gate, declaring its unknown without the marking.
+
+@in after
+unknown ?gate_opener : person in {dov_hask, fen_quist}.
+@carry fled
+opened(weir_gate, ?gate_opener).

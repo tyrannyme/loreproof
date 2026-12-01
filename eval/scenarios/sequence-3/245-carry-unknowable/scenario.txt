@@ -1,0 +1,10 @@
+title: A carried fact that mentions an unknowable unknown
+submitter: agent:arn
+role: contributor
+category: merged
+tests: as 244, with the unknowable ?last_caller of sank: declared exactly as in the strand, the carry is class B and accepted on approval; ev_weir_night is a trunk event, so the fact is well formed in after
+depends: 231
+expect: pending-steward
+class: B
+step: review approve --as steward:hesk
+expect: accepted

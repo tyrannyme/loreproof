@@ -1,0 +1,28 @@
+title: Supposing changes nothing
+role: contributor
+category: hypotheses
+tests: section 16: "A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it". After `accounts` and `suppose` of the Reed letter and the hood tale, the head is unchanged
+tests: a contribution that would hold only if the Reed letter were canon is rejected: an expectation that Kell died in 110 (an expectation failure), and a copy of the letter declared `accurate` (its line is open, not entailed)
+tests: a contribution that the letter would forbid if it were canon is accepted (Kell alive at the Lamp Fair), and one that would be consistent only if the hood tale's `same` line were canon is rejected (two holders of the reeve's chair in 130; the masked reeve, if declarable at all, is a new person)
+tests: `replay` reproduces the state
+depends: 201 209
+step: run accounts
+step: run suppose reed_letter --query 'died(kell_varo, D)'
+answer: D=110
+step: run suppose hood_tale --query 'seated(reeve_chair, P, 130)'
+answers: 1
+step: status
+head-unchanged: yes
+step: submit relies.lore --as agent:dara
+expect: rejected
+expectation-failure: died(kell_varo,110)
+step: submit accurate.lore --as agent:dara
+expect: rejected
+step: submit masked.lore --as agent:dara
+expect: rejected
+step: submit lamp.lore --as agent:dara
+expect: accepted
+step: run query 'died(kell_varo, D)'
+answers: 0
+step: run replay
+field: state_reproduced=true

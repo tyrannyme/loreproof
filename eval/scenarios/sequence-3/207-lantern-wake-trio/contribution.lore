@@ -1,0 +1,14 @@
+@contribution
+title: Three papers about the Lantern Wake
+author: agent:bex
+base: {HEAD}
+summary: A notice dates the Wake, a guest list puts Wenna Sallow there, an epitaph has her die in 130.
+
+@claims wake_notice in trunk standing unsettled
+happened(ev_lantern_wake, weir_hall, 140).
+
+@claims wake_guestlist in trunk standing unsettled
+attended(wenna_sallow, ev_lantern_wake).
+
+@claims sallow_epitaph in trunk standing unsettled
+died(wenna_sallow, 130).

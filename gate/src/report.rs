@@ -92,7 +92,7 @@ pub struct VDiag {
 pub fn joined(canon: &Canon, built: &Built, view: &View, texts: &[String], me: u32) -> Vec<String> {
     let named = |r: &str| texts.iter().any(|t| args_of(t).iter().any(|a| a == r));
     let mut out = vec![];
-    for (r, others) in &built.aka {
+    for r in built.aka.keys() {
         if !named(r) {
             continue;
         }
@@ -106,11 +106,13 @@ pub fn joined(canon: &Canon, built: &Built, view: &View, texts: &[String], me: u
                 _ => None,
             })
             .collect();
+        let names = built.names_of(r);
         out.push(format!(
-            "{} and {} are one: {}; every fact written about any of these names is read as about {r}",
-            r,
-            others.join(", "),
-            by.join("; ")
+            "{} and {} are one: {}; every fact written about any of these names is about one thing, shown as {}",
+            names[0],
+            names[1..].join(", "),
+            by.join("; "),
+            names[0]
         ));
     }
     out
@@ -427,11 +429,14 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
         nodes.iter().enumerate().filter_map(|(i, x)| if let Node::Rule { atom, .. } = x { Some((atom, i)) } else { None }).collect();
     let mut out = vec![];
     for (k, &i) in order.iter().enumerate() {
-        let text = plain(j.text(view, i));
+        // Found by its text with representatives; shown under the names first declared (spec 12).
+        let raw = plain(j.text(view, i));
+        let text = built.shown(&raw);
         out.push(match &nodes[i] {
             Node::Rule { rule, body, .. } => {
                 let r = &view.rules[*rule];
-                let b: serde_json::Map<String, Value> = j.binding(view, i).into_iter().map(|(k, v)| (k, Value::String(plain(v)))).collect();
+                let b: serde_json::Map<String, Value> =
+                    j.binding(view, i).into_iter().map(|(k, v)| (k, Value::String(built.shown(&plain(v))))).collect();
                 let kids: Vec<Value> = body.iter().map(|&c| id[c].map_or(Value::Null, |x| json!(x))).collect();
                 let kind = if view.preds[r.head.pred].constraint { "constraint" } else { "rule" };
                 json!({"id": k, "kind": kind, "atom": text, "binding": b, "body": kids, "at": place_attr(canon, built, &r.at.file, r.at.line, me)})
@@ -439,7 +444,7 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
             // Only the source the justification uses (a literal one when there is one): listing a literal source
             // beside one with unknowns that the witness maps to the same fact would reveal the witness.
             Node::Fact { sources, .. } => {
-                json!({"id": k, "kind": "fact", "atom": text, "sources": [text.clone()], "stated": stated(canon, built, &text, me).0, "witness_dependent": sources.iter().all(|s| crate::just::has_unknown(view, s))})
+                json!({"id": k, "kind": "fact", "atom": text, "sources": [text.clone()], "stated": stated(canon, built, &raw, me).0, "witness_dependent": sources.iter().all(|s| crate::just::has_unknown(view, s))})
             }
             Node::Absent { closed, .. } => json!({"id": k, "kind": "absent", "pattern": text, "closed": closed}),
             Node::Guard { .. } => json!({"id": k, "kind": "guard", "text": text}),
@@ -657,12 +662,14 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
                     let mut b: Vec<(String, String)> = vars
                         .iter()
                         .enumerate()
-                        .map(|(x, (n, ty))| (n.clone(), if taint.hidden(0, x) { "_".into() } else { view.term(*ty, j.env[0][x]) }))
+                        .map(|(x, (n, ty))| {
+                            (n.clone(), if taint.hidden(0, x) { "_".into() } else { built.shown(&view.term(*ty, j.env[0][x])) })
+                        })
                         .collect();
                     b.sort();
                     b
                 }
-                _ => j.binding(view, 0),
+                _ => j.binding(view, 0).into_iter().map(|(k, v)| (k, built.shown(&v))).collect(),
             };
             match msg {
                 Some(m) => binding.iter().fold(m.clone(), |s, (k, x)| s.replace(&format!("{{{k}}}"), x)),
@@ -670,7 +677,9 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
             }
         }
     };
-    let wd = j.flags.witness_dependent;
+    // The kernel's flag is coarse: a justification that holds as written for every completion does not hang on the
+    // witness, even when an open absence leaves it without a certificate (spec 5, "Certificate search").
+    let wd = j.flags.witness_dependent && (certificate.is_some() || !cert.everywhere(&j));
     let hangs_on: Vec<String> = if wd {
         j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect()
     } else {
@@ -696,11 +705,14 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     let mut named: Vec<String> = yours.iter().chain(&theirs).map(|f| f.fact.clone()).collect();
     named.push(if proved { j.root(view) } else { shown_root(view, &j, &taint) });
     let joined = joined(canon, built, view, &named, me);
+    for f in yours.iter_mut().chain(theirs.iter_mut()) {
+        f.fact = built.shown(&f.fact);
+    }
     VDiag {
         joined,
         continuity: cont.to_string(),
         constraint: v.constraint.clone(),
-        violation: if proved { j.root(view) } else { shown_root(view, &j, &taint) },
+        violation: built.shown(&if proved { j.root(view) } else { shown_root(view, &j, &taint) }),
         message,
         expectation: expectation.map(|e| e.item.text.clone()),
         kind: if all_open.is_empty() { "contradiction" } else { "missing" }.into(),

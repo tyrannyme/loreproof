@@ -1,0 +1,8 @@
+@contribution
+title: The Reed letter, called accurate
+author: agent:dara
+base: {HEAD}
+summary: A copy of the Reed letter, declared accurate.
+
+@claims reed_letter_copy in trunk standing accurate
+died(kell_varo, 110).

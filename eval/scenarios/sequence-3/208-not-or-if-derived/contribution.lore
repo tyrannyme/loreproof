@@ -1,0 +1,32 @@
+@contribution
+title: Oaths, fates and promises
+author: agent:cato
+base: {HEAD}
+summary: Claim sets with not, or, if and derived lines.
+
+@claims ward_oath in trunk standing unsettled
+not attended(kell_varo, ev_lamp_fair).
+
+@claims ward_denial in trunk standing unsettled
+not attended(kell_varo, ev_founders_feast).
+
+@claims kell_absent in trunk standing unsettled
+not active(kell_varo, 105).
+
+@claims tam_fate in trunk standing unsettled
+died(tam_rook, 103) or died(tam_rook, 150).
+
+@claims tam_doom in trunk standing unsettled
+died(tam_rook, 101) or died(tam_rook, 103).
+
+@claims bel_promise in trunk standing unsettled
+attended(bel_carrow, ev_lamp_fair) if died(bel_carrow, 140).
+
+@claims bel_trap in trunk standing unsettled
+entity ev_hollow_mass : event.
+died(bel_carrow, 140).
+happened(ev_hollow_mass, weir_hall, 150).
+attended(bel_carrow, ev_hollow_mass) if died(bel_carrow, 140).
+
+@claims tam_sighting in trunk standing unsettled
+active(tam_rook, 190).

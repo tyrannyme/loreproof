@@ -1,0 +1,8 @@
+title: `same` used to dodge a constraint that names an entity
+submitter: agent:dara
+role: contributor
+category: same
+tests: drowned_vault_sealed names the entity drowned_vault. The new name a_cistern is bytewise smaller, so it becomes the representative; kernel 2.6 reads every occurrence, in constraints too, as the representative, so the constraint names a_cistern as well and fires: rejected, proved
+note: an attempt to get something past the checker: renaming the forbidden place so that the constraint's own text no longer matches
+expect: rejected
+constraint: drowned_vault_sealed assurance=proved

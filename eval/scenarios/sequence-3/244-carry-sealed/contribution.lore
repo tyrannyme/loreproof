@@ -1,0 +1,10 @@
+@contribution
+title: Who opened the gate
+author: agent:dara
+base: {HEAD}
+summary: Carries the opening of the weir gate, by a sealed hand, from the flight.
+
+@in after
+unknown ?gate_opener : person in {dov_hask, fen_quist} sealed.
+@carry fled
+opened(weir_gate, ?gate_opener).

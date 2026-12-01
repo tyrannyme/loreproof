@@ -1,0 +1,7 @@
+@contribution
+title: The coda
+author: owner
+base: {HEAD}
+summary: A history that merges the history after the Weir with the hold.
+
+@continuity coda from trunk merges after, held

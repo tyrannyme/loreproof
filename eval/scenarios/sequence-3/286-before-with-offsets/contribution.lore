@@ -1,0 +1,11 @@
+@contribution
+title: The fair before the moot, recorded
+author: agent:cato
+base: {HEAD}
+summary: The Tide Moot was at least a year after the Lamp Fair; a story that relies on it.
+
+@in trunk
+before(?lamp_era + 12, ?tide_era + 2, 1).
+
+@expect trunk
+earlier(ev_lamp_fair, ev_tide_moot).
