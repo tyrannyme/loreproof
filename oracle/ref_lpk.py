@@ -1,4 +1,4 @@
-"""Independent implementation of Loreproof kernel specification, version 1.4."""
+"""Independent implementation of Loreproof kernel specification, version 1.5."""
 
 import argparse
 from collections import defaultdict
@@ -18,7 +18,7 @@ MAX_CHOICE_ASSIGNMENTS = 1_000_000
 NUMERIC = {"int", "time"}
 MARKINGS = {"sealed", "undecided", "unknowable"}
 RESERVED = set(
-    "sort pred entity unknown choice closed constraint unreachable not in int time guarded "
+    "sort pred entity unknown choice same closed constraint unreachable not in int time guarded "
     "proof fact absent derive with from using violation qed".split()
 ) | MARKINGS
 BUILTINS = {"before", "before_violated"}
@@ -37,7 +37,18 @@ TOKEN = re.compile(
     r"[0-9]+|:-|!=|<=|>=|[()\[\]{},.:+\-=<>]"
 )
 WHITESPACE = " \t\r\n"
-Term = str | int
+
+
+@dataclass(frozen=True)
+class Offset:
+    symbol: str
+    amount: int
+
+    def __str__(self):
+        return f"{self.symbol}{self.amount:+d}"
+
+
+Term = str | int | Offset
 Binding = dict[str, Term]
 
 
@@ -143,6 +154,7 @@ class Proof:
     name: str
     goal: Claim
     steps: tuple[Step, ...]
+    location: Location = Location("<proof>", 1)
 
 
 def is_var(term):
@@ -150,7 +162,11 @@ def is_var(term):
 
 
 def is_unknown(term):
-    return isinstance(term, str) and term.startswith("?")
+    return isinstance(term, Offset) or isinstance(term, str) and term.startswith("?")
+
+
+def symbol_name(term):
+    return term.symbol if isinstance(term, Offset) else term
 
 
 # §5.1
@@ -241,7 +257,7 @@ class Parser:
         number = int(digits) if len(digits) <= 19 else MAX_INT + 1
         return -number if negative else number
 
-    def term(self, *, variables=False, anonymous=False, unknowns=False):
+    def term(self, *, variables=False, anonymous=False, unknowns=False, offsets=False):
         if self.token == "-" or NAT.fullmatch(self.token):
             return self.number()
         if variables and VAR.fullmatch(self.token):
@@ -250,7 +266,14 @@ class Parser:
             return "_"
         if UNKNOWN.fullmatch(self.token):
             if unknowns:
-                return self.name(UNKNOWN)
+                symbol = self.name(UNKNOWN)
+                if offsets and self.token in {"+", "-"}:
+                    sign = 1 if self.advance() == "+" else -1
+                    if not NAT.fullmatch(self.token):
+                        self.fail("expected natural number after offset operator")
+                    amount = sign * self.number()
+                    return Offset(symbol, amount)
+                return symbol
             if variables:
                 self.fail("unknown terms are not allowed in rule bodies")
         return self.name()
@@ -275,10 +298,10 @@ class Parser:
     # §2.4
     def literal(self, unknowns):
         if self.accept("not"):
-            return Literal(self.atom(variables=True, anonymous=True, unknowns=unknowns), True)
+            return Literal(self.atom(variables=True, anonymous=True, unknowns=unknowns, offsets=unknowns), True)
         first = self.term(variables=True, unknowns=unknowns)
         if isinstance(first, str) and IDENT.fullmatch(first) and self.token == "(":
-            return Literal(self.atom(first, variables=True, anonymous=True, unknowns=unknowns))
+            return Literal(self.atom(first, variables=True, anonymous=True, unknowns=unknowns, offsets=unknowns))
         left = self.sum(first, unknowns)
         if self.token not in COMPARE:
             self.fail("expected guard comparison")
@@ -299,7 +322,7 @@ class Parser:
     def statement(self):
         location = self.location
         name = self.advance() if self.token in {
-            "sort", "pred", "entity", "unknown", "choice", "closed", *CONSTRAINT_KINDS
+            "sort", "pred", "entity", "same", "unknown", "choice", "closed", *CONSTRAINT_KINDS
         } else self.name()
         match name:
             case "sort":
@@ -311,6 +334,10 @@ class Parser:
             case "entity":
                 entity = self.name()
                 self.expect(":")
+                statement = Declaration(name, entity, self.name(), location)
+            case "same":
+                entity = self.name()
+                self.expect("=")
                 statement = Declaration(name, entity, self.name(), location)
             case "unknown" | "choice":
                 symbol = self.name(UNKNOWN)
@@ -338,7 +365,7 @@ class Parser:
                     head, self.separated(lambda: self.literal(True)), location
                 ), location)
             case _:
-                head = self.atom(name, variables=True, anonymous=True, unknowns=True)
+                head = self.atom(name, variables=True, anonymous=True, unknowns=True, offsets=True)
                 if self.accept(":-"):
                     if any(term == "_" or is_unknown(term) for term in head.args):
                         raise KernelError("parse", location, f"invalid rule head {canonical(head)}")
@@ -364,7 +391,7 @@ class Parser:
     # §4.1
     def claim(self):
         violation = self.accept("violation")
-        return Claim(self.atom(unknowns=True), violation)
+        return Claim(self.atom(unknowns=True, offsets=True), violation)
 
     def proof_step(self, number):
         location = self.location
@@ -373,12 +400,12 @@ class Parser:
         self.expect(":")
         kind = self.advance() if self.token in {"fact", "absent", "derive"} else ""
         if kind in {"fact", "absent"}:
-            step = Step(kind, Claim(self.atom(unknowns=True, anonymous=kind == "absent")))
+            step = Step(kind, Claim(self.atom(unknowns=True, offsets=True, anonymous=kind == "absent")))
         elif kind == "derive":
             claim = self.claim()
             bindings = self.separated(self.proof_binding) if self.accept("with") else ()
             premises = self.separated(self.step_number) if self.accept("from") else ()
-            using = self.separated(lambda: self.atom(unknowns=True)) if self.accept("using") else ()
+            using = self.separated(lambda: self.atom(unknowns=True, offsets=True)) if self.accept("using") else ()
             step = Step(kind, claim, bindings, premises, using)
         else:
             self.fail("expected a proof step (fact, absent, or derive)")
@@ -388,9 +415,10 @@ class Parser:
     def proof_binding(self):
         variable = self.variable()
         self.expect("=")
-        return variable, self.term(unknowns=True)
+        return variable, self.term(unknowns=True, offsets=True)
 
     def proof(self):
+        location = self.location
         self.expect("proof")
         name = self.name()
         self.expect(":")
@@ -403,7 +431,7 @@ class Parser:
             self.fail("a proof must have at least one step")
         self.expect("qed")
         self.expect(".")
-        return Proof(name, goal, tuple(steps))
+        return Proof(name, goal, tuple(steps), location)
 
 
 def parse_view(sources):
@@ -421,11 +449,13 @@ class View:
         self.predicates = {}
         self.guarded = set()
         self.entities = {}
+        self.aliases = {}
         self.domains = {}
         self.unknowns = {}
         self.choices = {}
         self.markings = {}
         self.facts = set()
+        self.fact_locations = {}
         self.closures = defaultdict(set)
         self.rules = defaultdict(list)
         self.constraints = {}
@@ -436,9 +466,17 @@ class View:
         if isinstance(term, int):
             return kind in NUMERIC
         if is_unknown(term):
-            domain = self.domains.get(term)
-            return domain is not None and domain.kind == kind
+            domain = self.domains.get(symbol_name(term))
+            return (domain is not None and domain.kind == kind
+                    and (not isinstance(term, Offset) or kind in NUMERIC))
         return self.entities.get(term) == kind
+
+    def canonical_term(self, term):
+        if isinstance(term, Offset) and term.amount == 0:
+            domain = self.domains.get(term.symbol)
+            if domain is not None and domain.kind in NUMERIC:
+                return term.symbol
+        return self.aliases.get(term, term)
 
 
 BUILTIN_LOCATION = Location("<builtin>", 1)
@@ -450,9 +488,69 @@ BEFORE_VIOLATED = Rule(
 )
 
 
-# §2.6.2–4
+# §2.6: declaration and sort checks use the original entity names. All later
+# lookups use the representative of each connected component.
+def resolve_entities(view, declarations):
+    for item in declarations:
+        if item.kind == "entity":
+            if view.entities.setdefault(item.name, item.value) != item.value:
+                raise KernelError("name", item.location, f"conflicting declaration of {item.name}")
+
+    neighbors = defaultdict(set)
+    for item in declarations:
+        if item.kind != "same":
+            continue
+        left, right = item.name, item.value
+        for name in (left, right):
+            if name not in view.entities:
+                raise KernelError("name", item.location, f"undeclared entity {name}")
+        if view.entities[left] != view.entities[right]:
+            raise KernelError("type", item.location, f"different sorts for {left} and {right}")
+        neighbors[left].add(right)
+        neighbors[right].add(left)
+
+    seen = set()
+    for start in neighbors:
+        if start in seen:
+            continue
+        pending = [start]
+        seen.add(start)
+        component = []
+        while pending:
+            name = pending.pop()
+            component.append(name)
+            for neighbor in neighbors[name] - seen:
+                seen.add(neighbor)
+                pending.append(neighbor)
+        representative = min(component)
+        for name in component:
+            if name != representative:
+                view.aliases[name] = representative
+                del view.entities[name]
+
+
+def map_atom(atom, term):
+    return Atom(atom.name, tuple(map(term, atom.args)))
+
+
+def map_guard(guard, term):
+    def side(terms):
+        return tuple((sign, term(value)) for sign, value in terms)
+    return Guard(side(guard.left), guard.op, side(guard.right))
+
+
+def map_rule(rule, term):
+    return replace(rule, head=map_atom(rule.head, term), body=tuple(
+        map_guard(literal, term) if isinstance(literal, Guard)
+        else replace(literal, atom=map_atom(literal.atom, term))
+        for literal in rule.body
+    ))
+
+
+# §2.7.2–4
 def build_view(declarations):
     view = View()
+    resolve_entities(view, declarations)
     predicates = {"before": (("time", "time", "int"), False)}
     declared = {}
     for declaration in declarations:
@@ -461,7 +559,13 @@ def build_view(declarations):
         )
         if (kind == "pred" or kind in CONSTRAINT_KINDS) and name in BUILTINS:
             raise KernelError("name", location, f"reserved name {name}")
-        if kind in {"sort", "pred", "entity", "unknown", "choice"}:
+        if kind in {"unknown", "choice"} and value[0] not in NUMERIC:
+            domain_type, values, marking = value
+            if len(set(values)) != len(values):
+                raise KernelError("type", location, f"invalid domain of {name}")
+            values = tuple(dict.fromkeys(view.canonical_term(entity) for entity in values))
+            value = domain_type, values, marking
+        if kind in {"sort", "pred", "unknown", "choice"}:
             key = ("symbol" if kind in {"unknown", "choice"} else kind), name
             if declared.setdefault(key, (kind, value)) != (kind, value):
                 raise KernelError("name", location, f"conflicting declaration of {name}")
@@ -469,13 +573,9 @@ def build_view(declarations):
             view.sorts.add(name)
         elif kind == "pred":
             predicates[name] = value
-        elif kind == "entity":
-            view.entities[name] = value
         elif kind in {"unknown", "choice"}:
             domain_type, values, marking = value
             if domain_type not in NUMERIC:
-                if len(set(values)) != len(values):
-                    raise KernelError("type", location, f"invalid domain of {name}")
                 values = frozenset(values)
             domain = view.domains[name] = Domain(domain_type, values)
             (view.unknowns if kind == "unknown" else view.choices)[name] = domain
@@ -488,7 +588,7 @@ def build_view(declarations):
         elif kind == "rule":
             if name == "before":
                 raise KernelError("name", location, "before cannot be derived")
-            view.rules[name].append(value)
+            view.rules.setdefault(name, [])
 
     view.predicates = {name: types for name, (types, _) in predicates.items()}
     view.guarded = {name for name, (_, guarded) in predicates.items() if guarded}
@@ -500,8 +600,8 @@ def build_view(declarations):
             for column in view.predicates[name]:
                 check_type_name(view, column, location)
         if kind == "entity":
-            if view.entities[name] not in view.sorts:
-                raise KernelError("name", location, f"undeclared sort {view.entities[name]}")
+            if declaration.value not in view.sorts:
+                raise KernelError("name", location, f"undeclared sort {declaration.value}")
         if kind in {"unknown", "choice"}:
             domain = view.domains[name]
             check_type_name(view, domain.kind, location)
@@ -516,16 +616,22 @@ def build_view(declarations):
     view.constraints["before_violated"] = BEFORE_VIOLATED
     for item in declarations:
         if item.kind in {"fact", "closed"}:
-            atom = item.value
+            atom = map_atom(item.value, view.canonical_term)
             check_atom(view, atom, {}, item.location)
             if atom.name in view.rules:
                 raise KernelError("type", item.location, f"{item.kind} on derived predicate {atom.name}")
             if item.kind == "fact":
                 view.facts.add(atom)
+                view.fact_locations.setdefault(atom, item.location)
             else:
                 view.closures[atom.name].add(atom.args)
         elif item.kind == "rule" or item.kind in CONSTRAINT_KINDS:
-            check_rule(view, item.value, item.kind in CONSTRAINT_KINDS)
+            rule = map_rule(item.value, view.canonical_term)
+            check_rule(view, rule, item.kind in CONSTRAINT_KINDS)
+            if item.kind == "rule":
+                view.rules[item.name].append(rule)
+            else:
+                (view.constraints if item.kind == "constraint" else view.unreachable)[item.name] = rule
 
     view.strata = stratify(view)
     return view
@@ -543,9 +649,9 @@ def check_term(view, term, kind, variables, location):
         if variables.setdefault(term, kind) != kind:
             raise KernelError("type", location, f"incompatible types for {term}")
         return
-    if isinstance(term, str):
+    if not isinstance(term, int):
         names = view.domains if is_unknown(term) else view.entities
-        if term not in names:
+        if symbol_name(term) not in names:
             raise KernelError("name", location, f"undeclared term {term}")
     if not view.term_has_type(term, kind):
         raise KernelError("type", location, f"{term} is not of type {kind}")
@@ -561,7 +667,7 @@ def check_atom(view, atom, variables, location):
         check_term(view, term, kind, variables, location)
 
 
-# §2.4, §2.6.3 and §2.6.5
+# §2.4, §2.7.3 and §2.7.5
 def check_rule(view, rule, constraint):
     location = rule.location
     variables = {}
@@ -603,7 +709,7 @@ def check_rule(view, rule, constraint):
     return variables
 
 
-# §2.6.7: each negative edge requires a strictly higher stratum.
+# §2.7.7: each negative edge requires a strictly higher stratum.
 def stratify(view):
     outgoing = defaultdict(list)
     incoming = defaultdict(list)
@@ -662,7 +768,7 @@ def stratify(view):
 
 
 # §3.1 and §3.5
-def read_assignment(domains, source, file):
+def read_assignment(domains, source, file, *, aliases=None):
     assignment = {}
     if source is not None:
         parser = Parser(tokenize(source, file))
@@ -670,6 +776,8 @@ def read_assignment(domains, source, file):
         while parser.token:
             assignments.append(parser.assignment())
         for name, value, location in assignments:
+            if aliases:
+                value = aliases.get(value, value)
             if name in assignment or name not in domains or not domains[name].contains(value):
                 raise KernelError("witness", location, f"invalid assignment {name} = {value}")
             assignment[name] = value
@@ -680,11 +788,11 @@ def read_assignment(domains, source, file):
 
 
 def read_witness(view, source=None, file="<witness>"):
-    return read_assignment(view.unknowns, source, file)
+    return read_assignment(view.unknowns, source, file, aliases=view.aliases)
 
 
 def read_choices(view, path):
-    return read_assignment(view.choices, read_text(path), str(path))
+    return read_assignment(view.choices, read_text(path), str(path), aliases=view.aliases)
 
 
 def read_check_assignments(view, witness_file, choices_file):
@@ -713,14 +821,23 @@ def choice_assignments(choices):
             return
 
 
-def instantiate(atom, binding):
-    return Atom(atom.name, tuple(binding.get(term, term) for term in atom.args))
+def resolve_term(term, binding, location):
+    if isinstance(term, Offset):
+        value = binding.get(term.symbol)
+        if isinstance(value, int):
+            adjusted = value + term.amount
+            if not MIN_INT <= adjusted <= MAX_INT:
+                raise KernelError("overflow", location, f"offset {term} outside signed 64-bit range")
+            return adjusted
+    return binding.get(term, term)
+
+
+def instantiate(atom, binding, location=BUILTIN_LOCATION):
+    return map_atom(atom, lambda term: resolve_term(term, binding, location))
 
 
 def instantiate_guard(guard, binding):
-    def terms(side):
-        return tuple((sign, binding.get(term, term)) for sign, term in side)
-    return Guard(terms(guard.left), guard.op, terms(guard.right))
+    return map_guard(guard, lambda term: binding.get(term, term))
 
 
 def body_terms(rule):
@@ -817,7 +934,8 @@ def applications(rule, model, witness, budget, *, trace):
     # Each join iterator owns the variables it adds until it advances. The
     # model stays unchanged until the entire scan of this rule is complete.
     budget.spend(rule.location)
-    binding = {term: witness[term] for term in body_terms(rule) if is_unknown(term)} if witness else {}
+    binding = {term: resolve_term(term, witness, rule.location)
+               for term in body_terms(rule) if is_unknown(term)} if witness else {}
     rows = [None] * len(positives) if trace is not None else None
     pending = [iter(((),))]
     while pending:
@@ -855,7 +973,7 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=Non
     if budget is None:
         budget = WorkBudget(max_work)
     for fact in sorted(view.facts, key=canonical):
-        grounded = instantiate(fact, witness)
+        grounded = instantiate(fact, witness, view.fact_locations.get(fact, BUILTIN_LOCATION))
         model.add(grounded)
         if trace is not None:
             trace.setdefault(Claim(grounded), fact)
@@ -993,7 +1111,7 @@ def justification(view, trace, sources, dependencies, violation, expanded):
         if item.atom in sources and not item.violation:
             raw = sources[item.atom]
             siblings.append({"kind": "fact", "atom": atom, "sources": list(map(canonical, raw))})
-            flags = (all(any(term in symbols for term in fact.args) for fact in raw)
+            flags = (all(any(symbol_name(term) in symbols for term in fact.args) for fact in raw)
                      for symbols, _, _ in dependencies)
             summaries.append((*flags, None))
             continue
@@ -1004,12 +1122,13 @@ def justification(view, trace, sources, dependencies, violation, expanded):
         rule, binding, premises = trace[item]
         children = []
         if item.violation:
-            children.append((*(any(term in symbols for term in binding) for symbols, _, _ in dependencies), None))
+            children.append((*(any(symbol_name(term) in symbols for term in binding)
+                               for symbols, _, _ in dependencies), None))
         body = []
         siblings.append({
             "kind": "constraint" if item.violation else "rule",
             "atom": atom,
-            "binding": {var: str(value) for var, value in sorted(binding.items()) if is_var(var)},
+            "binding": {var: str(binding[var]) for var in sorted(filter(is_var, binding))},
             "body": body,
         })
         grounded = []
@@ -1046,7 +1165,7 @@ def check_json_output(view, witness, facts, violations, trace, dump, choices=Non
         for fact in sorted(view.facts, key=canonical):
             sources[instantiate(fact, witness)].append(fact)
             for symbols, by_predicate in symbol_facts:
-                if any(term in symbols for term in fact.args):
+                if any(symbol_name(term) in symbols for term in fact.args):
                     by_predicate[fact.name].append(fact)
         dependencies = [(symbols, facts, derived_with_symbol_dependencies(view, facts))
                         for symbols, facts in symbol_facts]
@@ -1120,11 +1239,14 @@ def may_match(view, fact, pattern):
     for term, target in zip(fact.args, pattern.args):
         if target == "_":
             continue
-        if is_unknown(term):
-            if not is_unknown(target) and not view.domains[term].contains(target):
+        if is_unknown(term) and is_unknown(target):
+            if symbol_name(term) == symbol_name(target) and term != target:
                 return False
-        elif is_unknown(target):
-            if not view.domains[target].contains(term):
+        elif is_unknown(term) or is_unknown(target):
+            symbol, constant = (term, target) if is_unknown(term) else (target, term)
+            if isinstance(symbol, Offset):
+                constant -= symbol.amount
+            if not view.domains[symbol_name(symbol)].contains(constant):
                 return False
         elif term != target:
             return False
@@ -1147,21 +1269,29 @@ def absent_valid(view, atom):
 
 
 # §4.3: shortest paths over exact integer edge weights.
+def numeric_parts(term):
+    if isinstance(term, int):
+        return None, term
+    if isinstance(term, Offset):
+        return term.symbol, term.amount
+    return term, 0
+
+
 def difference_graph(view, unknowns, using):
     nodes = {None, *unknowns}
     edges = []
     for fact in using:
         a, b, gap = fact.args
-        nodes.update(term for term in fact.args if is_unknown(term))
+        nodes.update(symbol_name(term) for term in fact.args if is_unknown(term))
         if not isinstance(gap, int):
             # A symbolic gap does not have a specified difference-edge translation.
             continue
-        if is_unknown(a) and is_unknown(b):
-            edges.append((b, a, -gap))
-        elif is_unknown(b):
-            edges.append((b, None, -gap - a))
-        elif is_unknown(a):
-            edges.append((None, a, b - gap))
+        # before(a, b, gap) means a + gap <= b. Move any constant
+        # arguments and offsets to the edge weight.
+        end, left = numeric_parts(a)
+        start, right = numeric_parts(b)
+        if start is not None or end is not None:
+            edges.append((start, end, right - left - gap))
     for term in sorted(nodes - {None}):
         lo, hi = view.domains[term].values
         edges.extend(((None, term, hi), (term, None, -lo)))
@@ -1208,10 +1338,11 @@ def certain_guard(view, guard, using, location):
     coefficients = defaultdict(int)
     for outer_sign, side in ((1, guard.left), (-1, guard.right)):
         for sign, term in side:
-            if isinstance(term, int):
-                constant += outer_sign * sign * term
-            else:
-                coefficients[term] += outer_sign * sign
+            symbol, amount = numeric_parts(term)
+            coefficient = outer_sign * sign
+            constant += coefficient * amount
+            if symbol is not None:
+                coefficients[symbol] += coefficient
     if any(coefficient not in {-1, 0, 1} for coefficient in coefficients.values()):
         return False
     positive = [term for term, coefficient in coefficients.items() if coefficient == 1]
@@ -1314,14 +1445,14 @@ def proof_error(view, proof):
 # §4.4: specialize a statically checked view without mutating it or evaluating it.
 def specialize_view(view, choices):
     def specialize(rule):
-        return replace(rule, body=tuple(
-            instantiate_guard(literal, choices) if isinstance(literal, Guard)
-            else replace(literal, atom=instantiate(literal.atom, choices))
-            for literal in rule.body
-        ))
+        return map_rule(rule, lambda term: resolve_term(term, choices, rule.location))
 
     result = copy(view)
-    result.facts = {instantiate(fact, choices) for fact in view.facts}
+    result.fact_locations = {}
+    for fact in sorted(view.facts, key=canonical):
+        location = view.fact_locations.get(fact, BUILTIN_LOCATION)
+        result.fact_locations[instantiate(fact, choices, location)] = location
+    result.facts = set(result.fact_locations)
     result.constraints = {name: specialize(rule) for name, rule in view.constraints.items()}
     result.unreachable = {name: specialize(rule) for name, rule in view.unreachable.items()}
     # The grammar excludes choices from rules and closures.
@@ -1330,26 +1461,33 @@ def specialize_view(view, choices):
     return result
 
 
-def substitute_proof(proof, values):
+def map_proof(proof, term):
     def substitute_claim(claim):
-        return replace(claim, atom=instantiate(claim.atom, values))
+        return replace(claim, atom=map_atom(claim.atom, term))
 
     return replace(proof, goal=substitute_claim(proof.goal), steps=tuple(
         replace(step, claim=substitute_claim(step.claim),
-                bindings=tuple((var, values.get(term, term)) for var, term in step.bindings),
-                using=tuple(instantiate(atom, values) for atom in step.using))
+                bindings=tuple((var, term(value)) for var, value in step.bindings),
+                using=tuple(map_atom(atom, term) for atom in step.using))
         for step in proof.steps
     ))
+
+
+def substitute_proof(proof, values):
+    return map_proof(proof, lambda term: resolve_term(term, values, proof.location))
 
 
 # §5.4
 def verify_output(view, proofs, choices=None):
     lines = []
+    canonical_term = view.canonical_term
     if choices is not None:
         lines.append(choice_line(choices))
         view = specialize_view(view, choices)
-        proofs = (substitute_proof(proof, choices) for proof in proofs)
     for proof in proofs:
+        proof = map_proof(proof, canonical_term)
+        if choices is not None:
+            proof = substitute_proof(proof, choices)
         failure = proof_error(view, proof)
         if failure is None:
             lines.append(f"proof {proof.name} ok")

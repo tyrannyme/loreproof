@@ -1,0 +1,2 @@
+unknown ?u:int in [1,2]. pred p(int).
+constraint bad() :- p(X), X + (?u+1) = 3.

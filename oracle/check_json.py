@@ -9,8 +9,8 @@ from pathlib import Path
 import re
 
 from ref_lpk import (
-    Atom, Guard, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, control_character,
-    evaluate, parse_view, read_check_assignments, read_text,
+    Atom, Guard, KernelError, MAX_INT, MIN_INT, NUMERIC, Offset, canonical, control_character,
+    evaluate, parse_view, read_check_assignments, read_text, symbol_name,
 )
 
 ERROR_CODES = {"parse", "name", "type", "unsafe", "unstratified", "witness", "overflow", "resource", "unreachable", "io"}
@@ -68,7 +68,14 @@ def ground_atom(text, *, wildcard=False):
 
 
 def substitute(atom, values):
-    return Atom(atom.name, tuple(values.get(term, term) for term in atom.args))
+    def value(term):
+        if isinstance(term, Offset):
+            adjusted = values[term.symbol] + term.amount
+            require(MIN_INT <= adjusted <= MAX_INT, f"offset {term} overflows")
+            return adjusted
+        return values.get(term, term)
+
+    return Atom(atom.name, tuple(map(value, atom.args)))
 
 
 def matches(pattern, atom):
@@ -178,7 +185,7 @@ class Validator:
             grounded = substitute(fact, values)
             self.sources[grounded].add(canonical(fact))
             for flag, domains in self.symbols.items():
-                if any(term in domains for term in fact.args):
+                if any(symbol_name(term) in domains for term in fact.args):
                     symbol_facts[flag][fact.name].append(fact.args)
                 else:
                     self.source_flags[grounded].discard(flag)
@@ -207,10 +214,16 @@ class Validator:
     def absence_may_change(self, pattern, flag):
         if pattern.name in self.view.rules:
             return pattern.name in self.dependencies[flag]
+        def column_matches(term, target):
+            if target == "_" or target == term:
+                return True
+            domain = self.view.domains.get(symbol_name(term))
+            if isinstance(term, Offset):
+                target -= term.amount
+            return domain is not None and domain.contains(target)
+
         return any(
-            all(target == "_" or target == term or (
-                term in self.view.domains and self.view.domains[term].contains(target)
-            ) for term, target in zip(fact, pattern.args))
+            all(column_matches(term, target) for term, target in zip(fact, pattern.args))
             for fact in self.symbol_facts[flag].get(pattern.name, ())
         )
 
@@ -282,7 +295,7 @@ class Validator:
         expected_args = tuple(map(ground_value, strings(report["args"])))
         require(report["constraint"] == root.name and expected_args == root.args, "violation fields disagree")
         terms = {
-            term for literal in rule.body
+            symbol_name(term) for literal in rule.body
             for term in (literal.atom.args if not isinstance(literal, Guard)
                          else (term for _, term in literal.left + literal.right))
         }

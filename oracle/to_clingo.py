@@ -3,7 +3,7 @@
 import clingo
 
 from ref_lpk import (
-    Atom, DEFAULT_MAX_WORK, Guard, KernelError, MAX_INT, MIN_INT, WorkBudget, canonical, cli,
+    Atom, BUILTIN_LOCATION, DEFAULT_MAX_WORK, Guard, KernelError, MAX_INT, MIN_INT, Offset, WorkBudget, canonical, cli,
     evaluate as trace_model, is_var,
 )
 
@@ -26,23 +26,28 @@ class Program:
         self.projections = {}
         self.lines = []
 
-    def term(self, term):
+    def term(self, term, location):
         if term == "_" or is_var(term):
             return term
-        value = self.witness.get(term, term)
+        if isinstance(term, Offset):
+            value = self.witness[term.symbol] + term.amount
+            if value < MIN_INT or value > MAX_INT:
+                raise KernelError("overflow", location, f"offset {term} outside signed 64-bit range")
+        else:
+            value = self.witness.get(term, term)
         if value not in self.value_ids:
             self.value_ids[value] = len(self.values)
             self.values.append(value)
         return f"k({self.value_ids[value]})"
 
-    def atom(self, atom, name=None):
+    def atom(self, atom, name=None, *, location=BUILTIN_LOCATION):
         name = name if name is not None else self.names[atom.name]
-        args = ",".join(self.term(term) for term in atom.args)
+        args = ",".join(self.term(term, location) for term in atom.args)
         return f"{name}({args})" if args else name
 
-    def negative(self, atom):
+    def negative(self, atom, location):
         if "_" not in atom.args:
-            return "not " + self.atom(atom)
+            return "not " + self.atom(atom, location=location)
         # Project away each anonymous column before using default negation.
         key = atom.name, tuple(term != "_" for term in atom.args)
         if key not in self.projections:
@@ -52,7 +57,7 @@ class Program:
             head = Atom(atom.name, tuple(term for term in pattern if term != "_"))
             self.lines.append(f"{self.atom(head, name)} :- {self.atom(Atom(atom.name, pattern))}.")
         projected = Atom(atom.name, tuple(term for term in atom.args if term != "_"))
-        return "not " + self.atom(projected, self.projections[key])
+        return "not " + self.atom(projected, self.projections[key], location=location)
 
     def guard(self, guard, location):
         variables = sorted({term for _, term in guard.left + guard.right if is_var(term)})
@@ -71,9 +76,9 @@ class Program:
             if isinstance(literal, Guard):
                 guards.append(self.guard(literal, rule.location))
             elif literal.negative:
-                negatives.append(self.negative(literal.atom))
+                negatives.append(self.negative(literal.atom, rule.location))
             else:
-                positives.append(self.atom(literal.atom))
+                positives.append(self.atom(literal.atom, location=rule.location))
         # Meter positive bindings during grounding, including those rejected
         # by a guard or negation. Clingo may simplify duplicate bindings.
         variables = sorted({
@@ -91,7 +96,7 @@ class Program:
 
     def translate(self):
         for fact in sorted(self.view.facts, key=canonical):
-            self.emit(self.atom(fact), [])
+            self.emit(self.atom(fact, location=self.view.fact_locations.get(fact, BUILTIN_LOCATION)), [])
         for rules in self.view.rules.values():
             for rule in rules:
                 self.rule(rule)

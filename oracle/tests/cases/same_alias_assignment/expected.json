@@ -1,0 +1,7 @@
+{
+  "status": "unreachable",
+  "choices": {"?c": "a"},
+  "unreachable": ["skipped(a)"],
+  "errors": [],
+  "violations": []
+}

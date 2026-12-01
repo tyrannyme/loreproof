@@ -1,0 +1,10 @@
+sort person.
+entity a:person. entity z:person. same z = a.
+unknown ?u:int in [2,3].
+choice ?c:int in [6,7].
+pred quantity(person,int). pred missing(person,int).
+quantity(z,?u + 005).
+missing(z,?c-2).
+closed missing(z,_).
+constraint mismatch(X) :- quantity(X,?u+5), not missing(X,?c+1).
+unreachable excluded(X) :- quantity(X,?c+1), not missing(X,?u-1).

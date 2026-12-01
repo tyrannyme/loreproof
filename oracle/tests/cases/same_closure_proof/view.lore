@@ -1,0 +1,7 @@
+sort person.
+entity a:person. entity z:person.
+same a = z.
+pred lives(person). pred exiled(person). pred safe(person).
+lives(z).
+closed exiled(z).
+safe(X) :- lives(X), not exiled(X).

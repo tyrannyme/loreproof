@@ -1,0 +1,7 @@
+status violations
+choices ?c=-1
+violation by_choice()
+violation by_witness()
+violation stable()
+fact p(2)
+fact q(-2)

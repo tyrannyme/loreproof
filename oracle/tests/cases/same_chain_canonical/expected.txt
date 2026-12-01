@@ -1,0 +1,5 @@
+status violations
+violation order_changed(a_)
+fact name(a0)
+fact name(a_)
+fact ordered(a0)

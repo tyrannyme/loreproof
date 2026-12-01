@@ -1,0 +1,2 @@
+unknown ?u:int in [1,2]. pred p(int).
+p(?u-9223372036854775808).

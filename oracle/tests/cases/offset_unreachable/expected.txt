@@ -1,0 +1,5 @@
+status unreachable
+choices ?c=1
+unreachable skip(2)
+fact q(2)
+fact r(2)

@@ -1,0 +1,2 @@
+unknown ?u:int in [1,2]. pred p(int).
+closed p(?u+1).

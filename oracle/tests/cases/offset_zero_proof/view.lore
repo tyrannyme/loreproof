@@ -1,0 +1,3 @@
+unknown ?u:int in [2,4].
+pred p(int).
+p(?u-00).

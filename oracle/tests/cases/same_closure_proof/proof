@@ -1,0 +1,5 @@
+proof protected: safe(z).
+1: fact lives(a).
+2: absent exiled(a).
+3: derive safe(a) with X=z from 1,2.
+qed.

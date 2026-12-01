@@ -13,7 +13,7 @@ from check_json import ValidationError, decode_json, validate_output
 from fuzz_inputs import Input, sample_view
 from proof_candidates import mutations, proof_text, trace_proof
 from ref_lpk import (
-    choice_assignments, cli, parse_proofs, parse_view, read_assignment, read_witness,
+    KernelError, choice_assignments, cli, map_proof, parse_proofs, parse_view, read_assignment, read_witness,
     specialize_view, substitute_proof, verify_output,
 )
 from run_cases import command_prefix, expected_exit, invoke, normalize
@@ -91,7 +91,8 @@ def compare(case, implementations, directory, *, validate_json=False):
         elif case.proof is None and case.defect is not None:
             bad |= normalize(lines) != ["status error", f"error {case.defect}"]
         elif case.proof is None and code == 2:
-            bad |= normalize(lines) != ["status error", "error unreachable"]
+            allowed = {"error unreachable", "error overflow"} if case.offset_boundary else {"error unreachable"}
+            bad |= len(lines) != 2 or normalize(lines)[1] not in allowed
     if validate_json and not bad and case.proof is None:
         files = [directory / name for name in arguments if name.endswith(".lore")]
         witness = directory / "witness" if case.witness is not None else None
@@ -253,20 +254,33 @@ def main():
                 continue
             view = parse_view([("view.lore", source(case.lore, case.line_ending))])
             witness = read_witness(view, source(case.witness, case.line_ending))
-            choices = (read_assignment(view.choices, source(case.choices, case.line_ending), "choices")
+            choices = (read_assignment(view.choices, source(case.choices, case.line_ending), "choices",
+                                       aliases=view.aliases)
                        if case.choices is not None else rng.choice(list(choice_assignments(view.choices))))
             restricted = bool(choices) and rng.random() < 0.75
-            lift_view = specialize_view(view, choices) if restricted else view
-            proof = trace_proof(lift_view, witness | choices, rng)
+            try:
+                lift_view = specialize_view(view, choices) if restricted else view
+                proof = trace_proof(lift_view, witness | choices, rng, preferred="shifted_safe")
+            except KernelError as error:
+                if error.code != "overflow":
+                    raise
+                continue
             if proof is None:
                 continue
             choice_lines = None
             if restricted:
-                choice_lines = tuple(f"{name}={value}." for name, value in choices.items())
+                choice_lines = case.choices if case.choices is not None else tuple(
+                    f"{name}={value}." for name, value in choices.items()
+                )
                 if rng.random() < 0.75:
                     proof = substitute_proof(proof, {value: name for name, value in choices.items()})
             trials = [(case.lore, proof), *mutations(proof, view, case.lore, rng)]
+            aliases = {}
+            for alias, representative in sorted(view.aliases.items()):
+                aliases.setdefault(representative, []).append(alias)
             for index, (lore, candidate) in enumerate(trials):
+                candidate = map_proof(candidate, lambda term: rng.choice(aliases[term])
+                                      if term in aliases and rng.random() < 0.7 else term)
                 lines = proof_text(candidate)
                 candidate_case = Input(lore, None, lines, line_ending=case.line_ending, choices=choice_lines)
                 proof_view = view if lore == case.lore else parse_view([("view.lore", source(lore, case.line_ending))])

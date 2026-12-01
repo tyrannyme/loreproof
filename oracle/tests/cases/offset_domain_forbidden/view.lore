@@ -1,0 +1,2 @@
+unknown ?u:int in [1,2].
+choice ?x:int in [?u+1,4].

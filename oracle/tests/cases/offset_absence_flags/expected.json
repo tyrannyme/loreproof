@@ -1,0 +1,81 @@
+{
+  "status": "violations",
+  "choices": {
+    "?c": "-1"
+  },
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "by_choice",
+      "args": [],
+      "atom": "by_choice()",
+      "witness_dependent": false,
+      "choice_dependent": true,
+      "open_absences": [
+        "q(-1)"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "by_choice()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "q(-1)",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "by_witness",
+      "args": [],
+      "atom": "by_witness()",
+      "witness_dependent": true,
+      "choice_dependent": false,
+      "open_absences": [
+        "p(3)"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "by_witness()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "p(3)",
+            "closed": false
+          }
+        ]
+      }
+    },
+    {
+      "constraint": "stable",
+      "args": [],
+      "atom": "stable()",
+      "witness_dependent": false,
+      "choice_dependent": false,
+      "open_absences": [
+        "p(4)",
+        "q(-3)"
+      ],
+      "why": {
+        "kind": "constraint",
+        "atom": "stable()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "absent",
+            "pattern": "p(4)",
+            "closed": false
+          },
+          {
+            "kind": "absent",
+            "pattern": "q(-3)",
+            "closed": false
+          }
+        ]
+      }
+    }
+  ]
+}

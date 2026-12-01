@@ -1,0 +1,10 @@
+sort person.
+entity a:person. entity b:person. entity z:person.
+same a = z.
+unknown ?u:person in {a,z,b} sealed.
+unknown ?u:person in {z,b} sealed.
+choice ?c:person in {a,z}.
+choice ?c:person in {z}.
+pred picked(person,person).
+picked(?u,?c).
+unreachable skipped() :- picked(b,z).

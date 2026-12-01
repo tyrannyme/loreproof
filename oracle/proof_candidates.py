@@ -5,7 +5,7 @@ from dataclasses import replace
 
 from ref_lpk import (
     Atom, Claim, Guard, Proof, Step, absent_valid, canonical, certain_guard,
-    evaluate, instantiate, instantiate_guard, is_unknown, is_var,
+    evaluate, instantiate, instantiate_guard, is_unknown, is_var, symbol_name,
 )
 
 
@@ -13,7 +13,7 @@ class CannotCertify(Exception):
     pass
 
 
-def trace_proof(view, witness, rng: random.Random, *, trace=None, goal=None):
+def trace_proof(view, witness, rng: random.Random, *, trace=None, goal=None, preferred=None):
     if trace is None:
         trace = {}
         evaluate(view, witness, trace=trace)
@@ -21,7 +21,7 @@ def trace_proof(view, witness, rng: random.Random, *, trace=None, goal=None):
         goals = sorted(trace, key=lambda claim: (claim.violation, canonical(claim.atom)))
         rng.shuffle(goals)
         # Prefer derived facts and violations over one-step base proofs.
-        goals.sort(key=lambda claim: isinstance(trace[claim], Atom))
+        goals.sort(key=lambda claim: (claim.atom.name != preferred, isinstance(trace[claim], Atom)))
     else:
         goals = [goal] if goal in trace else []
 
@@ -132,9 +132,10 @@ def mutations(proof, view, lore, rng):
         args = step.claim.atom.args
         for column, term in enumerate(args):
             if is_unknown(term):
+                symbol = symbol_name(term)
                 alternatives = [
                     name for name, domain in view.domains.items()
-                    if name != term and domain.kind == view.domains[term].kind
+                    if name != symbol and domain.kind == view.domains[symbol].kind
                 ]
                 if alternatives:
                     other = rng.choice(alternatives)

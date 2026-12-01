@@ -1,0 +1,4 @@
+unknown ?u:int in [2,4].
+pred p(int,int). pred q(int).
+p(?u+2,?u-3).
+q(X) :- p(X,Y), X - Y = 5, Y + 3 < X.

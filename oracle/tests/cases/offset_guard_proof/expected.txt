@@ -1,0 +1,2 @@
+proof certain ok
+proof wrong_term invalid step 1: fact is not in the view

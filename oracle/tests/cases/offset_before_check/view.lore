@@ -1,0 +1,3 @@
+unknown ?t:time in [5,5].
+choice ?g:int in [3,3].
+before(?t-1, ?t+1, ?g+1).

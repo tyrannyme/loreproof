@@ -1,0 +1,2 @@
+proof known ok
+proof unsupported invalid step 2: guard is not certain

@@ -1,0 +1,7 @@
+unknown ?u:int in [1,2].
+choice ?c:int in [-1,0].
+pred p(int). pred q(int).
+p(?u+1). q(?c-1).
+constraint by_choice() :- not q(-1).
+constraint by_witness() :- not p(3).
+constraint stable() :- not p(4), not q(-3).

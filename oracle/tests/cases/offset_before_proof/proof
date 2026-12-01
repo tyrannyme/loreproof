@@ -1,0 +1,8 @@
+proof known: ordered().
+1: fact times(?a,?b).
+2: derive ordered() with A=?a, B=?b from 1 using before(?a+2,?b-1,1).
+qed.
+proof unsupported: ordered().
+1: fact times(?a,?b).
+2: derive ordered() with A=?a, B=?b from 1.
+qed.

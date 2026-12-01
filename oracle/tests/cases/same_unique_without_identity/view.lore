@@ -1,0 +1,5 @@
+sort person.
+entity alda:person. entity zerra:person.
+pred king(person).
+king(alda). king(zerra).
+constraint uniqueness(X,Y) :- king(X), king(Y), X < Y, X != Y.

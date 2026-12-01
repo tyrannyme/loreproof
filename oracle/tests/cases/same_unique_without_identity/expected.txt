@@ -1,0 +1,4 @@
+status violations
+violation uniqueness(alda,zerra)
+fact king(alda)
+fact king(zerra)
