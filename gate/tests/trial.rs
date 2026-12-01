@@ -56,6 +56,8 @@ fn every_read_is_the_same_whichever_candidate_the_witness_holds() {
         contribution(&s, "expect_not", "agent:tobi", "@expect trunk\nnot culprit(ev_burning, ilse_crane).\nactive(corin_vell, 301).\n"),
         contribution(&s, "rumours", "agent:tobi", "@claims r in trunk\nculprit(ev_burning, corin_vell).\nculprit(ev_burning, sabeth_morrow).\nholder(clapper_of_ommer, corin_vell, 303).\n"),
         contribution(&s, "rumour_accurate", "agent:tobi", "@claims r2 in trunk standing accurate\nculprit(ev_burning, ilse_crane).\n"),
+        contribution(&s, "lines", "agent:tobi", "@claims r3 in trunk\nnot culprit(ev_burning, ilse_crane).\nculprit(ev_burning, corin_vell) or culprit(ev_burning, ilse_crane).\nactive(corin_vell, 301) if culprit(ev_burning, corin_vell).\n"),
+        contribution(&s, "proposal", "agent:tobi", "@proposed trunk\nattended(corin_vell, ev_burning).\n"),
     ];
     let mut cmds: Vec<Vec<String>> = vec![];
     let v = |x: &[&str]| x.iter().map(|y| y.to_string()).collect::<Vec<String>>();
@@ -75,14 +77,23 @@ fn every_read_is_the_same_whichever_candidate_the_witness_holds() {
         add(v(&["unknowns", "W", "--in", "unburnt"]));
         add(v(&["diff", "W", "unburnt"]));
         add(v(&["coverage", "W"]));
+        add(v(&["proposals", "W"]));
+        add(v(&["telling", "W"]));
+        add(v(&["history", "W", "corin_vell"]));
+        add(v(&["history", "W", "culprit(ev_burning, P)"]));
         for e in ["corin_vell", "sabeth_morrow", "ilse_crane", "ev_burning", "clapper_of_ommer", "orla_hythe"] {
             add(v(&["brief", "W", e]));
             add(v(&["brief", "W", e, "--claims"]));
             add(v(&["brief", "W", e, "--at", "303"]));
         }
-        for q in
-            ["culprit(ev_burning, P)", "active(P, 301)", "holder(clapper_of_ommer, P, T)", "acquired(O, P, 301)", "knew(P, s_stair, 301)"]
-        {
+        for q in [
+            "culprit(ev_burning, P)",
+            "active(P, 301)",
+            "holder(clapper_of_ommer, P, T)",
+            "acquired(O, P, 301)",
+            "knew(P, s_stair, 301)",
+            "in_continuity(C)",
+        ] {
             add(v(&["query", "W", q]));
             add(v(&["query", "W", q, "--prove"]));
         }

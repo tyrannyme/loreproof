@@ -1,7 +1,7 @@
 //! The canon store on disk (system spec 2): the append-only log with its hash chain and verdicts, pending
 //! contributions, and `state.json`, a cache that `replay` rebuilds from the log alone.
 use crate::authority::{Class, Reason};
-use crate::canon::{Canon, Cont, Status};
+use crate::canon::{Canon, Cont, Status, TellingVerdict};
 use crate::contrib::{self, Contribution, Section, Stance};
 use crate::pipeline::{self, Approval, ArtifactRec, Decision, Derived, Input, Outcome, Verdict, World};
 use serde::{Deserialize, Serialize};
@@ -23,6 +23,8 @@ pub struct ContState {
     pub name: String,
     pub parent: Option<String>,
     pub created_by: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retired_by: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +33,30 @@ pub struct EntryState {
     pub title: String,
     pub author: String,
     pub status: Status,
+    /// When its content was decided (spec 15); empty when not recorded.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub date: String,
+}
+
+/// Today's date, `YYYY-MM-DD` in UTC: the default date of what a contribution decides (spec 15).
+pub fn today() -> String {
+    let days = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400) as i64;
+    // Civil date from days since 1970-01-01 (proleptic Gregorian).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// The texts of a contribution's artifacts (path, text) from their bytes.
+pub fn texts_of(artifacts: &[(ArtifactRec, Vec<u8>)]) -> Vec<(String, String)> {
+    artifacts.iter().map(|(a, b)| (a.path.clone(), String::from_utf8_lossy(b).into_owned())).collect()
 }
 
 /// `state.json`.
@@ -74,7 +100,7 @@ pub struct Store {
 
 pub fn empty_world() -> World {
     let mut canon = Canon::default();
-    canon.conts.push(Cont { name: "trunk".into(), parent: None, owner: 0 });
+    canon.conts.push(Cont { name: "trunk".into(), parent: None, owner: 0, retired: None });
     World { canon, derived: Derived::default() }
 }
 
@@ -255,10 +281,59 @@ impl Store {
         }
         for e in &st.entries {
             w.canon.entries[e.entry as usize - 1].status = e.status;
+            w.canon.entries[e.entry as usize - 1].date.clone_from(&e.date);
         }
         w.canon.witness = st.witness.clone();
         w.derived = st.derived.clone();
+        w.canon.verdicts = self.telling_verdicts(st.head)?;
+        if !w.canon.tellings.is_empty() {
+            self.load_texts(&mut w)?;
+        }
         Ok((w, st))
+    }
+
+    /// Loads the texts of every logged entry's artifacts into the canon, for the telling rules (spec 14).
+    pub fn load_texts(&self, w: &mut World) -> Result<(), String> {
+        for e in &w.canon.entries {
+            let mut texts = vec![];
+            for s in &e.contrib.sections {
+                if let Section::Artifact { path, .. } = s {
+                    let p = self.entry_dir(e.n).join("artifacts").join(path);
+                    texts.push((path.clone(), String::from_utf8_lossy(&fs::read(&p).map_err(io(&p))?).into_owned()));
+                }
+            }
+            if !texts.is_empty() {
+                w.canon.texts.insert(e.n, texts);
+            }
+        }
+        Ok(())
+    }
+
+    /// Every reviewer's verdict on a telling rule recorded for entries up to `upto`, in the order recorded.
+    pub fn telling_verdicts(&self, upto: u32) -> Result<Vec<TellingVerdict>, String> {
+        let mut out = vec![];
+        for n in self.entries()?.into_iter().filter(|&n| n <= upto) {
+            let d = self.entry_dir(n).join("attestations");
+            let Ok(rd) = fs::read_dir(&d) else { continue };
+            let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            files.sort();
+            for f in files {
+                let v: serde_json::Value = serde_json::from_slice(&fs::read(&f).map_err(io(&f))?).map_err(io(&f))?;
+                let Some(ts) = v.get("telling").and_then(|t| t.as_array()) else { continue };
+                for t in ts {
+                    let field = |k: &str| t.get(k).and_then(|x| x.as_str()).unwrap_or_default().to_string();
+                    out.push(TellingVerdict {
+                        entry: n,
+                        artifact: v.get("artifact").and_then(|x| x.as_str()).unwrap_or_default().to_string(),
+                        rule: field("rule"),
+                        verdict: field("verdict"),
+                        quote: field("quote"),
+                        reviewer: v.get("reviewer").and_then(|x| x.as_str()).unwrap_or_default().to_string(),
+                    });
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub fn state_file(world: &World, chain: &str) -> StateFile {
@@ -272,12 +347,18 @@ impl Store {
             continuities: c
                 .conts
                 .iter()
-                .map(|x| ContState { name: x.name.clone(), parent: x.parent.clone(), created_by: x.owner })
+                .map(|x| ContState { name: x.name.clone(), parent: x.parent.clone(), created_by: x.owner, retired_by: x.retired })
                 .collect(),
             entries: c
                 .entries
                 .iter()
-                .map(|e| EntryState { entry: e.n, title: e.contrib.title.clone(), author: e.author.clone(), status: e.status })
+                .map(|e| EntryState {
+                    entry: e.n,
+                    title: e.contrib.title.clone(),
+                    author: e.author.clone(),
+                    status: e.status,
+                    date: e.date.clone(),
+                })
                 .collect(),
             witness: c.witness.clone(),
             derived: world.derived.clone(),
@@ -386,6 +467,7 @@ impl Store {
     pub fn replay_full(&self, upto: Option<u32>) -> Result<(StateFile, Vec<String>, Vec<Differs>, World), String> {
         let mut diffs: Vec<Differs> = vec![];
         let mut world = empty_world();
+        world.canon.verdicts = self.telling_verdicts(upto.unwrap_or(u32::MAX))?;
         let mut prev = ZERO.to_string();
         let mut log = vec![];
         let mut derive = false;
@@ -398,17 +480,22 @@ impl Store {
             if recorded.previous_chain_sha256 != prev || recorded.chain_sha256 != chain_hash(&prev, &content) {
                 return Err(format!("entry {n}: the hash chain is broken"));
             }
+            let mut texts = vec![];
             for a in &recorded.artifacts {
                 let p = self.entry_dir(n).join("artifacts").join(&a.path);
                 let b = fs::read(&p).map_err(io(&p))?;
                 if sha256_hex(&b) != a.sha256 {
                     return Err(format!("entry {n}: artifact {} does not match its recorded hash", a.path));
                 }
+                texts.push((a.path.clone(), String::from_utf8_lossy(&b).into_owned()));
             }
             let c = contrib::parse("contribution.lore", &bytes).map_err(|e| format!("entry {n}: {e}"))?;
             if recorded.gate == pipeline::GATE {
-                let (w, mut v) =
+                let (mut w, mut v) =
                     pipeline::recheck(world, &c, &recorded).map_err(|e| format!("entry {n}: the kernel does not re-establish it: {e}"))?;
+                if !texts.is_empty() {
+                    w.canon.texts.insert(n, texts);
+                }
                 seal(&mut v, &prev, &bytes);
                 if v != recorded {
                     return Err(format!("entry {n}: the recomputed verdict differs in: {}", differing(&v, &recorded)));
@@ -425,6 +512,8 @@ impl Store {
                 approvals: &recorded.approvals,
                 artifacts: recorded.artifacts.clone(),
                 replay: Some(&recorded),
+                date: &recorded.submitted,
+                texts,
             };
             let out = pipeline::run(&world, input);
             if out.decision != Decision::Accepted {

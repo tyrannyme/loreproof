@@ -60,6 +60,9 @@ loreproof explain ondermere 'knew(wren_vane, s_deep_chord, 412)'
 loreproof why-not ondermere 'knew(sabeth_morrow, s_deep_chord, 301)'
 loreproof prove ondermere 'ancestor(ysolde_vane, wren_vane)'
 loreproof diff ondermere unburnt
+loreproof history ondermere wren_vane
+loreproof proposals ondermere
+loreproof telling ondermere
 ```
 
 - `vocab` lists sorts and predicates with column types, markings and their author's comment; `vocab NAME` adds the rules and constraints that mention NAME, with messages. Never guess a predicate's name or column order.
@@ -67,8 +70,9 @@ loreproof diff ondermere unburnt
 - `brief ENTITY`: everything recorded and derived about an entity (`--at T`, `--in C`, `--claims`).
 - `query 'BODY'` answers a rule body (`--prove` for certificates); `explain` shows why an atom holds (`--limit 0` for all of it), `why-not` the first failing condition of each rule, `prove` a certificate.
 - `diff C` shows what branch `C` excludes from its parent and what it adds.
+- `history ENTITY` (or `'ATOM'`) says who decided each statement and when, and what later retracted it; `proposals` and `telling` list open proposals and telling rules (below).
 
-The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show what holds for every value of the unknowns; what holds for some values only is left out, counted, with the unknowns it hangs on. `died(ysolde_vane, D)` has no answer: 13 are left out, hanging on `?d_ysolde`, and the fact is shown as written, `died(ysolde_vane,?d_ysolde)`. If your story needs a definite year, add a fact or a `before` fact.
+The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range is never matters). What holds for some values only is left out, counted, with the unknowns it hangs on. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
 
 ## A contribution
 
@@ -94,13 +98,17 @@ knew(wren_vane, s_deep_chord, 412).
 
 | Directive | Body |
 |---|---|
-| `@contribution` | `title:`, `author:` (your `--as` identity), `base:` (the head you read), `summary:`. First. |
+| `@contribution` | `title:`, `author:` (your `--as` identity), `base:` (the head you read), `summary:`, optionally `date:` (`YYYY-MM-DD`, when it was decided). First. |
 | `@in C` | Statements added to continuity `C`; sorts, predicates, rules and constraints only in `trunk`. |
 | `@exclude` | After `@in C` for a branch: inherited facts it leaves out. |
 | `@continuity C from P` | A new branch inheriting `P`. |
 | `@retract C` / `@supersedes N` | Remove statements of `C` (matched exactly), or all of entry `N`. |
 | `@expect C` | `atom.` or `not atom.` lines your story relies on. |
-| `@claims S in C standing X` | What someone in the world believes or wrote. |
+| `@claims S in C standing X` | What someone in the world believes or wrote, as claim lines. |
+| `@proposed C` / `@adopts N` | Statements offered, not canon; adopting entry `N`'s proposal. |
+| `@by NAME on DATE` | Inside `@in`, `@proposed`, `@claims`: who decided the statements after it. |
+| `@telling NAME` | A rule about the telling (owner). |
+| `@retire C` | Retires branch `C` (owner). |
 | `@witness C` | Optional `?u = v.` values for unknowns you declare. |
 | `@proof C` | Proof certificates. |
 | `@artifact PATH stance narration` | Your story, in `artifacts/PATH`; `stance in-world S` for a document whose content is claim set `S`. |
@@ -272,15 +280,73 @@ attended(anselm_crane, ev_masque).
 holds_belief(ezra_holm, masque_rumour, 405).
 ```
 
-Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (adding it contradicts canon), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named in `@claims S in C`: `accurate` needs every fact entailed, `mistaken` one refuted, `unsettled` nothing. Branches inherit claim sets and compute their own statuses without rejecting anything. Here the rumour is refuted with a proof, so `mistaken` is accepted.
+Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (adding it contradicts canon), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named in `@claims S in C`: `accurate` needs every line entailed, `mistaken` one refuted, `unsettled` nothing. Branches inherit claim sets and compute their own statuses without rejecting anything. Here the rumour is refuted with a proof, so `mistaken` is accepted.
+
+A claim set may also hold `not atom.` (entailed only when a closure makes the absence knowledge), `atom or atom.`, and `atom if atom, not atom.`, a conditional read as plain implication: it is entailed when its conclusion is, or when canon refutes a condition. `claim_from(S, T).` and `claim_until(S, T).` say when it was held.
+
+<!-- example belief.lore: check 0 -->
+```lore
+@contribution
+title: What Ezra believes
+author: agent:mira
+base: 1
+summary: Two beliefs of Ezra Holm, one of them wrong.
+
+@claims ezra_belief in trunk standing mistaken
+not rang(aurel_astel, bell_ommer, ev_vigil).
+attended(anselm_crane, ev_masque) if died(anselm_crane, 301).
+
+@in trunk
+holds_belief(ezra_holm, ezra_belief, 405).
+claim_from(ezra_belief, 405).
+```
+
+## Proposals, telling rules, and who decided what
+
+A proposal is on record and not canon: no rule, constraint or expectation reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts` with the violations, and says it again whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it.
+
+Every statement is attributed to its author and the contribution's `date:` (or the day it was accepted). `@by NAME on DATE` attributes what follows to a named decision; you may name only yourself, the owner anyone. Reads show it as "attributed to": an assertion, not a proof.
+
+<!-- example offer.lore: check 0 -->
+```lore
+@contribution
+title: A regatta, offered
+author: agent:mira
+base: 1
+summary: Proposed for the owner's bible, not yet canon.
+date: 2026-11-30
+
+@proposed trunk
+@by agent:mira on 2026-11-28 from the harbour notes
+entity ev_regatta : event.
+happened(ev_regatta, saltgate, 395).
+attended(oriel_morrow, ev_regatta).
+```
+
+A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. That is `checked` and says only that the phrase is absent. Whether a story honours the rule is a reviewer's `attested` verdict, `attest N --artifact PATH --telling FILE` with lines `RULE: upheld`, `RULE: broken "quoted sentence"` or `RULE: not applicable`; a broken verdict makes the entry `stale`.
+
+<!-- example telling.lore: check 3 -->
+```lore
+@contribution
+title: Nobody names the bell
+author: agent:mira
+base: 1
+summary: A rule for the telling.
+
+@telling no_bell_name
+text: No story names the great bell; it is "the bell".
+forbid: Bell of Ommer
+```
 
 ## Authority
 
 The gate computes the class from the content; wording and statement order do not change it.
 
-- **Class A, accepted automatically:** entities, facts of existing predicates, `before` facts, unsealed unknowns, claim sets, expectations, proofs, artifacts.
-- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); anything touching a sealed unknown; new branches and exclusions; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
-- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown, even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`.
+- **Class A, accepted automatically:** entities, facts of existing predicates, `before` facts, unsealed unknowns, claim sets, proposals, expectations, proofs, artifacts.
+- **Class B, needs a steward who is not you** (`steward:mira` is still `agent:mira`): new sorts and predicates, with their rules and *anchored* constraints; closures; facts of `guarded` predicates or matching a closure; facts of a *free exemption*, a predicate constraints read only negatively, so a fact of it can only switch them off (Ondermere's `unbound`, `bell_born`, `records`; `vocab` marks them); anything touching a sealed unknown; new branches and exclusions; adopting a proposal; retracting or superseding facts, entities or unknowns (your own entry, when nothing depends on it, is class A).
+- **Class C, needs the owner:** rules for existing predicates and constraints that are not anchored; retracting rules, constraints, closures, sorts or predicates; resolving a sealed unknown, even by a fact that may match one mentioning it, such as `culprit(ev_burning, corin_vell)` beside `culprit(ev_burning, ?burner)`; telling rules; retiring a branch.
+
+Every branch is an entity, and its view holds `in_continuity(X)` for itself and each ancestor, so a rule can hold in one ending only. `@retire C` retires `C` and its descendants: they are no longer checked, accept nothing, and entries wholly inside them become `retired`.
 
 <!-- example guild.lore: check 3 -->
 ```lore

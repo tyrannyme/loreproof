@@ -37,14 +37,22 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
     let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
     let c = contrib::parse("contribution.lore", &bytes).map_err(|e| e.to_string())?;
     let arts = crate::store::read_artifacts(&c, &file)?;
+    let today = crate::store::today();
+    let mut world = world.clone();
+    if c.sections.iter().any(|s| matches!(s, Section::Telling { .. })) && world.canon.texts.is_empty() {
+        store.load_texts(&mut world)?;
+    }
+    let world = &world;
     let out = pipeline::run(
         world,
         Input {
             contrib: &c,
             author: &meta.author,
             approvals: &meta.approvals,
-            artifacts: arts.into_iter().map(|a| a.0).collect(),
+            artifacts: arts.iter().map(|a| a.0.clone()).collect(),
             replay: None,
+            date: &today,
+            texts: crate::store::texts_of(&arts),
         },
     );
     let mut s = format!(
@@ -171,7 +179,7 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
     let mut items = vec![];
     let mut shared = HashSet::new();
     match status {
-        Status::Active | Status::Superseded => {
+        Status::Active | Status::Superseded | Status::Retired => {
             s += "nothing to repair\n";
             return Ok((s, json!({"entry": n, "status": status, "items": items})));
         }

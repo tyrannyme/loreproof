@@ -1,7 +1,7 @@
 //! `attest` (system spec 11): a blind review of one artifact. The reviewer's extraction is a judgement; only
 //! the comparison with what the contribution declared is mechanical.
 use crate::canon::ClaimSet;
-use crate::contrib::{Section, Src, Stance, Standing};
+use crate::contrib::{Claim, ClaimLine, Section, Src, Stance, Standing};
 use crate::just;
 use crate::pipeline::{check_view, open_view, World};
 use crate::prover::Certifier;
@@ -10,12 +10,14 @@ use loreproof_kernel::syntax::{self, Stmt, Term};
 use serde_json::{json, Value};
 use std::path::Path;
 
+#[allow(clippy::too_many_arguments)]
 pub fn attest(
     st: &Store,
     world: &World,
     n: u32,
     artifact: &str,
-    file: &Path,
+    file: Option<&Path>,
+    telling: Option<&Path>,
     who: &str,
     cont: Option<&str>,
 ) -> Result<(String, Value), String> {
@@ -32,22 +34,91 @@ pub fn attest(
         Section::Artifact { path, stance, .. } if path == artifact => Some(stance.clone()),
         _ => None,
     });
+    let mut s = format!("attestation of entry {n}, artifact {artifact} ({}), by {who}, at head {}\n", art.stance, world.canon.head());
+    let mut rec = json!({
+        "entry": n, "artifact": artifact, "artifact_sha256": art.sha256, "reviewer": who, "assurance": "attested",
+        "head": world.canon.head(),
+        "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical."
+    });
+    if let Some(file) = file {
+        let (text, results, cont) = compare(world, n, stance.as_ref(), c, file, cont)?;
+        s += &text;
+        rec["continuity"] = json!(cont);
+        rec["results"] = json!(results);
+    }
+    // Telling rules (spec 14): the reviewer's verdict on each rule in force, for this artifact.
+    let mut changed = false;
+    if let Some(tf) = telling {
+        let rules = world.canon.tellings_in_force();
+        if rules.is_empty() {
+            return Err("there are no telling rules in force".into());
+        }
+        let text = std::fs::read_to_string(tf).map_err(|e| format!("{}: {e}", tf.display()))?;
+        let bytes =
+            std::fs::read(st.dir.join("log").join(format!("{n:06}")).join("artifacts").join(artifact)).map_err(|e| e.to_string())?;
+        let verdicts = crate::telling::parse_verdicts(&text, &rules, &String::from_utf8_lossy(&bytes))?;
+        let before = crate::telling::latest_verdicts(&world.canon).into_iter().cloned().collect::<Vec<_>>();
+        let mut tj = vec![];
+        for (rule, verdict, quote) in &verdicts {
+            let q = if quote.is_empty() { String::new() } else { format!(": \"{quote}\"") };
+            s += &format!("  telling rule {rule}: {verdict} (attested){q}\n");
+            tj.push(json!({"rule": rule, "verdict": verdict, "quote": quote, "assurance": "attested"}));
+            let was = before.iter().find(|v| v.entry == n && v.artifact == artifact && &v.rule == rule).map(|v| v.verdict.as_str());
+            changed |= (verdict == "broken") != (was == Some("broken"));
+        }
+        if verdicts.iter().any(|v| v.1 == "broken") {
+            s += "  a broken verdict makes the entry stale, with the rule and the quotation as the reason\n";
+        }
+        rec["telling"] = json!(tj);
+        s += "assurance: attested. Whether the artifact honours a rule's meaning is the reviewer's judgement.\n";
+    }
+    let dir = st.dir.join("log").join(format!("{n:06}")).join("attestations");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let k =
+        std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count()
+            + 1;
+    store::write_atomic(&dir.join(format!("{k:03}.json")), store::to_json(&rec).as_bytes())?;
+    if changed {
+        // A recorded verdict is an input to the statuses, so they are recomputed as replay would (spec 14).
+        let mut w = world.clone();
+        w.canon.verdicts = st.telling_verdicts(w.canon.head())?;
+        if w.canon.texts.is_empty() {
+            st.load_texts(&mut w)?;
+        }
+        let w = crate::pipeline::derive(&w)?;
+        let chain = st.read_state()?.chain_sha256;
+        store::write_atomic(&st.dir.join("state.json"), store::state_json(&store::Store::state_file(&w, &chain)).as_bytes())?;
+        let now = w.canon.status(n);
+        s += &format!("entry {n} is now {}\n", now.word());
+    }
+    Ok((s, rec))
+}
+
+/// The blind comparison of extracted claims with what the contribution declared: text, results, continuity.
+fn compare(
+    world: &World,
+    n: u32,
+    stance: Option<&Stance>,
+    c: &crate::contrib::Contribution,
+    file: &Path,
+    cont: Option<&str>,
+) -> Result<(String, Vec<Value>, String), String> {
     let bytes = std::fs::read(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let stmts = syntax::parse_view(&file.display().to_string(), &bytes).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
     let mut facts = vec![];
     for l in stmts {
         match &l.stmt {
             Stmt::Fact(a) if a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) => {
-                facts.push(Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt.clone() })
+                facts.push(Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt.clone(), by: None })
             }
             _ => return Err(format!("{}: the extracted claims are ground facts only", l.at)),
         }
     }
     // What the contribution declared, and where.
-    let (asserted, cont): (Vec<String>, String) = match &stance {
+    let (asserted, cont): (Vec<String>, String) = match stance {
         Some(Stance::InWorld(set)) => {
             let cs = world.canon.claimsets.iter().find(|x| &x.name == set).ok_or(format!("claim set {set} not found"))?;
-            (cs.facts.iter().map(|f| f.text.clone()).collect(), cs.cont.clone())
+            (cs.lines.iter().filter(|l| matches!(l.claim, Claim::Atom(_))).map(|f| format!("{}.", f.text)).collect(), cs.cont.clone())
         }
         _ => {
             let mut a = vec![];
@@ -83,16 +154,18 @@ pub fn attest(
         cont: cont.clone(),
         standing: Standing::Unsettled,
         entities: vec![],
-        facts: base.clone(),
+        lines: base
+            .iter()
+            .filter_map(|f| match &f.stmt {
+                Stmt::Fact(a) => Some(ClaimLine { claim: Claim::Atom(a.clone()), text: a.to_string(), line: f.line, by: None }),
+                _ => None,
+            })
+            .collect(),
     };
     let statuses =
         crate::claims::statuses(&cert, &model, &witness, &probe, &mut None).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
     let mut results = vec![];
-    let mut s = format!(
-        "attestation of entry {n}, artifact {artifact} ({}), by {who}, against {cont} at head {}\n",
-        art.stance,
-        world.canon.head()
-    );
+    let mut s = format!("claims extracted by the reviewer, compared with {cont}:\n");
     for f in &facts {
         let Stmt::Fact(a) = &f.stmt else { continue };
         let atom = a.to_string();
@@ -138,18 +211,7 @@ pub fn attest(
         }));
     }
     s += "assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.\n";
-    let rec = json!({
-        "entry": n, "artifact": artifact, "artifact_sha256": art.sha256, "reviewer": who, "assurance": "attested",
-        "continuity": cont, "head": world.canon.head(), "results": results,
-        "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical."
-    });
-    let dir = st.dir.join("log").join(format!("{n:06}")).join("attestations");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let k =
-        std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count()
-            + 1;
-    store::write_atomic(&dir.join(format!("{k:03}.json")), store::to_json(&rec).as_bytes())?;
-    Ok((s, rec))
+    Ok((s, results, cont))
 }
 
 /// Whether a fact of a derived predicate is derivable in the current canon: `proved` with a certificate, `checked`

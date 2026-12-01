@@ -106,6 +106,7 @@ pub struct QueryOut {
 }
 
 const QNAME: &str = "lp_query_answer";
+const FIND: &str = "lp_find_atom";
 
 /// The bounds of a view and their model's rows for `name`: certain rows, and possible rows that are not certain.
 type Split = (Vec<Vec<String>>, Vec<Vec<String>>);
@@ -123,7 +124,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
     let body = body.trim().trim_end_matches('.');
     let line = format!("constraint {QNAME}({}) :- {body}.", vars.join(","));
     let (_, view) = open_plain(world, cont, &[line])?;
-    let b = Bounds::build(&view, &|n| n == QNAME)?;
+    let b = Bounds::build(&view, &|n| n == QNAME, &|_| false)?;
     let m = b.model()?;
     let (certain, left) = split(&b, &m, QNAME);
     let cert = Certifier::new(&view);
@@ -156,12 +157,48 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
             certificate,
         });
     }
+    // Answers that hold in every admissible completion by a certificate, which may name unknowns (spec 5): found by the
+    // certificate search, which uses declared domains and `before` facts; the domain's size never matters.
+    let mut symbolic: Vec<RAtom> = vec![];
+    if !left.is_empty() {
+        let qp = view.pred(QNAME).ok_or("the query does not resolve")?;
+        let pat = RAtom { pred: qp, args: vec![T::Any; vars.len()] };
+        for (g, c) in cert.instances(&pat, true, "answer", 256) {
+            let row: Vec<String> = g.args.iter().zip(&view.preds[qp].cols).map(|(t, ty)| view.term(*ty, *t)).collect();
+            if certain.contains(&row) {
+                continue;
+            }
+            out.answers.push(Answer {
+                bindings: bind(&row),
+                assurance: "proved".into(),
+                relies_on_absence: vec![],
+                certificate: prove.then_some(c),
+            });
+            symbolic.push(g);
+        }
+    }
+    let covered = |row: &[String]| {
+        symbolic.iter().any(|g| {
+            g.args.iter().zip(row).zip(&view.preds[g.pred].cols).all(|((t, v), ty)| match t {
+                T::Unk(u) => match &view.unks[*u].dom {
+                    loreproof_kernel::check::Dom::Range(lo, hi) => v.parse::<i64>().is_ok_and(|x| *lo <= x && x <= *hi),
+                    loreproof_kernel::check::Dom::Set(es) => view.ent(v).is_some_and(|e| es.contains(&(e as i64))),
+                },
+                t => view.term(*ty, *t) == *v,
+            })
+        })
+    };
+    let left: Vec<&Vec<String>> = left.iter().filter(|r| !covered(r)).collect();
     let mut hangs = BTreeSet::new();
     for (k, row) in left.iter().enumerate() {
-        let c = if k < TRY { ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer")) } else { None };
+        let c = if k < TRY && !row.iter().any(|v| b.is_gap(v)) {
+            ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer"))
+        } else {
+            None
+        };
         match c {
             Some(c) => out.answers.push(Answer {
-                bindings: bind(row),
+                bindings: bind(row.as_slice()),
                 assurance: "proved".into(),
                 relies_on_absence: vec![],
                 certificate: prove.then_some(c),
@@ -305,6 +342,15 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     if let Some(msg) = missing_names(&view, &a, cont) {
         return Ok(Found::Missing(msg));
     }
+    // The atom is written into the view as a kept constraint, so that its values are among the bounds' points.
+    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Unk(_))) {
+        (built, view)
+    } else {
+        open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.")])?
+    };
+    if let Some(msg) = missing_names(&view, &a, cont) {
+        return Ok(Found::Missing(msg));
+    }
     let goal = just::resolve(&view, &a).ok_or("the atom does not fit the vocabulary")?;
     let certifier = Certifier::new(&view);
     let cert = || certifier.search(&goal, false, "goal");
@@ -321,7 +367,7 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
             }
         });
     }
-    let b = Bounds::build(&view, &|_| false)?;
+    let b = Bounds::build(&view, &|n| n == FIND, &|_| false)?;
     let m = b.model()?;
     let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -483,7 +529,7 @@ pub fn why_not_lines(canon: &Canon, built: &Built, view: &View, atom: &str) -> V
     let names: BTreeSet<String> = checks.iter().map(|c| c.2.clone()).collect();
     let sat: Result<(BTreeSet<String>, Option<String>), String> =
         crate::canon::kernel_view(stmts).map_err(|e| format!("{} error: {}", e.code, e.msg)).and_then(|v| {
-            let b = Bounds::build(&v, &|n| names.contains(n))?;
+            let b = Bounds::build(&v, &|n| names.contains(n), &|_| false)?;
             let m = b.model()?;
             Ok((names.iter().filter(|n| !m.facts(&b.upred(n)).is_empty()).cloned().collect(), moment_note(&v, &b, &m, &a)))
         });
@@ -568,7 +614,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         if let Stmt::Entity(e, _) = &s.src.stmt {
             if e == entity {
                 if let Some((file, line)) = built.position(i) {
-                    b.declared.push(report::place(&world.canon, &built, &file, line, 0));
+                    b.declared.push(report::place_attr(&world.canon, &built, &file, line, 0));
                 }
             }
         }
@@ -581,7 +627,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
             b.recorded.push(json!({"fact": text, "stated": stated}));
         }
     }
-    let bnd = Bounds::build(&view, &|_| false)?;
+    let bnd = Bounds::build(&view, &|_| false, &|_| false)?;
     let m = bnd.model()?;
     // Derived facts about the entity, grouped over their last time column.
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -645,7 +691,8 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         b.candidate_of.push(json!({"unknown": u, "sealed": sealed, "still_feasible": feasible}));
     }
     for r in world.derived.claims.iter().filter(|r| r.continuity == cont) {
-        let about: Vec<_> = r.facts.iter().filter(|f| mentions(&args_of(&f.fact))).collect();
+        let about: Vec<_> =
+            r.facts.iter().filter(|f| f.fact.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).any(|w| w == entity)).collect();
         if about.is_empty() {
             continue;
         }

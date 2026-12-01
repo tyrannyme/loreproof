@@ -7,6 +7,8 @@ bell_born | bell_born(sweep_person_0). | B | pending | fact of bell_born, a free
 bell_secret | bell_secret(sweep_secret_0). | A | valid | fact of an existing predicate
 born | born(sweep_person_0, 201). | A | valid | fact of an existing predicate
 cast | cast(sweep_object_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+claim_from | claim_from(sweep_claimset_0, 201). | A | valid | fact of an existing predicate
+claim_until | claim_until(sweep_claimset_0, 201). | A | valid | fact of an existing predicate
 claimset | claimset(sweep_claimset_0). | A | valid | fact of an existing predicate
 culprit | culprit(sweep_event_0, sweep_person_1). | A | valid | fact of an existing predicate
 died | died(sweep_person_0, 201). | A | valid | fact of an existing predicate
@@ -16,6 +18,7 @@ founded | founded(sweep_house_0, sweep_person_1, 202). | A | valid | fact of an 
 happened | happened(sweep_event_0, sweep_place_1, 202). | A | valid | fact of an existing predicate
 heard_from | heard_from(sweep_claimset_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
 holds_belief | holds_belief(sweep_person_0, sweep_claimset_1, 202). | A | valid | fact of an existing predicate
+in_continuity | in_continuity(sweep_continuity_0). | A | rejected | fact of an existing predicate
 joined | joined(sweep_person_0, sweep_faction_1, 202). | A | valid | fact of an existing predicate
 key_of | key_of(sweep_object_0, sweep_office_1). | A | valid | fact of an existing predicate
 left | left(sweep_office_0, sweep_person_1, 202). | A | valid | fact of an existing predicate

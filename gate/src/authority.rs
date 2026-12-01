@@ -3,6 +3,7 @@
 //! "new in the same contribution" test is made against the whole contribution first.
 use crate::canon::Canon;
 use crate::contrib::{Contribution, Section, Src};
+use crate::open::Marking;
 use loreproof_kernel::syntax::{Dom, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,8 +92,13 @@ struct Before {
 
 fn before(canon: &Canon) -> Before {
     let mut b = Before { preds: BTreeMap::new(), sorts: BTreeSet::new(), sealed: BTreeSet::new(), domains: BTreeMap::new() };
-    b.sorts.insert("claimset".into());
-    b.preds.insert("claimset".into(), ("pred claimset(claimset).".into(), false));
+    for l in crate::canon::prelude() {
+        match &l.stmt {
+            Stmt::Sort(x) => _ = b.sorts.insert(x.clone()),
+            Stmt::Pred(p, _, g) => _ = b.preds.insert(p.clone(), (l.stmt.to_string(), *g)),
+            _ => {}
+        }
+    }
     b.preds.insert("before".into(), (String::new(), false));
     for c in canon.cont_names() {
         for i in canon.stmts_in(&c) {
@@ -100,8 +106,8 @@ fn before(canon: &Canon) -> Before {
             match &s.stmt {
                 Stmt::Pred(p, _, g) => _ = b.preds.insert(p.clone(), (s.text.clone(), *g)),
                 Stmt::Sort(x) => _ = b.sorts.insert(x.clone()),
-                Stmt::Unknown(u, _, d, sealed) => {
-                    if *sealed {
+                Stmt::Unknown(u, _, d, _) => {
+                    if Marking::of_stmt(&s.stmt).is_some_and(|m| m.1.protected()) {
                         b.sealed.insert(u.clone());
                     }
                     b.domains.insert(u.clone(), d.clone());
@@ -199,6 +205,9 @@ pub fn free_exemptions<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<St
 pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool) -> Vec<Reason> {
     let b = before(canon);
     let mut out = vec![];
+    // Adopted statements are classed as this contribution's own (spec 7, 13).
+    let expanded = canon.expand_adoptions(c);
+    let c = &expanded;
     // Everything new in this contribution, whatever the order of its statements.
     let mut new_preds: BTreeMap<String, bool> = BTreeMap::new();
     let mut sealed = b.sealed.clone();
@@ -208,8 +217,8 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
             for src in stmts {
                 match &src.stmt {
                     Stmt::Pred(p, _, g) if !b.preds.contains_key(p) => _ = new_preds.insert(p.clone(), *g),
-                    Stmt::Unknown(u, _, d, s) => {
-                        if *s {
+                    Stmt::Unknown(u, _, d, _) => {
+                        if Marking::of_stmt(&src.stmt).is_some_and(|m| m.1.protected()) {
                             sealed.insert(u.clone());
                         }
                         domains.insert(u.clone(), d.clone());
@@ -295,8 +304,11 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
                             None => r(Class::B, src, format!("new predicate {p}")),
                         },
                         Stmt::Entity(..) => r(Class::A, src, "entity declaration"),
-                        Stmt::Unknown(u, _, _, true) => r(Class::B, src, format!("sealed unknown {u}")),
-                        Stmt::Unknown(..) => r(Class::A, src, "unsealed unknown"),
+                        Stmt::Unknown(..) => {
+                            let (u, m) = Marking::of_stmt(&src.stmt).expect("an unknown declaration");
+                            let (class, why) = m.declaration(u);
+                            r(class, src, why)
+                        }
                         Stmt::Fact(a) => {
                             let sl = sealed_in(&a.args);
                             let closed = closures.iter().find(|(p, pat)| **p == a.pred && may_match(pat, &a.args, &domains));
@@ -350,7 +362,57 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
                     retraction(src, "retracts", &mut out, false);
                 }
             }
+            Section::Proposed { stmts, .. } => {
+                for src in stmts {
+                    out.push(r(Class::A, src, "proposed: on record, not canon"));
+                }
+            }
+            Section::Adopts { entry, line } => out.push(Reason {
+                class: Class::B,
+                line: *line,
+                statement: format!("@adopts {entry}"),
+                reason: "adopts a proposal into canon: at least a steward; the adopted statements are classed as this contribution's own"
+                    .into(),
+            }),
+            Section::Telling { name, line, .. } => out.push(Reason {
+                class: Class::C,
+                line: *line,
+                statement: format!("@telling {name}"),
+                reason: if canon.tellings_in_force().iter().any(|t| t.name == *name) {
+                    "changes a telling rule (the owner's)".into()
+                } else {
+                    "adds a telling rule (the owner's)".into()
+                },
+            }),
+            Section::Retire { cont, line } => out.push(Reason {
+                class: Class::C,
+                line: *line,
+                statement: format!("@retire {cont}"),
+                reason: "retires a continuity and its descendants".into(),
+            }),
+            Section::Supersedes { entry, line }
+                if (*entry as usize) <= canon.entries.len()
+                    && canon.proposals.iter().any(|p| p.owner == *entry)
+                    && !canon.stmts.iter().any(|s| s.owner == *entry)
+                    && !canon.tellings.iter().any(|t| t.owner == *entry) =>
+            {
+                let own = party(&canon.entry(*entry).author) == party(author);
+                out.push(Reason {
+                    class: if own { Class::A } else { Class::B },
+                    line: *line,
+                    statement: format!("@supersedes {entry}"),
+                    reason: if own { "withdraws the author's own proposal".into() } else { "withdraws another author's proposal".into() },
+                });
+            }
             Section::Supersedes { entry, line } => {
+                for t in canon.tellings.iter().filter(|t| t.owner == *entry && (*entry as usize) <= canon.entries.len()) {
+                    out.push(Reason {
+                        class: Class::C,
+                        line: *line,
+                        statement: format!("@supersedes {entry}"),
+                        reason: format!("removes the telling rule {} (the owner's)", t.name),
+                    });
+                }
                 let own = (*entry as usize) <= canon.entries.len() && party(&canon.entry(*entry).author) == party(author) && *entry != n;
                 out.push(Reason {
                     class: if own && own_free { Class::A } else { Class::B },

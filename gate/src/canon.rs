@@ -1,14 +1,26 @@
 //! The canon: every statement with the entry that owns it, continuities, exclusions, retractions, claim sets,
 //! expectations and proofs (system spec 2, 3, 4), and the kernel input files of a continuity's view.
-use crate::contrib::{Contribution, Expect, Section, Src, Standing};
+use crate::contrib::{Attr, ClaimLine, Contribution, Expect, Section, Src, Standing};
 use loreproof_kernel::check::{self, View};
 use loreproof_kernel::syntax::{self, Atom, Lit, Located, Pos, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-/// The system prelude (spec 4).
-pub const PRELUDE: [&str; 2] = ["sort claimset.", "pred claimset(claimset)."];
+/// The system prelude (spec 4), in canonical form: claim sets, when they are held, and continuities.
+pub const PRELUDE: [&str; 7] = [
+    "sort claimset.",
+    "pred claimset(claimset).",
+    "pred claim_from(claimset,time).",
+    "pred claim_until(claimset,time).",
+    "constraint claim_until_before_from(S,F,U) :- claim_from(S,F), claim_until(S,U), F > U.",
+    "sort continuity.",
+    "pred in_continuity(continuity).",
+];
+
+/// Messages of the prelude's constraints.
+pub const PRELUDE_MESSAGES: [(&str, &str); 1] =
+    [("claim_until_before_from", "claim set {S} is said to be held from {F} until {U}: it would cease to be held before it began")];
 
 /// A contribution's status (spec 2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
@@ -18,6 +30,8 @@ pub enum Status {
     Stale,
     Quarantined,
     Superseded,
+    /// Every piece of its content is in a retired continuity (spec 4).
+    Retired,
 }
 
 impl Status {
@@ -27,6 +41,7 @@ impl Status {
             Status::Stale => "stale",
             Status::Quarantined => "quarantined",
             Status::Superseded => "superseded",
+            Status::Retired => "retired",
         }
     }
     /// Whether the contribution's statements are in views (spec 4).
@@ -41,6 +56,41 @@ pub struct CStmt {
     pub cont: String,
     pub src: Src,
     pub retracted: Option<u32>,
+    /// The entry whose proposal this statement was adopted from (spec 13).
+    pub adopted_from: Option<u32>,
+}
+
+/// A proposed statement (spec 13): on record, never in a view.
+#[derive(Clone, Debug)]
+pub struct Proposal {
+    pub owner: u32,
+    pub cont: String,
+    pub src: Src,
+    /// The entry that adopted it.
+    pub adopted: Option<u32>,
+}
+
+/// A telling rule (spec 14).
+#[derive(Clone, Debug)]
+pub struct Telling {
+    pub owner: u32,
+    pub name: String,
+    pub text: String,
+    pub forbid: Vec<String>,
+    pub line: usize,
+}
+
+/// A reviewer's recorded verdict on one telling rule for one artifact (spec 14, `attested`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TellingVerdict {
+    pub entry: u32,
+    pub artifact: String,
+    pub rule: String,
+    /// `upheld`, `broken` or `not applicable`.
+    pub verdict: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub quote: String,
+    pub reviewer: String,
 }
 
 #[derive(Clone, Debug)]
@@ -57,7 +107,7 @@ pub struct ClaimSet {
     pub cont: String,
     pub standing: Standing,
     pub entities: Vec<(String, String, usize)>,
-    pub facts: Vec<Src>,
+    pub lines: Vec<ClaimLine>,
 }
 
 #[derive(Clone, Debug)]
@@ -95,6 +145,8 @@ pub struct Entry {
     pub contrib: Contribution,
     pub author: String,
     pub status: Status,
+    /// When its content was decided: its `date:`, else the date it was accepted; empty when not recorded (spec 15).
+    pub date: String,
 }
 
 #[derive(Clone, Debug)]
@@ -102,6 +154,8 @@ pub struct Cont {
     pub name: String,
     pub parent: Option<String>,
     pub owner: u32,
+    /// The entry that retired it (spec 4).
+    pub retired: Option<u32>,
 }
 
 /// A problem found while applying a contribution's structure: line and message.
@@ -124,8 +178,20 @@ pub struct Canon {
     pub claimsets: Vec<ClaimSet>,
     pub expects: Vec<Exp>,
     pub proofs: Vec<ProofFile>,
+    pub proposals: Vec<Proposal>,
+    pub tellings: Vec<Telling>,
+    /// Artifact texts by entry (path, text), loaded when telling rules need them (spec 14).
+    pub texts: BTreeMap<u32, Vec<(String, String)>>,
+    /// Reviewers' verdicts on telling rules, in the order they were recorded.
+    pub verdicts: Vec<TellingVerdict>,
     /// Stored witness per continuity: unknown -> value text.
     pub witness: BTreeMap<String, BTreeMap<String, String>>,
+}
+
+/// The prelude's statements, parsed once.
+pub fn prelude() -> &'static [Located] {
+    static P: OnceLock<Vec<Located>> = OnceLock::new();
+    P.get_or_init(|| syntax::parse_view("system", PRELUDE.join("\n").as_bytes()).expect("the system prelude parses"))
 }
 
 /// Where a statement of a built view came from.
@@ -222,9 +288,51 @@ impl Canon {
         }
         out
     }
-    /// Continuity names, parents before children.
+    /// The continuities that are evaluated (not retired), parents before children.
     pub fn cont_names(&self) -> Vec<String> {
-        self.conts.iter().map(|c| c.name.clone()).collect()
+        self.conts.iter().filter(|c| c.retired.is_none()).map(|c| c.name.clone()).collect()
+    }
+    /// Whether a continuity exists and is retired.
+    pub fn retired(&self, c: &str) -> bool {
+        self.cont(c).is_some_and(|x| x.retired.is_some())
+    }
+    /// Entries with proposals that are still open (not adopted, and the entry neither withdrawn nor out of view),
+    /// with the indices of their statements in `proposals`.
+    pub fn open_proposals(&self) -> BTreeMap<u32, Vec<usize>> {
+        let mut out: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
+        for (i, p) in self.proposals.iter().enumerate() {
+            if p.adopted.is_none() && self.status(p.owner).in_view() {
+                out.entry(p.owner).or_default().push(i);
+            }
+        }
+        out
+    }
+    /// The telling rules in force: of entries in view, the latest declaration of each name.
+    pub fn tellings_in_force(&self) -> Vec<&Telling> {
+        let mut by: BTreeMap<&str, &Telling> = BTreeMap::new();
+        for t in self.tellings.iter().filter(|t| self.status(t.owner).in_view()) {
+            by.insert(&t.name, t);
+        }
+        by.into_values().collect()
+    }
+    /// Who decided a statement and when (spec 15): its `@by`, else its entry's author and date. For an adopted
+    /// statement, the proposal's entry. Returns (name, date, note).
+    pub fn decided(&self, owner: u32, src: &Src, adopted_from: Option<u32>) -> (String, String, String) {
+        if let Some(Attr { name, date, note, .. }) = &src.by {
+            return (name.clone(), date.clone(), note.clone());
+        }
+        let e = self.entry(adopted_from.unwrap_or(owner));
+        (e.author.clone(), e.date.clone(), String::new())
+    }
+    /// "attributed to NAME on DATE" for statement `i` of the canon, with the adoption when there was one.
+    pub fn attribution(&self, i: usize) -> String {
+        let s = &self.stmts[i];
+        let (name, date, _) = self.decided(s.owner, &s.src, s.adopted_from);
+        let mut out = format!("attributed to {name}{}", if date.is_empty() { String::new() } else { format!(" on {date}") });
+        if let Some(p) = s.adopted_from {
+            out += &format!(", proposed in entry {p}, adopted by entry {}", s.owner);
+        }
+        out
     }
     /// Continuities that have `c` in their chain (including `c`).
     pub fn descendants(&self, c: &str) -> Vec<String> {
@@ -280,15 +388,20 @@ impl Canon {
     /// stale contributions are compiled in (except those in `skip`).
     pub fn build(&self, cont: &str, expectations: bool, skip: &BTreeSet<usize>) -> Built {
         let mut b = Built::default();
-        for p in PRELUDE {
-            for l in syntax::parse_view("system", p.as_bytes()).expect("the system prelude parses") {
-                b.add("system", l.stmt, Origin::System);
-            }
+        for l in prelude() {
+            b.add("system", l.stmt.clone(), Origin::System);
         }
         for i in self.claimsets_in(cont) {
             let n = &self.claimsets[i].name;
             b.add("system", Stmt::Entity(n.clone(), "claimset".into()), Origin::Claim(i));
             b.add("system", Stmt::Fact(Atom { pred: "claimset".into(), args: vec![Term::Ent(n.clone())] }), Origin::Claim(i));
+        }
+        // Every continuity is an entity; the view of `cont` says it is in `cont` and in each ancestor (spec 4).
+        for c in &self.conts {
+            b.add("system", Stmt::Entity(c.name.clone(), "continuity".into()), Origin::System);
+        }
+        for c in self.chain(cont) {
+            b.add("system", Stmt::Fact(Atom { pred: "in_continuity".into(), args: vec![Term::Ent(c)] }), Origin::System);
         }
         let mut by_owner: BTreeMap<u32, Vec<usize>> = BTreeMap::new();
         for i in self.stmts_in(cont) {
@@ -329,6 +442,23 @@ impl Canon {
         out
     }
 
+    /// The contribution with each `@adopts N` also given as `@in` sections holding entry `N`'s open proposed
+    /// statements (at the line of the `@adopts`): what classification and the pipeline count as its own (spec 13).
+    pub fn expand_adoptions(&self, c: &Contribution) -> Contribution {
+        let mut x = c.clone();
+        for s in &c.sections {
+            let Section::Adopts { entry, line } = s else { continue };
+            let mut by: BTreeMap<&str, Vec<Src>> = BTreeMap::new();
+            for p in self.proposals.iter().filter(|p| p.owner == *entry && p.adopted.is_none()) {
+                by.entry(&p.cont).or_default().push(Src { line: *line, ..p.src.clone() });
+            }
+            for (cont, stmts) in by {
+                x.sections.push(Section::In { cont: cont.to_string(), stmts, excludes: vec![], line: *line });
+            }
+        }
+        x
+    }
+
     /// The canonical text of every rule and constraint in force (spec 2: hashed into each verdict).
     pub fn rules_text(&self) -> String {
         let mut v: Vec<&str> = self
@@ -346,7 +476,7 @@ impl Canon {
     /// exclusions, claim sets, expectations and proofs. Statuses other than supersession are not touched.
     pub fn apply(&mut self, n: u32, author: &str, c: &Contribution) -> Result<(), Vec<Problem>> {
         let mut probs = vec![];
-        self.entries.push(Entry { n, contrib: c.clone(), author: author.to_string(), status: Status::Active });
+        self.entries.push(Entry { n, contrib: c.clone(), author: author.to_string(), status: Status::Active, date: c.date.clone() });
         // Continuities first, so that later sections may use them whatever their order.
         for s in &c.sections {
             if let Section::Continuity { name, parent, line } = s {
@@ -354,15 +484,38 @@ impl Canon {
                     probs.push(problem(*line, format!("continuity {name} already exists")));
                 } else if self.cont(parent).is_none() {
                     probs.push(problem(*line, format!("parent continuity {parent} does not exist")));
+                } else if self.retired(parent) {
+                    probs.push(problem(*line, format!("parent continuity {parent} is retired: it accepts no contributions")));
                 } else {
-                    self.conts.push(Cont { name: name.clone(), parent: Some(parent.clone()), owner: n });
+                    self.conts.push(Cont { name: name.clone(), parent: Some(parent.clone()), owner: n, retired: None });
+                }
+            }
+        }
+        // Retirements next, so that nothing in this contribution can add to what it retires (spec 4).
+        let mut retiring = false;
+        for s in &c.sections {
+            if let Section::Retire { cont, line } = s {
+                match self.cont(cont) {
+                    None => probs.push(problem(*line, format!("continuity {cont} does not exist"))),
+                    Some(x) if x.parent.is_none() => probs.push(problem(*line, "the trunk cannot be retired")),
+                    Some(x) if x.retired.is_some() => probs.push(problem(*line, format!("continuity {cont} is already retired"))),
+                    Some(_) => {
+                        retiring = true;
+                        for d in self.descendants(cont) {
+                            if let Some(x) = self.conts.iter_mut().find(|x| x.name == d && x.retired.is_none()) {
+                                x.retired = Some(n);
+                            }
+                        }
+                    }
                 }
             }
         }
         let known = |me: &Canon, cont: &str, line: usize, probs: &mut Vec<Problem>| {
-            let ok = me.cont(cont).is_some();
-            if !ok {
+            let ok = me.cont(cont).is_some() && !me.retired(cont);
+            if me.cont(cont).is_none() {
                 probs.push(problem(line, format!("continuity {cont} does not exist")));
+            } else if !ok {
+                probs.push(problem(line, format!("continuity {cont} is retired: it accepts no contributions")));
             }
             ok
         };
@@ -382,8 +535,15 @@ impl Canon {
                     }
                 }
                 Section::Retract { cont, stmts, .. } => {
+                    if self.retired(cont) {
+                        probs.push(problem(
+                            stmts.first().map_or(0, |x| x.line),
+                            format!("continuity {cont} is retired: it accepts no contributions"),
+                        ));
+                        continue;
+                    }
                     for src in stmts {
-                        if PRELUDE.contains(&src.text.as_str()) {
+                        if prelude().iter().any(|l| l.stmt.to_string() == src.text) {
                             probs.push(problem(src.line, "this statement is part of the system prelude, which no contribution can change"));
                             continue;
                         }
@@ -410,25 +570,54 @@ impl Canon {
                     if !known(self, cont, *line, &mut probs) {
                         continue;
                     }
-                    for src in stmts {
-                        let global = matches!(src.stmt, Stmt::Sort(_) | Stmt::Pred(..) | Stmt::Rule(..) | Stmt::Constraint(..));
-                        if global && cont != "trunk" {
-                            probs.push(problem(src.line, "sorts, predicates, rules and constraints belong in trunk"));
-                            continue;
-                        }
-                        if let Stmt::Constraint(name, ..) = &src.stmt {
-                            if name.starts_with("expect_") {
-                                probs.push(problem(src.line, "constraint names starting with expect_ are reserved for expectations"));
-                                continue;
-                            }
-                        }
-                        self.stmts.push(CStmt { owner: n, cont: cont.clone(), src: src.clone(), retracted: None });
+                    for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
+                        self.stmts.push(CStmt { owner: n, cont: cont.clone(), src: src.clone(), retracted: None, adopted_from: None });
                     }
                     for src in excludes {
                         self.excludes.push(Excl { owner: n, cont: cont.clone(), src: src.clone() });
                     }
                 }
-                Section::Claims { set, cont, standing, entities, facts, line } => {
+                Section::Proposed { cont, stmts, line } => {
+                    if !known(self, cont, *line, &mut probs) {
+                        continue;
+                    }
+                    for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
+                        self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None });
+                    }
+                }
+                Section::Adopts { entry, line } => {
+                    if *entry >= n {
+                        probs.push(problem(*line, format!("entry {entry} does not exist yet")));
+                        continue;
+                    }
+                    let st = self.status(*entry);
+                    let open: Vec<usize> = (0..self.proposals.len())
+                        .filter(|&i| self.proposals[i].owner == *entry && self.proposals[i].adopted.is_none())
+                        .collect();
+                    if !st.in_view() {
+                        probs.push(problem(*line, format!("entry {entry} is {}: its proposal no longer stands", st.word())));
+                    } else if open.is_empty() {
+                        probs.push(problem(*line, format!("entry {entry} has no open proposal")));
+                    }
+                    if !st.in_view() || open.is_empty() {
+                        continue;
+                    }
+                    for i in open {
+                        let p = self.proposals[i].clone();
+                        if known(self, &p.cont, *line, &mut probs) {
+                            self.stmts.push(CStmt { owner: n, cont: p.cont, src: p.src, retracted: None, adopted_from: Some(*entry) });
+                            self.proposals[i].adopted = Some(n);
+                        }
+                    }
+                }
+                Section::Telling { name, text, forbid, line } => {
+                    if self.tellings.iter().any(|t| t.owner == n && &t.name == name) {
+                        probs.push(problem(*line, format!("telling rule {name} is declared twice")));
+                        continue;
+                    }
+                    self.tellings.push(Telling { owner: n, name: name.clone(), text: text.clone(), forbid: forbid.clone(), line: *line });
+                }
+                Section::Claims { set, cont, standing, entities, lines, line } => {
                     if !known(self, cont, *line, &mut probs) {
                         continue;
                     }
@@ -443,7 +632,7 @@ impl Canon {
                         cont: cont.clone(),
                         standing: *standing,
                         entities: entities.clone(),
-                        facts: facts.clone(),
+                        lines: lines.clone(),
                     });
                 }
                 Section::Expect { cont, items, line } => {
@@ -480,10 +669,56 @@ impl Canon {
                 probs.push(problem(e.src.line, format!("{} is not in an ancestor of {}, so it cannot be excluded", e.src.text, e.cont)));
             }
         }
+        // Entries whose every piece of content is now in a retired continuity are retired with it (spec 4).
+        if retiring {
+            for o in 1..n {
+                if matches!(self.status(o), Status::Active | Status::Stale) && self.all_retired(o) {
+                    self.entries[o as usize - 1].status = Status::Retired;
+                }
+            }
+        }
         if probs.is_empty() {
             Ok(())
         } else {
             Err(probs)
         }
     }
+
+    /// Whether entry `o` has content in some continuity, all of it in retired ones, and no telling rule.
+    fn all_retired(&self, o: u32) -> bool {
+        let conts: Vec<&str> = self
+            .stmts
+            .iter()
+            .filter(|s| s.owner == o)
+            .map(|s| s.cont.as_str())
+            .chain(self.excludes.iter().filter(|e| e.owner == o).map(|e| e.cont.as_str()))
+            .chain(self.claimsets.iter().filter(|e| e.owner == o).map(|e| e.cont.as_str()))
+            .chain(self.expects.iter().filter(|e| e.owner == o).map(|e| e.cont.as_str()))
+            .chain(self.proofs.iter().filter(|e| e.owner == o).map(|e| e.cont.as_str()))
+            .chain(self.proposals.iter().filter(|e| e.owner == o).map(|e| e.cont.as_str()))
+            .chain(self.conts.iter().filter(|e| e.owner == o).map(|e| e.name.as_str()))
+            .collect();
+        !conts.is_empty() && conts.iter().all(|c| self.retired(c)) && !self.tellings.iter().any(|t| t.owner == o)
+    }
+}
+
+/// Whether a statement may be placed in a continuity (spec 3): global statements only in trunk, and no constraint
+/// named like an expectation.
+fn placeable(cont: &str, src: &Src, probs: &mut Vec<Problem>) -> bool {
+    let global = matches!(src.stmt, Stmt::Sort(_) | Stmt::Pred(..) | Stmt::Rule(..) | Stmt::Constraint(..));
+    if global && cont != "trunk" {
+        probs.push(problem(src.line, "sorts, predicates, rules and constraints belong in trunk"));
+        return false;
+    }
+    if matches!(&src.stmt, Stmt::Fact(a) if a.pred == "in_continuity") {
+        probs.push(problem(src.line, "in_continuity facts are the system's: each continuity's view states its own and its ancestors'"));
+        return false;
+    }
+    if let Stmt::Constraint(name, ..) = &src.stmt {
+        if name.starts_with("expect_") {
+            probs.push(problem(src.line, "constraint names starting with expect_ are reserved for expectations"));
+            return false;
+        }
+    }
+    true
 }
