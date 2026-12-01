@@ -1,0 +1,3 @@
+status violations
+choices ?a_b=1,?ab=2
+violation differ(1,2)

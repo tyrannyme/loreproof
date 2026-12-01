@@ -1,0 +1,4 @@
+pred p(int).
+unknown ?c : int in [1, 2].
+choice ?c : int in [1, 2].
+p(?c).

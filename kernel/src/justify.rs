@@ -1,6 +1,6 @@
 //! Violations, and on request their justifications and flags (spec 3.4). `check` only lists violations; a
 //! `Justifier` builds trees and flags when asked, so their cost is paid only by those who ask.
-use crate::check::{RAtom, RLit, Rule, Val, View, T};
+use crate::check::{RAtom, RLit, Val, View, ON_CHOICE, ON_UNKNOWN, T};
 use crate::eval::Model;
 use crate::syntax::Op;
 use std::collections::{HashMap, HashSet};
@@ -24,12 +24,13 @@ pub enum Node {
     /// A rule instance or the violated constraint: its index in `View::rules` (whose `stmt` gives the statement), the
     /// derived atom, the binding as (variable, value text) sorted by variable, and the body as node indices.
     Rule { rule: usize, atom: RAtom, binding: Vec<(String, String)>, body: Vec<usize> },
-    /// A base fact, and the facts of the view as written (unknowns kept) that the witness maps to it, sorted by text.
+    /// A base fact, and the facts of the view as written (unknowns and choices kept) that the witness and the choice
+    /// assignment map to it, sorted by text.
     Fact { atom: RAtom, sources: Vec<RAtom> },
-    /// A negated atom's pattern found absent, instantiated and as written (binding applied, unknowns kept), and
+    /// A negated atom's pattern found absent, instantiated and as written (binding applied, unknowns and choices kept), and
     /// whether a closure covers it.
     Absent { pattern: RAtom, written: RAtom, closed: bool },
-    /// A guard, instantiated and as written (binding applied, unknowns kept).
+    /// A guard, instantiated and as written (binding applied, unknowns and choices kept).
     Guard { guard: Guard, written: Guard },
     /// A derived atom expanded earlier, by this call or an earlier one of the same `Justifier`.
     Seen { atom: RAtom },
@@ -51,10 +52,11 @@ pub struct Tree {
     pub nodes: Vec<Node>,
 }
 
-/// The two flags of spec 3.4. Open absences are (instantiated, as written) patterns, sorted and unique by the first.
+/// The flags of spec 3.4 and 3.5. Open absences are (instantiated, as written) patterns, sorted and unique by the first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Flags {
     pub witness_dependent: bool,
+    pub choice_dependent: bool,
     pub open_absences: Vec<(RAtom, RAtom)>,
 }
 
@@ -73,20 +75,13 @@ pub fn violations(m: &Model) -> Vec<Violation> {
     out
 }
 
-const DEPENDENT: u8 = 1;
-const OPEN: u8 = 2;
+/// Flag bit of an open absence, beside `ON_UNKNOWN` and `ON_CHOICE`.
+const OPEN: u8 = 4;
 
 /// One literal of a rule instance: a positive atom's (predicate, row), or a leaf node.
 enum Part {
     Kid(usize, u32),
     Leaf(Node),
-}
-
-fn has_unknown(r: &Rule) -> bool {
-    r.body.iter().any(|l| match l {
-        RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(|t| matches!(t, T::Unk(_))),
-        RLit::Guard(a, _, b, _) => a.iter().chain(b).any(|x| matches!(x.1, T::Unk(_))),
-    })
 }
 
 /// Justifies atoms of one model on request. A derived atom expanded by one call of `tree` appears as a `Seen` node in
@@ -97,21 +92,21 @@ pub struct Justifier<'a, 'v> {
     seen: HashSet<(usize, u32)>,
     /// Flag bits of rows already examined by `flags`, for their whole derivation.
     bits: HashMap<(usize, u32), u8>,
-    /// For each predicate: indices of its closures, and of its facts that contain unknowns.
+    /// For each predicate: indices of its closures, and of its facts that contain unknowns or choices.
     closures: Vec<Vec<usize>>,
-    unknown_facts: Vec<Vec<usize>>,
+    symbol_facts: Vec<Vec<usize>>,
 }
 
 impl<'a, 'v> Justifier<'a, 'v> {
     /// A justifier for which nothing has been expanded yet.
     pub fn new(m: &'a Model<'v>) -> Self {
         let view = m.view;
-        let (mut closures, mut unknown_facts) = (vec![vec![]; view.preds.len()], vec![vec![]; view.preds.len()]);
+        let (mut closures, mut symbol_facts) = (vec![vec![]; view.preds.len()], vec![vec![]; view.preds.len()]);
         view.closures.iter().enumerate().for_each(|(i, c)| closures[c.pred].push(i));
-        for (i, f) in view.facts.iter().enumerate().filter(|(_, f)| f.args.iter().any(|t| matches!(t, T::Unk(_)))) {
-            unknown_facts[f.pred].push(i);
+        for (i, f) in view.facts.iter().enumerate().filter(|(_, f)| view.bits(&f.args) != 0) {
+            symbol_facts[f.pred].push(i);
         }
-        Justifier { m, seen: HashSet::new(), bits: HashMap::new(), closures, unknown_facts }
+        Justifier { m, seen: HashSet::new(), bits: HashMap::new(), closures, symbol_facts }
     }
 
     fn fact(&self, pred: usize, row: u32) -> Node {
@@ -142,7 +137,7 @@ impl<'a, 'v> Justifier<'a, 'v> {
         let atom = |a: &RAtom| RAtom { pred: a.pred, args: a.args.iter().map(|&t| term(t)).collect() };
         let side = |s: &[(i64, T)]| s.iter().map(|&(k, t)| (k, term(t))).collect::<Vec<_>>();
         let mut rows = rows.iter();
-        // The view's own rule keeps the unknowns that the witness replaced in the evaluated one.
+        // The view's own rule keeps the unknowns and choices that their values replaced in the evaluated one.
         let parts = rule.body.iter().zip(&written.body).map(|(l, w)| match (l, w) {
             (RLit::Pos(a), _) => Part::Kid(a.pred, *rows.next().expect("one row per positive atom")),
             (RLit::Neg(a), RLit::Neg(w)) => {
@@ -193,14 +188,16 @@ impl<'a, 'v> Justifier<'a, 'v> {
         Tree { nodes }
     }
 
-    /// Whether an absent pattern could be present under another witness (spec 3.4): for a base predicate, a fact with
-    /// an unknown may match it; for a derived one, such a fact belongs to a predicate it depends on.
-    fn could_appear(&self, pat: &RAtom) -> bool {
+    /// Whether an absent pattern could be present under another witness (`ON_UNKNOWN`, spec 3.4) or choice assignment
+    /// (`ON_CHOICE`, spec 3.5): for a base predicate, a fact with an unknown (a choice) may match it; for a derived one,
+    /// such a fact belongs to a predicate it depends on.
+    fn could_appear(&self, pat: &RAtom) -> u8 {
         let view = self.m.view;
         if view.preds[pat.pred].derived {
             return view.uncertain[pat.pred];
         }
-        self.unknown_facts[pat.pred].iter().any(|&f| view.may_match(&view.facts[f], pat))
+        let facts = self.symbol_facts[pat.pred].iter().map(|&f| &view.facts[f]);
+        facts.filter(|f| view.may_match(f, pat)).fold(0, |b, f| b | view.bits(&f.args))
     }
 
     /// The flag bits of a row over its whole derivation, memoized per row: post-order with an explicit stack. The
@@ -212,8 +209,11 @@ impl<'a, 'v> Justifier<'a, 'v> {
                 continue;
             }
             let Some((ri, _, parts)) = self.instance(p, r) else {
-                // A base fact with no source free of unknowns.
-                self.bits.insert((p, r), if self.m.literal(p, r) { 0 } else { DEPENDENT });
+                // A base fact depends on unknowns (choices) when none of its sources is free of them.
+                let (m, view) = (self.m, self.m.view);
+                let sources = m.sources.get(&(p, r)).into_iter().flatten();
+                let all = sources.fold(ON_UNKNOWN | ON_CHOICE, |b, &f| b & view.bits(&view.facts[f].args));
+                self.bits.insert((p, r), if m.literal(p, r) { 0 } else { all });
                 continue;
             };
             if !ready {
@@ -221,12 +221,16 @@ impl<'a, 'v> Justifier<'a, 'v> {
                 todo.extend(parts.iter().filter_map(|x| if let Part::Kid(q, s) = x { Some((*q, *s, false)) } else { None }));
                 continue;
             }
-            let mut b = if has_unknown(&self.m.view.rules[ri]) { DEPENDENT } else { 0 };
+            let view = self.m.view;
+            let mut b = view.rules[ri].body.iter().fold(0, |b, l| match l {
+                RLit::Pos(a) | RLit::Neg(a) => b | view.bits(&a.args),
+                RLit::Guard(x, _, y, _) => b | view.bits(x.iter().chain(y).map(|t| &t.1)),
+            });
             for part in &parts {
                 match part {
                     Part::Kid(q, s) => b |= self.bits[&(*q, *s)],
                     Part::Leaf(Node::Absent { pattern, closed, .. }) => {
-                        b |= if *closed { 0 } else { OPEN } | if self.could_appear(pattern) { DEPENDENT } else { 0 };
+                        b |= if *closed { 0 } else { OPEN } | self.could_appear(pattern);
                     }
                     Part::Leaf(_) => {}
                 }
@@ -256,14 +260,15 @@ impl<'a, 'v> Justifier<'a, 'v> {
         let mut open: Vec<(String, String, RAtom, RAtom)> = open.into_iter().map(|(p, w)| (view.atom(&p), view.atom(&w), p, w)).collect();
         open.sort();
         open.dedup_by(|a, b| a.0 == b.0);
-        Flags { witness_dependent: bits & DEPENDENT != 0, open_absences: open.into_iter().map(|x| (x.2, x.3)).collect() }
+        let open_absences = open.into_iter().map(|x| (x.2, x.3)).collect();
+        Flags { witness_dependent: bits & ON_UNKNOWN != 0, choice_dependent: bits & ON_CHOICE != 0, open_absences }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{check, load_str, DEFAULT_MAX_WORK};
+    use crate::{check, load_str, Checked, DEFAULT_MAX_WORK};
 
     const V: &str = "sort p. entity a : p. entity b : p. entity c : p.\n\
         pred e(p, p). pred t(p, p). pred banned(p). pred knight(p). pred lord(p, int).\n\
@@ -289,7 +294,7 @@ mod tests {
     /// Each violation as (atom, witness_dependent, open absences, tree shape), one justifier for all, in order.
     fn report(src: &str, witness: &str) -> Vec<(String, bool, Vec<String>, String)> {
         let view = load_str(src).unwrap();
-        let (m, vs) = check(&view, Some(("w", witness.as_bytes())), DEFAULT_MAX_WORK).unwrap();
+        let Checked { model: m, violations: vs, .. } = check(&view, Some(("w", witness.as_bytes())), None, DEFAULT_MAX_WORK).unwrap();
         let mut j = Justifier::new(&m);
         vs.iter()
             .map(|v| {
@@ -323,7 +328,7 @@ mod tests {
     #[test]
     fn library_access() {
         let view = load_str(V).unwrap();
-        let (m, vs) = check(&view, Some(("w", b"?x = a.")), DEFAULT_MAX_WORK).unwrap();
+        let Checked { model: m, violations: vs, .. } = check(&view, Some(("w", b"?x = a.")), None, DEFAULT_MAX_WORK).unwrap();
         assert!(m.holds("t", &["a", "c"]));
         assert!(!m.holds("t", &["c", "a"]));
         assert_eq!(m.facts("t").len(), 3);
@@ -348,7 +353,7 @@ mod tests {
         assert_eq!((r[0].0.as_str(), r[0].1), ("a(3)", false));
         assert_eq!((r[1].0.as_str(), r[1].1), ("b(3)", true));
         let view = load_str(src).unwrap();
-        let (m, vs) = check(&view, Some(("w", b"?u = 3.")), DEFAULT_MAX_WORK).unwrap();
+        let Checked { model: m, violations: vs, .. } = check(&view, Some(("w", b"?u = 3.")), None, DEFAULT_MAX_WORK).unwrap();
         let t = Justifier::new(&m).tree(vs[0].pred, vs[0].row);
         let Node::Fact { sources, .. } = &t.nodes[1] else { panic!() };
         assert_eq!(sources.iter().map(|s| view.atom(s)).collect::<Vec<_>>(), ["n(3)", "n(?u)"]);
@@ -402,7 +407,7 @@ mod tests {
         assert!(r[0].1);
         assert_eq!(r[0].3, "big(5)[n(5),5 > 1]");
         let view = load_str(src).unwrap();
-        let (m, vs) = check(&view, Some(("w", b"?c = 1.")), DEFAULT_MAX_WORK).unwrap();
+        let Checked { model: m, violations: vs, .. } = check(&view, Some(("w", b"?c = 1.")), None, DEFAULT_MAX_WORK).unwrap();
         let t = Justifier::new(&m).tree(vs[0].pred, vs[0].row);
         let Node::Guard { written: (l, op, r, e), .. } = &t.nodes[2] else { panic!() };
         assert_eq!(view.guard_text(l, *op, r, *e), "5 > ?c");

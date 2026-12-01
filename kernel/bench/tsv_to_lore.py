@@ -57,8 +57,8 @@ CODES = {
     "own_ancestor": "V6", "unexplained_knowledge": "V7", "unaffiliated_ruler": "V8",
 }
 
-RESERVED = set("sort pred entity unknown closed constraint not in int time guarded sealed proof fact absent "
-               "derive with from using violation qed".split())
+RESERVED = set("sort pred entity unknown choice closed constraint not in int time guarded sealed undecided "
+               "unknowable proof fact absent derive with from using violation qed".split())
 
 
 def rows(path):

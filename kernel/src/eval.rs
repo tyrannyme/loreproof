@@ -46,7 +46,7 @@ pub(crate) struct Rel {
     n: u32,
     data: Vec<Val>,
     idx: Vec<Index>,
-    /// Derived rows: start in `pool` of [rule, body row...]. Base rows: whether a fact without unknowns gave it.
+    /// Derived rows: start in `pool` of [rule, body row...]. Base rows: whether a fact without symbols gave it.
     why: Vec<u32>,
     pool: Vec<u32>,
     literal: Vec<bool>,
@@ -185,7 +185,7 @@ impl Run<'_> {
         match t {
             T::Var(v) => self.env[v],
             T::Const(c) => c,
-            T::Any | T::Unk(_) => unreachable!("evaluated rules are ground"),
+            T::Any | T::Sym(_) => unreachable!("evaluated rules are ground"),
         }
     }
     fn matches(&mut self, acts: &[Act], row: &[Val]) -> bool {
@@ -293,32 +293,32 @@ impl Run<'_> {
 pub struct Model<'v> {
     /// The view.
     pub view: &'v View,
-    /// The witness: the value of each unknown, by index.
-    pub wit: Vec<Val>,
-    /// The view's rules and constraints with the witness applied.
+    /// The witness and the choice assignment: the value of each unknown and choice, by index into `View::syms`.
+    pub vals: Vec<Val>,
+    /// The view's rules and constraints with those values applied.
     pub(crate) rules: Vec<Rule>,
     pub(crate) rels: Vec<Rel>,
-    /// For a base row given by facts with unknowns: those facts, as indices into `View::facts`.
+    /// For a base row given by facts with unknowns or choices: those facts, as indices into `View::facts`.
     pub(crate) sources: HashMap<(usize, u32), Vec<usize>>,
 }
 
-/// Computes the model of a well-formed view under a valid witness, examining at most `max_work` candidate bindings.
-pub fn evaluate<'v>(view: &'v View, wit: Vec<Val>, max_work: u64) -> Result<Model<'v>, Error> {
-    let rules: Vec<Rule> = view.rules.iter().map(|r| ground_rule(r, &wit)).collect();
+/// Computes the model of a well-formed view under a value for each unknown and choice, examining at most `work`
+/// candidate bindings; `work` is decreased by the number examined.
+pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Model<'v>, Error> {
+    let rules: Vec<Rule> = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
     let mut rels: Vec<Rel> = view.preds.iter().map(|p| Rel::new(p.cols.len())).collect();
     let mut sources: HashMap<(usize, u32), Vec<usize>> = HashMap::new();
-    // Facts without unknowns go first, so that a row's `literal` flag records whether one of them gives it.
+    // Facts without symbols go first, so that a row's `literal` flag records whether one of them gives it.
     for literal in [true, false] {
-        for (i, f) in view.facts.iter().enumerate().filter(|(_, f)| literal != f.args.iter().any(|t| matches!(t, T::Unk(_)))) {
+        for (i, f) in view.facts.iter().enumerate().filter(|(_, f)| literal != f.args.iter().any(|t| matches!(t, T::Sym(_)))) {
             let rel = &mut rels[f.pred];
-            let t: Vec<Val> = ground_atom(f, &wit).args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
+            let t: Vec<Val> = ground_atom(f, &vals).args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
             let r = rel.insert(&t).inspect(|_| rel.literal.push(literal)).or_else(|| rel.find(&t)).expect("inserted");
             if !literal {
                 sources.entry((f.pred, r)).or_default().push(i);
             }
         }
     }
-    let mut work = max_work;
     let mut recursive = vec![false; rels.len()];
     for stratum in &view.strata {
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = true);
@@ -357,14 +357,14 @@ pub fn evaluate<'v>(view: &'v View, wit: Vec<Val>, max_work: u64) -> Result<Mode
                     ranges,
                     env: vec![0; rule.vars.len()],
                     rows: vec![0; n],
-                    work,
+                    work: *work,
                     head: vec![],
                     new: Rel::new(rule.head.args.len()),
                     new_rows: vec![],
                 };
                 run.exec()?;
                 let (new, new_rows) = (run.new, run.new_rows);
-                work = run.work;
+                *work = run.work;
                 let rel = &mut rels[rule.head.pred];
                 for i in 0..new.n {
                     if rel.insert(new.row(i)).is_some() {
@@ -383,7 +383,7 @@ pub fn evaluate<'v>(view: &'v View, wit: Vec<Val>, max_work: u64) -> Result<Mode
         }
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = false);
     }
-    Ok(Model { view, wit, rules, rels, sources })
+    Ok(Model { view, vals, rules, rels, sources })
 }
 
 fn npos(r: &Rule) -> usize {
@@ -398,13 +398,17 @@ impl Model<'_> {
         let rule = rel.pool[start] as usize;
         Some((rule, &rel.pool[start + 1..start + 1 + npos(&self.rules[rule])]))
     }
-    /// For a base row: whether some fact of the view without unknowns is exactly this row.
+    /// For a base row: whether some fact of the view without unknowns or choices is exactly this row.
     pub(crate) fn literal(&self, pred: usize, row: u32) -> bool {
         self.rels[pred].literal.get(row as usize).copied().unwrap_or(false)
     }
     /// A row as a ground atom.
     pub(crate) fn atom(&self, pred: usize, row: u32) -> RAtom {
         RAtom { pred, args: self.rels[pred].row(row).iter().map(|&v| T::Const(v)).collect() }
+    }
+    /// The choice assignment the model is under, as (name, value text), bytewise by name (spec 5.2).
+    pub fn choices(&self) -> Vec<(String, String)> {
+        self.view.assignment(&self.vals)
     }
     /// Every fact of the model (not constraints), canonical, sorted bytewise.
     pub fn dump(&self) -> Vec<String> {
@@ -450,7 +454,7 @@ mod tests {
 
     fn model_of(src: &str) -> Vec<String> {
         let v = load_str(src).unwrap();
-        evaluate(&v, vec![], crate::DEFAULT_MAX_WORK).unwrap().dump()
+        evaluate(&v, vec![], &mut { crate::DEFAULT_MAX_WORK }).unwrap().dump()
     }
 
     #[test]
@@ -470,11 +474,11 @@ mod tests {
         // The first guard fails for N = 1, yet the second still overflows: overflow is an error either way.
         let src = "pred n(int). pred r(int). n(1). n(9223372036854775807). r(N) :- n(N), N > 5, N + 1 > 0.";
         let v = load_str(src).unwrap();
-        assert_eq!(evaluate(&v, vec![], crate::DEFAULT_MAX_WORK).err().unwrap().code, "overflow");
+        assert_eq!(evaluate(&v, vec![], &mut { crate::DEFAULT_MAX_WORK }).err().unwrap().code, "overflow");
         let src = "pred n(int). pred r(int). n(1). r(N) :- n(N), N > 5, N + 1 > 0.";
         assert_eq!(model_of(src), ["n(1)"]);
         // A false negated atom does not spare the guard; an unmatched positive atom does.
-        let code = |s: &str| evaluate(&load_str(s).unwrap(), vec![], crate::DEFAULT_MAX_WORK).err().map_or("ok", |e| e.code);
+        let code = |s: &str| evaluate(&load_str(s).unwrap(), vec![], &mut { crate::DEFAULT_MAX_WORK }).err().map_or("ok", |e| e.code);
         let big = "pred n(int). pred m(int). pred r(int). n(9223372036854775807). m(9223372036854775807).";
         assert_eq!(code(&format!("{big} r(N) :- n(N), not m(N), N + 1 > 0.")), "overflow");
         assert_eq!(code(&format!("{big} r(N) :- n(N), m(1), N + 1 > 0.")), "ok");

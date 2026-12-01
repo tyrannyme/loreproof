@@ -1,0 +1,2 @@
+sort s.
+choice ?c : s in {}.

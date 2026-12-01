@@ -1,0 +1,7 @@
+pred n(int). pred m(int).
+unknown ?u : int in [0, 5].
+choice ?c : int in [3, 4].
+n(?u). n(?c). m(?c).
+% Under ?u = 3 and ?c = 3, n(3) has a source free of unknowns (n(?c)) and one free of choices (n(?u)).
+constraint a(N) :- n(N), N = 3.
+constraint b(N) :- m(N), N = 3.

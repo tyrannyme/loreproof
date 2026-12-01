@@ -1,0 +1,1 @@
+{"status": "consistent", "choices": {"?e": "b", "?n": "2"}, "errors": [], "violations": [], "facts": ["p(b)"]}

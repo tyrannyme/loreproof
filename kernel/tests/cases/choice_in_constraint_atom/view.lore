@@ -1,0 +1,4 @@
+sort s. entity a : s. entity b : s.
+pred banned(s). banned(b).
+choice ?e : s in {a, b}.
+constraint chose_banned() :- banned(?e).

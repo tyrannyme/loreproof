@@ -1,7 +1,7 @@
 //! Runs every case in `tests/cases` through `lpk` and compares its output with `expected.txt`.
 //!
-//! A case is a directory with `.lore` files (passed in name order), an optional `witness`, an optional
-//! `proof` (then `verify-proof` runs instead of `check`), optional extra `args` and `expected.txt`. `check`
+//! A case is a directory with `.lore` files (passed in name order), an optional `witness`, an optional `choices`
+//! file, an optional `proof` (then `verify-proof` runs instead of `check`), optional extra `args` and `expected.txt`. `check`
 //! runs with `--dump` when the expected output lists facts or has a JSON `facts` key, and with `--json` when
 //! it starts with `{` (then the whole output must match). Messages are free text (spec 5.2, 5.4), so `error` lines compare by code and `invalid step`
 //! lines up to the step number. The exit status must follow from the output.
@@ -39,8 +39,10 @@ fn corpus() {
             cmd.arg("verify-proof").arg("--proof").arg(case.join("proof"));
         } else {
             cmd.arg("check");
-            if case.join("witness").exists() {
-                cmd.arg("--witness").arg(case.join("witness"));
+            for opt in ["witness", "choices"] {
+                if case.join(opt).exists() {
+                    cmd.arg(format!("--{opt}")).arg(case.join(opt));
+                }
             }
             if want.lines().any(|l| l.starts_with("fact ")) || want.contains("\"facts\": ") {
                 cmd.arg("--dump");
@@ -73,9 +75,13 @@ fn corpus() {
 /// Usage errors print to standard error only and exit with status 2 (spec 5.2).
 #[test]
 fn usage_errors() {
-    let view = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases/ok_empty_view/view.lore");
+    let cases = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/cases");
+    let (view, chosen) = (cases.join("ok_empty_view/view.lore"), cases.join("choices_file_dump"));
     let v = view.to_str().unwrap();
-    let bad: [&[&str]; 8] = [
+    let (cv, cf) = (chosen.join("view.lore"), chosen.join("choices"));
+    let (cv, cf) = (cv.to_str().unwrap(), cf.to_str().unwrap());
+    // `--dump` on a view with choices needs `--choices` (spec 5.2); with it, the case passes in `corpus`.
+    let bad: [&[&str]; 11] = [
         &[],
         &["check"],
         &["frob", v],
@@ -84,6 +90,9 @@ fn usage_errors() {
         &["check", "--proof", v, v],
         &["verify-proof", v],
         &["verify-proof", "--proof", v, "--json", v],
+        &["check", v, "--choices"],
+        &["check", "--dump", cv],
+        &["check", "--dump", "--json", "--witness", cf, cv],
     ];
     for args in bad {
         let out = Command::new(env!("CARGO_BIN_EXE_lpk")).args(args).output().unwrap();

@@ -1,7 +1,7 @@
 //! A justification 200,000 derivations deep is built, walked, printed and dropped without an enlarged stack:
 //! by the library on a test thread (2 MiB of stack by default), and by `lpk` on its main thread.
 use loreproof_kernel::output::check_json;
-use loreproof_kernel::{check, load, Justifier, Node, DEFAULT_MAX_WORK};
+use loreproof_kernel::{check, load, Checked, Justifier, Node, DEFAULT_MAX_WORK};
 use std::process::Command;
 
 const DEPTH: usize = 200_000;
@@ -19,7 +19,7 @@ fn chain() -> String {
 #[test]
 fn deep_derivation_in_the_library() {
     let view = load(&[("chain.lore".into(), chain().into_bytes())]).unwrap();
-    let (model, violations) = check(&view, None, DEFAULT_MAX_WORK).unwrap();
+    let Checked { model, violations, all } = check(&view, None, None, DEFAULT_MAX_WORK).unwrap();
     assert_eq!(violations.len(), 1);
     let why = Justifier::new(&model).tree(violations[0].pred, violations[0].row);
     // The constraint, then reach(200000) down to reach(0): one rule node per derivation, each with a step fact.
@@ -35,7 +35,7 @@ fn deep_derivation_in_the_library() {
     let (p, row) = model.lookup("reach", &[&DEPTH.to_string()]).unwrap();
     let deepest = Justifier::new(&model).tree(p, row);
     assert_eq!(deepest.nodes.len(), why.nodes.len() - 2);
-    let json = check_json(&Ok((model, violations)), false);
+    let json = check_json(&Ok(Checked { model, violations, all }), false);
     assert_eq!(json.matches("\"kind\": \"rule\"").count(), DEPTH + 1);
 }
 

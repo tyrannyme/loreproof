@@ -1,0 +1,6 @@
+pred t(int). pred picked().
+choice ?n : int in [-2, -1].
+t(?n).
+picked() :- t(-2).
+% ?n = -2: picked() holds. ?n = -1: missing() is violated, through the absence of a derived atom.
+constraint missing() :- not picked().

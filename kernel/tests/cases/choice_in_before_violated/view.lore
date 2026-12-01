@@ -1,0 +1,3 @@
+unknown ?u : time in [0, 100].
+choice ?c : time in [10, 20].
+before(?c, ?u, 5).

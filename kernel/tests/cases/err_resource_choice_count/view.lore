@@ -1,0 +1,6 @@
+pred p(int).
+choice ?a : int in [1, 1000].
+choice ?b : int in [1, 1001].
+p(?a). p(?b).
+% The first assignment would violate, but 1,001,000 assignments are too many to start.
+constraint any(X) :- p(X).

@@ -1,0 +1,5 @@
+sort s. entity a : s. entity b : s. entity d : s.
+pred q(s). pred p(s). pred free(s).
+choice ?c : s in {b, d}.
+q(?c). p(a). p(b). closed q(_).
+free(X) :- p(X), not q(X).

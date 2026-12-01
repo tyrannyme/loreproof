@@ -1,0 +1,6 @@
+pred pa(int). pred pb(int).
+choice ?a : int in [1, 3].
+choice ?b : int in [1, 3].
+pa(?a). pb(?b).
+% Only (2, 2), the 5th of 9 assignments, is violated.
+constraint mid(A, B) :- pa(A), pb(B), A = 2, B = 2.

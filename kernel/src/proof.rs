@@ -1,5 +1,6 @@
 //! Proof certificate checking (spec 4). It depends only on parsing, the static checks and this module, never on the
 //! evaluator (`eval`, `justify`): that is the whole trusted base for anything called proved (spec 6).
+//! A choice is treated exactly as an unknown here (spec 2.3): both are `T::Sym`, so "unknown" below covers both.
 use crate::check::{sum, Dom, RAtom, RLit, Rule, Ty, Val, View, T};
 use crate::syntax::{Atom, Op, Proof, Step, Term};
 use std::collections::{HashMap, HashSet};
@@ -43,9 +44,9 @@ fn term(view: &View, t: &Term, ty: Ty, pattern: bool) -> R<T> {
             Some(id) if Ty::Sort(view.ents[id].1) == ty => Ok(T::Const(id as Val)),
             _ => Err(format!("{e} is not an entity of the expected sort")),
         },
-        Term::Unk(u) => match view.unk(u) {
-            Some(k) if view.unks[k].ty == ty => Ok(T::Unk(k)),
-            _ => Err(format!("{u} is not an unknown of the expected type")),
+        Term::Sym(u) => match view.sym(u) {
+            Some(k) if view.syms[k].ty == ty => Ok(T::Sym(k)),
+            _ => Err(format!("{u} is not an unknown or choice of the expected type")),
         },
         Term::Int(n) => Err(format!("{n} is not an entity of the expected sort")),
         Term::Any | Term::Var(_) => Err(format!("{t} cannot appear here")),
@@ -132,7 +133,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
     let mut graph = None;
     let guard_unknowns = || {
         let terms = r.body.iter().flat_map(|l| if let RLit::Guard(x, _, y, _) = l { [&x[..], &y[..]].concat() } else { vec![] });
-        terms.filter_map(|(_, t)| if let T::Unk(u) = sub(t) { Some(u) } else { None }).collect::<Vec<_>>()
+        terms.filter_map(|(_, t)| if let T::Sym(u) = sub(t) { Some(u) } else { None }).collect::<Vec<_>>()
     };
     if inst(&r.head) != *a {
         return Err(format!("the binding does not give {} from the rule at {}", view.atom(a), r.at));
@@ -166,7 +167,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
 
 fn members(view: &View, t: T) -> Vec<Val> {
     match t {
-        T::Unk(u) => match &view.unks[u].dom {
+        T::Sym(u) => match &view.syms[u].dom {
             Dom::Set(s) => s.clone(),
             Dom::Range(..) => vec![],
         },
@@ -192,9 +193,9 @@ impl Graph {
     pub(crate) fn new(view: &View, using: &[RAtom], unknowns: &[usize]) -> Graph {
         let mut node = HashMap::new();
         let mut edges = vec![];
-        let in_facts = using.iter().flat_map(|f| &f.args).filter_map(|t| if let T::Unk(u) = t { Some(*u) } else { None });
+        let in_facts = using.iter().flat_map(|f| &f.args).filter_map(|t| if let T::Sym(u) = t { Some(*u) } else { None });
         for u in unknowns.iter().copied().chain(in_facts) {
-            if let (Dom::Range(lo, hi), false) = (&view.unks[u].dom, node.contains_key(&u)) {
+            if let (Dom::Range(lo, hi), false) = (&view.syms[u].dom, node.contains_key(&u)) {
                 let k = node.len() + 1;
                 node.insert(u, k);
                 edges.push((0, k, i128::from(*hi)));
@@ -205,9 +206,9 @@ impl Graph {
             if let [a, b, T::Const(g)] = f.args[..] {
                 let g = i128::from(g);
                 match (a, b) {
-                    (T::Unk(a), T::Unk(b)) => edges.push((node[&b], node[&a], -g)),
-                    (T::Const(n), T::Unk(b)) => edges.push((node[&b], 0, -g - i128::from(n))),
-                    (T::Unk(a), T::Const(n)) => edges.push((0, node[&a], i128::from(n) - g)),
+                    (T::Sym(a), T::Sym(b)) => edges.push((node[&b], node[&a], -g)),
+                    (T::Const(n), T::Sym(b)) => edges.push((node[&b], 0, -g - i128::from(n))),
+                    (T::Sym(a), T::Const(n)) => edges.push((0, node[&a], i128::from(n) - g)),
                     _ => {}
                 }
             }
@@ -252,7 +253,7 @@ pub(crate) fn certain(view: &View, l: &[(i64, T)], op: Op, r: &[(i64, T)], ent: 
     for (sign, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
         match t {
             T::Const(c) => k += i128::from(sign) * i128::from(c),
-            T::Unk(u) => *coef.entry(u).or_default() += i128::from(sign),
+            T::Sym(u) => *coef.entry(u).or_default() += i128::from(sign),
             _ => unreachable!("instantiated guards hold constants and unknowns"),
         }
     }
@@ -308,7 +309,7 @@ mod tests {
         let v = load_str(&format!("{V} constraint hold() :- {guard}.")).unwrap();
         let RLit::Guard(x, op, y, ent) = &v.rules.last().unwrap().body[0] else { panic!("not a guard") };
         let facts: Vec<RAtom> = using.iter().map(|u| v.facts.iter().find(|f| v.atom(f) == *u).unwrap().clone()).collect();
-        let unknowns: Vec<usize> = x.iter().chain(y).filter_map(|(_, t)| if let T::Unk(u) = t { Some(*u) } else { None }).collect();
+        let unknowns: Vec<usize> = x.iter().chain(y).filter_map(|(_, t)| if let T::Sym(u) = t { Some(*u) } else { None }).collect();
         certain(&v, x, *op, y, *ent, &mut Graph::new(&v, &facts, &unknowns))
     }
 

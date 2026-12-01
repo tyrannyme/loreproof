@@ -1,0 +1,4 @@
+pred p(int).
+choice ?c : int in [1, 2].
+p(?c).
+constraint big(X) :- p(X), X > 2.

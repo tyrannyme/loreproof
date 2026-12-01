@@ -1,0 +1,6 @@
+sort s. entity a : s. entity b : s. entity d : s.
+pred p(s). pred q(s). p(a). closed q(_).
+choice ?c : s in {b, d}.
+q(?c).
+% The domain of ?c excludes a, so q(?c) cannot match the absent q(a).
+constraint c(X) :- p(X), not q(X).

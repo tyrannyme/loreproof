@@ -1,0 +1,5 @@
+proof e ok
+proof g ok
+proof g_without_before invalid step 3: x
+proof l invalid step 2: x
+proof f invalid step 1: x

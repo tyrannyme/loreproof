@@ -1,0 +1,22 @@
+proof e: early(?c).
+  1: fact p(?c).
+  2: derive early(?c) with T = ?c from 1.
+qed.
+proof g: gap(?c, ?u).
+  1: fact p(?c).
+  2: fact p(?u).
+  3: derive gap(?c, ?u) with A = ?c, B = ?u from 1, 2 using before(?c, ?u, 15).
+qed.
+proof g_without_before: gap(?c, ?u).
+  1: fact p(?c).
+  2: fact p(?u).
+  3: derive gap(?c, ?u) with A = ?c, B = ?u from 1, 2.
+qed.
+proof l: late(?c).
+  1: fact p(?c).
+  2: derive late(?c) with T = ?c from 1.
+qed.
+proof f: early(3).
+  1: fact p(3).
+  2: derive early(3) with T = 3 from 1.
+qed.

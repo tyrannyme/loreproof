@@ -1,0 +1,4 @@
+pred n(int). n(9223372036854775806).
+choice ?k : int in [0, 2].
+% No violation for ?k = 0 or 1; ?k = 2 overflows.
+constraint neg(N) :- n(N), N + ?k < 0.

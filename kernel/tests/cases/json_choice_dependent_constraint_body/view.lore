@@ -1,0 +1,3 @@
+pred limit(int). limit(5).
+choice ?d : int in [3, 6].
+constraint under(L) :- limit(L), L < ?d.

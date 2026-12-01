@@ -3,21 +3,21 @@ use crate::Error;
 use std::fmt::{self, Display, Formatter};
 
 /// Words that may not be used as names (spec 2.1).
-const RESERVED: &str = "sort pred entity unknown closed constraint not in int time guarded sealed \
-    proof fact absent derive with from using violation qed";
+const RESERVED: &str = "sort pred entity unknown choice closed constraint not in int time guarded sealed undecided \
+    unknowable proof fact absent derive with from using violation qed";
 
 fn reserved(w: &str) -> bool {
     RESERVED.split_whitespace().any(|r| r == w)
 }
 
-/// A term as written. Unknown names keep their leading `?`.
+/// A term as written. `Sym` is an unknown or a choice (spec 2.3); its name keeps the leading `?`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Term {
     Var(String),
     Any,
     Ent(String),
     Int(i64),
-    Unk(String),
+    Sym(String),
 }
 
 /// An atom as written.
@@ -69,11 +69,36 @@ pub enum Lit {
     Guard(Sum, Op, Sum),
 }
 
-/// The domain of an unknown as written.
+/// The domain of an unknown or a choice as written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dom {
     Range(i64, i64),
     Set(Vec<String>),
+}
+
+/// What a `?` name is declared as (spec 2.3): an unknown, with its optional marking, or a choice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Unknown(Option<Marking>),
+    Choice,
+}
+
+/// The marking of an unknown (spec 2.3): recorded for the layer above, with no effect in the kernel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Marking {
+    Sealed,
+    Undecided,
+    Unknowable,
+}
+
+const MARKINGS: [(&str, Marking); 3] =
+    [("sealed", Marking::Sealed), ("undecided", Marking::Undecided), ("unknowable", Marking::Unknowable)];
+
+impl Marking {
+    /// The marking as written.
+    pub fn text(self) -> &'static str {
+        MARKINGS.iter().find(|m| m.1 == self).map_or("", |m| m.0)
+    }
 }
 
 /// A view statement as written. Types are `int`, `time` or a sort name.
@@ -85,8 +110,8 @@ pub enum Stmt {
     Pred(String, Vec<String>, bool),
     /// `entity e : s.`: name, sort.
     Entity(String, String),
-    /// `unknown ?u : T in D`: name with `?`, type, domain, `sealed`.
-    Unknown(String, String, Dom, bool),
+    /// `unknown ?u : T in D` with an optional marking, or `choice ?c : T in D`: name with `?`, type, domain, kind.
+    Symbol(String, String, Dom, Kind),
     /// `p(a1, ..., an).`
     Fact(Atom),
     /// `head :- body.`
@@ -104,7 +129,7 @@ fn join<X: Display>(xs: &[X], sep: &str) -> String {
 impl Display for Term {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
         match self {
-            Term::Var(s) | Term::Ent(s) | Term::Unk(s) => f.write_str(s),
+            Term::Var(s) | Term::Ent(s) | Term::Sym(s) => f.write_str(s),
             Term::Any => f.write_str("_"),
             Term::Int(n) => write!(f, "{n}"),
         }
@@ -145,13 +170,21 @@ impl Display for Lit {
 /// Canonical text of a statement: one line, atoms as in spec 5.1, single spaces elsewhere. It parses back to the same statement.
 impl Display for Stmt {
     fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        let flag = |on: &bool, w: &str| if *on { format!(" {w}") } else { String::new() };
         match self {
             Stmt::Sort(s) => write!(f, "sort {s}."),
-            Stmt::Pred(p, tys, g) => write!(f, "pred {p}({}){}.", tys.join(","), flag(g, "guarded")),
+            Stmt::Pred(p, tys, g) => write!(f, "pred {p}({}){}.", tys.join(","), if *g { " guarded" } else { "" }),
             Stmt::Entity(e, s) => write!(f, "entity {e} : {s}."),
-            Stmt::Unknown(u, ty, Dom::Range(lo, hi), s) => write!(f, "unknown {u} : {ty} in [{lo},{hi}]{}.", flag(s, "sealed")),
-            Stmt::Unknown(u, ty, Dom::Set(es), s) => write!(f, "unknown {u} : {ty} in {{{}}}{}.", es.join(","), flag(s, "sealed")),
+            Stmt::Symbol(u, ty, dom, kind) => {
+                let dom = match dom {
+                    Dom::Range(lo, hi) => format!("[{lo},{hi}]"),
+                    Dom::Set(es) => format!("{{{}}}", es.join(",")),
+                };
+                let (word, mark) = match kind {
+                    Kind::Choice => ("choice", String::new()),
+                    Kind::Unknown(m) => ("unknown", m.map_or(String::new(), |m| format!(" {}", m.text()))),
+                };
+                write!(f, "{word} {u} : {ty} in {dom}{mark}.")
+            }
             Stmt::Fact(a) => write!(f, "{a}."),
             Stmt::Rule(h, b) => write!(f, "{h} :- {}.", join(b, ", ")),
             Stmt::Constraint(c, vs, b) => write!(f, "constraint {c}({}) :- {}.", vs.join(","), join(b, ", ")),
@@ -317,11 +350,11 @@ impl<'a> P<'a> {
         }
         self.take(K::Ident, "a name")
     }
-    fn unk(&mut self) -> R<String> {
+    fn sym(&mut self) -> R<String> {
         if self.cur.k == K::Unk && reserved(&self.cur.s[1..]) {
-            return Err(self.err("parse", "reserved word used as an unknown name"));
+            return Err(self.err("parse", "reserved word used as an unknown or choice name"));
         }
-        self.take(K::Unk, "an unknown")
+        self.take(K::Unk, "an unknown or a choice")
     }
     /// An integer literal with an optional leading `-`.
     fn int(&mut self) -> R<i64> {
@@ -349,7 +382,7 @@ impl<'a> P<'a> {
                 Term::Any
             }
             K::Ident => Term::Ent(self.name()?),
-            K::Unk => Term::Unk(self.unk()?),
+            K::Unk => Term::Sym(self.sym()?),
             _ => Term::Int(self.int()?),
         })
     }
@@ -425,8 +458,10 @@ impl<'a> P<'a> {
             let n = self.name()?;
             self.expect(":")?;
             Stmt::Entity(n, self.name()?)
-        } else if self.eat("unknown") {
-            let u = self.unk()?;
+        } else if self.is("unknown") || self.is("choice") {
+            let choice = self.is("choice");
+            self.bump();
+            let u = self.sym()?;
             self.expect(":")?;
             let ty = self.ty()?;
             self.expect("in")?;
@@ -443,7 +478,12 @@ impl<'a> P<'a> {
                 self.expect("}")?;
                 Dom::Set(v)
             };
-            Stmt::Unknown(u, ty, dom, self.eat("sealed"))
+            // A choice has no marking; an unknown at most one (spec 2.3). Anything else fails at the `.` expected next.
+            let marking = if choice { None } else { MARKINGS.iter().find(|m| self.is(m.0)).map(|m| m.1) };
+            if marking.is_some() {
+                self.bump();
+            }
+            Stmt::Symbol(u, ty, dom, if choice { Kind::Choice } else { Kind::Unknown(marking) })
         } else if self.eat("closed") {
             Stmt::Closed(self.atom()?)
         } else if self.eat("constraint") {
@@ -468,7 +508,7 @@ fn terms_ok(a: &Atom, var: bool, any: bool, unk: bool) -> bool {
     a.args.iter().all(|t| match t {
         Term::Var(_) => var,
         Term::Any => any,
-        Term::Unk(_) => unk,
+        Term::Sym(_) => unk,
         _ => true,
     })
 }
@@ -478,14 +518,14 @@ fn shape(s: &Stmt) -> Option<&'static str> {
     let body_ok = |b: &[Lit], unk: bool| {
         b.iter().all(|l| match l {
             Lit::Pos(a) | Lit::Neg(a) => terms_ok(a, true, true, unk),
-            Lit::Guard(x, _, y) => unk || x.iter().chain(y).all(|(_, t)| !matches!(t, Term::Unk(_))),
+            Lit::Guard(x, _, y) => unk || x.iter().chain(y).all(|(_, t)| !matches!(t, Term::Sym(_))),
         })
     };
     match s {
-        Stmt::Fact(a) if !terms_ok(a, false, false, true) => Some("a fact holds only entities, integers and unknowns"),
+        Stmt::Fact(a) if !terms_ok(a, false, false, true) => Some("a fact holds only entities, integers, unknowns and choices"),
         Stmt::Closed(a) if !terms_ok(a, false, true, false) => Some("a closure holds only entities, integers and _"),
         Stmt::Rule(h, b) if !terms_ok(h, true, false, false) || !body_ok(b, false) => {
-            Some("rules may not contain unknowns, and rule heads may not contain _")
+            Some("rules may not contain unknowns or choices, and rule heads may not contain _")
         }
         Stmt::Constraint(_, _, b) if !body_ok(b, true) => Some("bad term in constraint body"),
         _ => None,
@@ -507,13 +547,13 @@ pub fn parse_view(file: &str, src: &[u8]) -> Result<Vec<Located>, Error> {
     Ok(out)
 }
 
-/// Parses a witness file into `(unknown, value, line)` entries (spec 3.1).
+/// Parses a witness file, or a choices file of the same form, into `(name, value, line)` entries (spec 3.1, 3.5).
 pub fn parse_witness(file: &str, src: &[u8]) -> Result<Vec<(String, Term, usize)>, Error> {
     let mut p = P::new(file, src);
     let mut out = vec![];
     while p.cur.k != K::End {
         let at = p.cur.line;
-        let u = p.unk()?;
+        let u = p.sym()?;
         p.expect("=")?;
         let v = if p.cur.k == K::Ident { Term::Ent(p.name()?) } else { Term::Int(p.int()?) };
         p.expect(".")?;
@@ -644,6 +684,34 @@ mod tests {
     }
 
     #[test]
+    fn choices_and_markings() {
+        let kind = |src: &str| match &parse_view("t", src.as_bytes()).unwrap()[0].stmt {
+            Stmt::Symbol(_, _, _, k) => *k,
+            s => panic!("{s}"),
+        };
+        assert_eq!(kind("choice ?c : int in [1, 2]."), Kind::Choice);
+        assert_eq!(kind("unknown ?c : int in [1, 2]."), Kind::Unknown(None));
+        for m in [Marking::Sealed, Marking::Undecided, Marking::Unknowable] {
+            assert_eq!(kind(&format!("unknown ?c : s in {{a}} {}.", m.text())), Kind::Unknown(Some(m)));
+            assert_eq!(code(&format!("choice ?c : int in [1, 2] {}.", m.text())), "parse");
+            assert_eq!(code(&format!("unknown ?c : int in [1, 2] {} sealed.", m.text())), "parse");
+        }
+        for w in ["choice", "undecided", "unknowable", "sealed"] {
+            assert_eq!(code(&format!("sort {w}.")), "parse", "{w}");
+            assert_eq!(code(&format!("choice ?{w} : int in [1, 2].")), "parse", "{w}");
+            assert_eq!(code(&format!("p({w}).")), "parse", "{w}");
+        }
+        assert_eq!(code("choice ?c : int in [-3, -1]. choice ?d : time in [0, 9]. choice ?e : s in {a, b}."), "ok");
+        assert_eq!(code("choice ?c : s in {}."), "parse");
+        assert_eq!(code("choice ?c : int in {a}."), "parse");
+        assert_eq!(code("choice ?c : int in [1, 99999999999999999999]."), "overflow");
+        assert_eq!(code("choice c : int in [1, 2]."), "parse");
+        assert_eq!(code("p(X) :- q(X, ?c)."), "parse");
+        assert_eq!(code("closed p(?c)."), "parse");
+        assert_eq!(code("constraint c(X) :- q(X, ?c), X < ?c, not r(?c)."), "ok");
+    }
+
+    #[test]
     fn proof_numbering() {
         let ok = "proof a: p(x).\n 1: fact p(x).\nqed.";
         assert!(parse_proofs("t", ok.as_bytes()).is_ok());
@@ -667,7 +735,9 @@ mod tests {
         let src = "sort s . pred p ( s , int ) guarded . entity a : s . unknown ?u : int in [ -3 , 4 ] sealed .\n\
                    unknown ?e : s in { a } . p ( a , -1 ) . closed p ( _ , 3 ) . pred q ( s ) .\n\
                    q ( X ) :- p ( X , N ) , not p ( X , 0 ) , -2 + N - 1 < 3 , X != a .\n\
-                   constraint c ( X , N ) :- p ( X , N ) , N >= ?u , ?e = X . pred z ( ) . z ( ) .";
+                   constraint c ( X , N ) :- p ( X , N ) , N >= ?u , ?e = X . pred z ( ) . z ( ) .\n\
+                   choice ?c : time in [ 01 , 2 ] . choice ?d : s in { a } . unknown ?v : int in [ 0 , 0 ] undecided .\n\
+                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) .";
         let want = [
             "sort s.",
             "pred p(s,int) guarded.",
@@ -681,6 +751,11 @@ mod tests {
             "constraint c(X,N) :- p(X,N), N >= ?u, ?e = X.",
             "pred z().",
             "z().",
+            "choice ?c : time in [1,2].",
+            "choice ?d : s in {a}.",
+            "unknown ?v : int in [0,0] undecided.",
+            "unknown ?w : s in {a} unknowable.",
+            "p(?d,?c).",
         ];
         let stmts = parse_view("t", src.as_bytes()).unwrap();
         let text: Vec<String> = stmts.iter().map(|l| l.stmt.to_string()).collect();

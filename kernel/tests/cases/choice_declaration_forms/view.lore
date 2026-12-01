@@ -1,0 +1,10 @@
+sort hero. entity ann : hero. entity bo : hero.
+pred age(int). pred at(time). pred lead(hero).
+% Each form of choice declaration; every one of the 3 * 3 * 2 assignments is consistent.
+choice ?n : int in [-1, 1].
+choice ?t : time in [10, 12].
+choice ?h : hero in {bo, ann}.
+age(?n). at(?t). lead(?h).
+constraint too_old(N) :- age(N), N > 1.
+constraint too_late(T) :- at(T), T > 12.
+constraint no_lead() :- lead(X), X != ann, X != bo.

@@ -1,0 +1,8 @@
+pred p(time). pred early(time). pred late(time). pred gap(time, time).
+choice ?c : time in [0, 10].
+unknown ?u : time in [20, 30].
+p(?c). p(?u).
+before(?c, ?u, 15).
+early(T) :- p(T), T < 15.
+late(T) :- p(T), T > 5.
+gap(A, B) :- p(A), p(B), A + 15 <= B.

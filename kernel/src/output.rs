@@ -1,21 +1,26 @@
 //! Text and JSON output of `check` and `verify-proof`, and exit statuses (spec 5).
-use crate::justify::{Justifier, Node, Tree, Violation};
+use crate::justify::{Justifier, Node, Tree};
 use crate::proof::Verdict;
-use crate::{one_line, Error, Model, View};
+use crate::{one_line, Checked, Error, View};
 
-/// What `check` gives: the model and its violations, or an error.
-pub type Checked<'v> = Result<(Model<'v>, Vec<Violation>), Error>;
+type R<'v> = Result<Checked<'v>, Error>;
 
-fn status(r: &Checked) -> &'static str {
+fn status(r: &R) -> &'static str {
     match r {
         Err(_) => "error",
-        Ok((_, vs)) if vs.is_empty() => "consistent",
+        Ok(c) if c.violations.is_empty() => "consistent",
         Ok(_) => "violations",
     }
 }
 
+/// The assignment of the `choices` line (spec 5.2): `None` for a view without choices, empty for `all`.
+fn choices(c: &Checked) -> Option<Vec<(String, String)>> {
+    let a = c.model.choices();
+    (!a.is_empty()).then(|| if c.all { vec![] } else { a })
+}
+
 /// Exit status of `check`: 0 consistent, 1 violations, 2 error.
-pub fn check_exit(r: &Checked) -> i32 {
+pub fn check_exit(r: &R) -> i32 {
     match status(r) {
         "consistent" => 0,
         "violations" => 1,
@@ -24,15 +29,20 @@ pub fn check_exit(r: &Checked) -> i32 {
 }
 
 /// The text output of `check` (spec 5.2), with every fact of the model when `dump` is set.
-pub fn check_text(r: &Checked, dump: bool) -> String {
+pub fn check_text(r: &R, dump: bool) -> String {
     let mut out = format!("status {}\n", status(r));
     match r {
         Err(e) => out += &format!("error {} {}\n", e.code, e.msg),
-        Ok((m, vs)) => {
-            for v in vs {
+        Ok(c) => {
+            match choices(c) {
+                Some(a) if a.is_empty() => out += "choices all\n",
+                Some(a) => out += &format!("choices {}\n", a.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(",")),
+                None => {}
+            }
+            for v in &c.violations {
                 out += &format!("violation {}\n", v.atom);
             }
-            for f in dump.then(|| m.dump()).into_iter().flatten() {
+            for f in dump.then(|| c.model.dump()).into_iter().flatten() {
                 out += &format!("fact {f}\n");
             }
         }
@@ -97,23 +107,32 @@ fn tree(view: &View, t: &Tree, out: &mut String) {
 }
 
 /// The JSON output of `check` (spec 5.3), one object on one line. Justifications share `seen` nodes across the output.
-pub fn check_json(r: &Checked, dump: bool) -> String {
-    let mut out = format!("{{\"status\": {}, \"errors\": ", q(status(r)));
+pub fn check_json(r: &R, dump: bool) -> String {
+    let mut out = format!("{{\"status\": {}, ", q(status(r)));
+    match r.as_ref().ok().and_then(choices) {
+        Some(a) if a.is_empty() => out += "\"choices\": \"all\", ",
+        Some(a) => {
+            out += &format!("\"choices\": {{{}}}, ", a.iter().map(|(k, v)| format!("{}: {}", q(k), q(v))).collect::<Vec<_>>().join(", "))
+        }
+        None => {}
+    }
+    out += "\"errors\": ";
     match r {
         Err(e) => out += &format!("[{{\"code\": {}, \"message\": {}}}], \"violations\": []", q(e.code), q(&e.msg)),
-        Ok((m, vs)) => {
+        Ok(Checked { model: m, violations: vs, .. }) => {
             out += "[], \"violations\": [";
             let mut j = Justifier::new(m);
             for (i, v) in vs.iter().enumerate() {
                 let flags = j.flags(v.pred, v.row);
                 let open = list(flags.open_absences.iter().map(|o| q(&m.view.atom(&o.0))));
                 out += &format!(
-                    "{}{{\"constraint\": {}, \"args\": {}, \"atom\": {}, \"witness_dependent\": {}, \"open_absences\": {open}, \"why\": ",
+                    "{}{{\"constraint\": {}, \"args\": {}, \"atom\": {}, \"witness_dependent\": {}, \"choice_dependent\": {}, \"open_absences\": {open}, \"why\": ",
                     if i > 0 { ", " } else { "" },
                     q(&v.constraint),
                     list(v.args.iter().map(|a| q(a))),
                     q(&v.atom),
                     flags.witness_dependent,
+                    flags.choice_dependent,
                 );
                 tree(m.view, &j.tree(v.pred, v.row), &mut out);
                 out += "}";
@@ -122,7 +141,7 @@ pub fn check_json(r: &Checked, dump: bool) -> String {
         }
     }
     if dump {
-        let facts = if let Ok((m, _)) = r { m.dump() } else { vec![] };
+        let facts = if let Ok(c) = r { c.model.dump() } else { vec![] };
         out += &format!(", \"facts\": {}", list(facts.iter().map(|s| q(s))));
     }
     out + "}\n"

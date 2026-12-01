@@ -1,0 +1,7 @@
+pred p(int). pred q(int).
+% Declared first, but ?a_b comes first bytewise ('_' < 'b'), so ?a_b is the most significant choice.
+choice ?ab : int in [1, 2].
+choice ?a_b : int in [1, 2].
+p(?a_b). q(?ab).
+% Violated by (?a_b, ?ab) = (1, 2) and (2, 1); the first in the order of spec 3.5 is (1, 2).
+constraint differ(X, Y) :- p(X), q(Y), X != Y.

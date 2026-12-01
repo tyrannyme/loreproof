@@ -1,0 +1,4 @@
+pred n(int). n(9223372036854775806).
+choice ?k : int in [0, 2].
+% ?k = 1 violates, so the check stops before ?k = 2, which would overflow.
+constraint grows(N) :- n(N), N + ?k > N.

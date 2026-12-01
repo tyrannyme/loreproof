@@ -1,0 +1,7 @@
+pred p(int).
+unknown ?a : int in [1, 2] sealed.
+unknown ?b : int in [1, 2] undecided.
+unknown ?c : int in [1, 2] unknowable.
+unknown ?d : int in [1, 2].
+p(?a). p(?b). p(?c). p(?d).
+constraint two(X) :- p(X), X = 2.

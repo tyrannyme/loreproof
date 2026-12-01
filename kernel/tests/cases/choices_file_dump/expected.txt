@@ -1,0 +1,6 @@
+status consistent
+choices ?c=3
+fact p(3)
+fact p(5)
+fact q(3)
+fact q(5)

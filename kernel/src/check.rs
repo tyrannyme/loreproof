@@ -1,5 +1,5 @@
 //! Static checks (spec 2.5, 2.6) and the resolved, well-formed view they produce.
-use crate::syntax::{Atom, Dom as SDom, Lit, Located, Op, Pos, Stmt, Sum, Term};
+use crate::syntax::{Atom, Dom as SDom, Kind, Lit, Located, Op, Pos, Stmt, Sum, Term};
 use crate::Error;
 use std::collections::HashMap;
 
@@ -21,13 +21,13 @@ impl Ty {
     }
 }
 
-/// A resolved term: rule variable, `_`, constant of the column's type, or unknown.
+/// A resolved term: rule variable, `_`, constant of the column's type, or symbol (unknown or choice).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum T {
     Var(usize),
     Any,
     Const(Val),
-    Unk(usize),
+    Sym(usize),
 }
 
 /// A resolved atom.
@@ -67,7 +67,7 @@ pub struct Pred {
     pub guarded: bool,
 }
 
-/// The domain of an unknown: an integer range or a set of entity ids.
+/// The domain of an unknown or a choice: an integer range or a set of entity ids, in declaration order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dom {
     Range(Val, Val),
@@ -82,15 +82,50 @@ impl Dom {
             Dom::Set(s) => s.contains(&v),
         }
     }
+    /// The number of values, saturating at `u64::MAX`.
+    pub fn size(&self) -> u64 {
+        match self {
+            Dom::Range(lo, hi) => u64::try_from(i128::from(*hi) - i128::from(*lo) + 1).unwrap_or(u64::MAX),
+            Dom::Set(s) => s.len() as u64,
+        }
+    }
+    /// The values in the order of spec 3.5: integers ascending, entities bytewise by name (that is, by id). Allocates
+    /// `size()` values.
+    pub fn values(&self) -> Vec<Val> {
+        match self {
+            Dom::Range(lo, hi) => (*lo..=*hi).collect(),
+            Dom::Set(s) => {
+                let mut s = s.clone();
+                s.sort_unstable();
+                s
+            }
+        }
+    }
 }
 
-/// A declared unknown; the name keeps its `?`; `sealed` is recorded only.
+/// A declared unknown or choice: a symbol that stands for a value (spec 2.3). The name keeps its `?`.
 #[derive(Clone, Debug)]
-pub struct Unknown {
+pub struct Symbol {
     pub name: String,
     pub ty: Ty,
     pub dom: Dom,
-    pub sealed: bool,
+    pub kind: Kind,
+}
+
+/// Dependency bit: on an unknown (spec 3.4).
+pub const ON_UNKNOWN: u8 = 1;
+/// Dependency bit: on a choice (spec 3.5).
+pub const ON_CHOICE: u8 = 2;
+
+impl Symbol {
+    /// `ON_CHOICE` for a choice, `ON_UNKNOWN` for an unknown.
+    pub fn bit(&self) -> u8 {
+        if self.kind == Kind::Choice {
+            ON_CHOICE
+        } else {
+            ON_UNKNOWN
+        }
+    }
 }
 
 /// A well-formed view: the user's statements as parsed, and their resolved form, which includes the built-ins of spec 2.5.
@@ -105,9 +140,9 @@ pub struct View {
     pub ents: Vec<(String, usize)>,
     /// Predicates and constraints; `RAtom::pred` indexes them.
     pub preds: Vec<Pred>,
-    /// Unknowns; `T::Unk` indexes them.
-    pub unks: Vec<Unknown>,
-    /// Facts as written (constants and unknowns), without duplicates, in first-occurrence order.
+    /// Unknowns and choices, in first-declaration order; `T::Sym` indexes them.
+    pub syms: Vec<Symbol>,
+    /// Facts as written (constants, unknowns and choices), without duplicates, in first-occurrence order.
     pub facts: Vec<RAtom>,
     /// Rules and constraints.
     pub rules: Vec<Rule>,
@@ -116,10 +151,11 @@ pub struct View {
     /// Indices into `rules`, grouped by stratum: one per strongly connected component of the dependency graph, in an
     /// order where every predicate is computed before those that depend on it.
     pub strata: Vec<Vec<usize>>,
-    /// For each predicate: some fact containing an unknown belongs to it or to a base predicate it depends on (spec 3.4).
-    pub uncertain: Vec<bool>,
+    /// For each predicate: `ON_UNKNOWN` when some fact containing an unknown belongs to it or to a base predicate it
+    /// depends on (spec 3.4), and `ON_CHOICE` likewise for a choice (spec 3.5).
+    pub uncertain: Vec<u8>,
     names: HashMap<String, usize>,
-    unk_names: HashMap<String, usize>,
+    sym_names: HashMap<String, usize>,
 }
 
 /// The built-in declarations of spec 2.5.
@@ -158,9 +194,23 @@ impl View {
     pub fn ent(&self, n: &str) -> Option<usize> {
         self.ents.binary_search_by(|e| e.0.as_str().cmp(n)).ok()
     }
-    /// The index of an unknown by name (with its `?`).
-    pub fn unk(&self, n: &str) -> Option<usize> {
-        self.unk_names.get(n).copied()
+    /// The index of an unknown or a choice by name (with its `?`).
+    pub fn sym(&self, n: &str) -> Option<usize> {
+        self.sym_names.get(n).copied()
+    }
+    /// The choices, as indices into `syms`, bytewise by name: the order of spec 3.5.
+    pub fn choices(&self) -> Vec<usize> {
+        let mut c: Vec<usize> = (0..self.syms.len()).filter(|&k| self.syms[k].kind == Kind::Choice).collect();
+        c.sort_by(|&a, &b| self.syms[a].name.cmp(&self.syms[b].name));
+        c
+    }
+    /// The choice assignment within values by symbol index, as (name, value text), bytewise by name (spec 5.2).
+    pub fn assignment(&self, vals: &[Val]) -> Vec<(String, String)> {
+        self.choices().into_iter().map(|c| (self.syms[c].name.clone(), self.val(self.syms[c].ty, vals[c]))).collect()
+    }
+    /// The dependency bits of the symbols among some terms: `ON_UNKNOWN`, `ON_CHOICE`, both or neither.
+    pub fn bits<'a>(&self, terms: impl IntoIterator<Item = &'a T>) -> u8 {
+        terms.into_iter().fold(0, |b, t| if let T::Sym(k) = t { b | self.syms[*k].bit() } else { b })
     }
     fn add_pred(&mut self, p: Pred) {
         self.names.insert(p.name.clone(), self.preds.len());
@@ -184,7 +234,7 @@ impl View {
     pub fn term(&self, ty: Ty, t: T) -> String {
         match t {
             T::Const(v) => self.val(ty, v),
-            T::Unk(u) => self.unks[u].name.clone(),
+            T::Sym(u) => self.syms[u].name.clone(),
             T::Any | T::Var(_) => "_".into(),
         }
     }
@@ -224,7 +274,7 @@ impl View {
             && !f.args.iter().zip(&p.args).any(|(&f, &p)| match (f, p) {
                 (_, T::Any) => false,
                 (T::Const(a), T::Const(b)) => a != b,
-                (T::Const(c), T::Unk(u)) | (T::Unk(u), T::Const(c)) => !self.unks[u].dom.has(c),
+                (T::Const(c), T::Sym(u)) | (T::Sym(u), T::Const(c)) => !self.syms[u].dom.has(c),
                 _ => false,
             })
     }
@@ -241,12 +291,12 @@ impl View {
                 }
                 Ok(T::Const(id as Val))
             }
-            Term::Unk(u) => {
-                let k = self.unk(u).map_or_else(|| fail("name", at, format!("undeclared unknown {u}")), Ok)?;
-                if self.unks[k].ty != ty {
-                    return fail("type", at, format!("unknown {u} has the wrong type"));
+            Term::Sym(u) => {
+                let k = self.sym(u).map_or_else(|| fail("name", at, format!("undeclared unknown or choice {u}")), Ok)?;
+                if self.syms[k].ty != ty {
+                    return fail("type", at, format!("{u} has the wrong type"));
                 }
-                Ok(T::Unk(k))
+                Ok(T::Sym(k))
             }
             Term::Var(x) => {
                 let k = var(vars, x);
@@ -281,9 +331,9 @@ impl View {
                         let k = var(vars, x);
                         Ok((*sign, T::Var(k), vars[k].1))
                     }
-                    Term::Unk(u) => match self.unk(u) {
-                        Some(k) => Ok((*sign, T::Unk(k), Some(self.unks[k].ty))),
-                        None => fail("name", at, format!("undeclared unknown {u}")),
+                    Term::Sym(u) => match self.sym(u) {
+                        Some(k) => Ok((*sign, T::Sym(k), Some(self.syms[k].ty))),
+                        None => fail("name", at, format!("undeclared unknown or choice {u}")),
                     },
                     Term::Int(n) => Ok((*sign, T::Const(*n), Some(Ty::Int))),
                     Term::Ent(e) => match self.ent(e) {
@@ -412,12 +462,12 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
     }
     ents.dedup_by(|a, b| a.0 == b.0);
     v.ents = ents.into_iter().map(|e| (e.0, e.1)).collect();
-    // Unknowns and constraint names.
+    // Unknowns, choices and constraint names. An unknown and a choice of the same name conflict (spec 2.3).
     let mut udecl: Vec<&Stmt> = vec![];
     for (i, l) in stmts.iter().enumerate() {
         match &l.stmt {
-            Stmt::Unknown(u, ty, dom, sealed) => {
-                if let Some(k) = v.unk(u) {
+            Stmt::Symbol(u, ty, dom, kind) => {
+                if let Some(k) = v.sym(u) {
                     if udecl[k] != &l.stmt {
                         return fail("name", &l.at, format!("conflicting declaration of {u}"));
                     }
@@ -438,8 +488,8 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
                         Dom::Set(ids)
                     }
                 };
-                v.unk_names.insert(u.clone(), v.unks.len());
-                v.unks.push(Unknown { name: u.clone(), ty, dom, sealed: *sealed });
+                v.sym_names.insert(u.clone(), v.syms.len());
+                v.syms.push(Symbol { name: u.clone(), ty, dom, kind: *kind });
                 udecl.push(&l.stmt);
             }
             Stmt::Constraint(n, ..) => {
@@ -560,12 +610,13 @@ fn stratify(v: &mut View) -> Result<(), Error> {
         strata[comp[r.head.pred]].push(i);
     }
     // A component's members depend on the same base predicates; components come after those they depend on.
-    let mut uncertain = vec![false; n];
-    for f in v.facts.iter().filter(|f| f.args.iter().any(|t| matches!(t, T::Unk(_)))) {
-        uncertain[f.pred] = true;
+    let mut uncertain = vec![0; n];
+    for f in &v.facts {
+        uncertain[f.pred] |= v.bits(&f.args);
     }
     for rules in &strata {
-        let any = rules.iter().flat_map(|&r| &v.rules[r].body).any(|l| matches!(l, RLit::Pos(a) | RLit::Neg(a) if uncertain[a.pred]));
+        let body = rules.iter().flat_map(|&r| &v.rules[r].body);
+        let any = body.fold(0, |b, l| if let RLit::Pos(a) | RLit::Neg(a) = l { b | uncertain[a.pred] } else { b });
         for &r in rules {
             uncertain[v.rules[r].head.pred] |= any;
         }
@@ -627,14 +678,46 @@ mod tests {
         let v = load_str(&format!("{BASE} pred g(int) guarded. unknown ?u : person in {{bob, ann}} sealed. g(1). g(1).")).unwrap();
         let g = &v.preds[v.pred("g").unwrap()];
         assert!(g.guarded && !v.preds[v.pred("p").unwrap()].guarded);
-        let u = &v.unks[v.unk("?u").unwrap()];
-        assert!(u.sealed);
+        let u = &v.syms[v.sym("?u").unwrap()];
+        assert_eq!(u.kind, crate::Kind::Unknown(Some(crate::Marking::Sealed)));
         assert_eq!(u.dom, crate::check::Dom::Set(vec![1, 0]));
         assert_eq!(v.stmts.len(), 9);
         assert_eq!(v.stmts[8].stmt.to_string(), "g(1).");
         assert_eq!(v.stmts[8].at.to_string(), "t.lore:2");
         fn shareable<X: Send + Sync>(_: &X) {}
         shareable(&v);
+    }
+
+    #[test]
+    fn choices_share_the_symbol_table() {
+        use crate::check::{Dom, ON_CHOICE, ON_UNKNOWN};
+        use crate::{Kind, Marking};
+        assert_eq!(code(&format!("{BASE} unknown ?c : int in [1, 2]. choice ?c : int in [1, 2].")), "name");
+        assert_eq!(code(&format!("{BASE} choice ?c : int in [1, 2]. choice ?c : int in [1, 3].")), "name");
+        assert_eq!(code(&format!("{BASE} unknown ?c : int in [1, 2] undecided. unknown ?c : int in [1, 2].")), "name");
+        assert_eq!(code(&format!("{BASE} choice ?c : int in [1, 2]. choice ?c : int in [01, 2].")), "ok");
+        assert_eq!(code(&format!("{BASE} choice ?c : int in [2, 1].")), "type");
+        assert_eq!(code(&format!("{BASE} choice ?c : person in {{ann, bob, ann}}.")), "type");
+        assert_eq!(code(&format!("{BASE} choice ?c : person in {{ann, carl}}.")), "name");
+        assert_eq!(code(&format!("{BASE} choice ?c : place in {{ann}}.")), "name");
+        assert_eq!(code(&format!("{BASE} choice ?c : int in [1, 2]. p(?c).")), "type");
+        assert_eq!(code(&format!("{BASE} p(?c).")), "name");
+        let src = "unknown ?u : int in [0, 1] unknowable. choice ?b : person in {bob, ann}. choice ?a_ : int in [-1, 1].\n\
+                   pred r(person). pred s(int). pred d(person). q(?b, ?u). r(ann). s(?a_). d(X) :- q(X, _).";
+        let v = load_str(&format!("{BASE} {src}")).unwrap();
+        let names: Vec<&str> = v.choices().into_iter().map(|c| v.syms[c].name.as_str()).collect();
+        assert_eq!(names, ["?a_", "?b"]);
+        let (u, b, a) = (&v.syms[v.sym("?u").unwrap()], &v.syms[v.sym("?b").unwrap()], &v.syms[v.sym("?a_").unwrap()]);
+        assert_eq!((u.kind, b.kind), (Kind::Unknown(Some(Marking::Unknowable)), Kind::Choice));
+        assert_eq!((u.bit(), b.bit()), (ON_UNKNOWN, ON_CHOICE));
+        // Entity values in bytewise order of name, which is the order of ids; integers ascending.
+        assert_eq!((b.dom.values(), b.dom.size()), (vec![0, 1], 2));
+        assert_eq!((a.dom.values(), a.dom.size()), (vec![-1, 0, 1], 3));
+        assert_eq!(Dom::Range(i64::MIN, i64::MAX).size(), u64::MAX);
+        assert_eq!(Dom::Range(i64::MIN + 1, i64::MAX).size(), u64::MAX);
+        assert_eq!(Dom::Range(0, i64::MAX).size(), 1 << 63);
+        let un = |p: &str| v.uncertain[v.pred(p).unwrap()];
+        assert_eq!((un("q"), un("d"), un("r"), un("s")), (ON_UNKNOWN | ON_CHOICE, ON_UNKNOWN | ON_CHOICE, 0, ON_CHOICE));
     }
 
     #[test]

@@ -1,0 +1,6 @@
+sort s. entity zed : s. entity ba : s. entity b_ : s. entity a : s.
+pred p(s).
+% Every value violates; the first in bytewise order of entity name is b_ ('_' < 'a').
+choice ?e : s in {zed, ba, b_}.
+p(?e).
+constraint not_a(X) :- p(X), X != a.

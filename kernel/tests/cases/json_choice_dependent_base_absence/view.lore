@@ -1,0 +1,6 @@
+sort s. entity a : s. entity b : s.
+pred p(s). pred q(s). p(a). closed q(_).
+choice ?c : s in {a, b}.
+q(?c).
+% ?c = a: q(a) holds. ?c = b: c(a) is violated, and q(?c) may match the absent q(a).
+constraint c(X) :- p(X), not q(X).

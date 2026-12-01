@@ -1,0 +1,5 @@
+sort s. entity a : s. entity b : s.
+pred p(s).
+choice ?e : s in {a, b}.
+choice ?n : int in [1, 2].
+p(?e).

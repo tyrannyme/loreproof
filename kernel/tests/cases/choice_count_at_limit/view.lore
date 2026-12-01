@@ -1,0 +1,4 @@
+pred p(int).
+choice ?a : int in [1, 1000000].
+p(?a).
+constraint any(X) :- p(X).

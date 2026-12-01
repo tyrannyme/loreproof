@@ -1,0 +1,4 @@
+pred pick(int).
+choice ?n : int in [1, 5].
+pick(?n).
+constraint three(N) :- pick(N), N = 3.

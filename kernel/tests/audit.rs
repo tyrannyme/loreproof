@@ -1,7 +1,7 @@
 //! Regression tests for the findings of the 1.2 audit, at sizes that would exceed these bounds by far if the old
 //! quadratic or cubic behaviour came back. Each `lpk` run has an address-space cap (`ulimit -v`) and a time bound
 //! generous enough for a debug build.
-use loreproof_kernel::{check, load, verify, Justifier, DEFAULT_MAX_WORK};
+use loreproof_kernel::{check, load, verify, Checked, Justifier, DEFAULT_MAX_WORK};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -112,8 +112,8 @@ fn wide_joins_are_bounded() {
     assert!(t < Duration::from_secs(20), "{t:?}");
     // The budget is a parameter of the library's `check`.
     let view = load(&[("w.lore".into(), wide_join(3).into_bytes())]).unwrap();
-    assert_eq!(check(&view, None, 500).err().map(|e| e.code), Some("resource"));
-    assert!(check(&view, None, DEFAULT_MAX_WORK).is_ok());
+    assert_eq!(check(&view, None, None, 500).err().map(|e| e.code), Some("resource"));
+    assert!(check(&view, None, None, DEFAULT_MAX_WORK).is_ok());
 }
 
 /// 200 guards of one rule instance over a chain of 300 `before` facts share one difference graph.
@@ -168,7 +168,7 @@ fn output_hygiene() {
 #[test]
 fn justifier_sharing() {
     let view = load(&[("c.lore".into(), chain(50).into_bytes())]).unwrap();
-    let (m, vs) = check(&view, None, DEFAULT_MAX_WORK).unwrap();
+    let Checked { model: m, violations: vs, .. } = check(&view, None, None, DEFAULT_MAX_WORK).unwrap();
     let mut shared = Justifier::new(&m);
     let sizes: Vec<usize> = vs.iter().map(|v| shared.tree(v.pred, v.row).nodes.len()).collect();
     // 51 roots, each with one slot for its t atom; t(0) has one body slot, every other t atom two, each expanded once.

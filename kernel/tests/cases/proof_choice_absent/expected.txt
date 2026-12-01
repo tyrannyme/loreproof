@@ -1,0 +1,2 @@
+proof fa ok
+proof fb invalid step 2: x
