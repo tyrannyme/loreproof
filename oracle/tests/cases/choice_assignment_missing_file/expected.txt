@@ -1,2 +1,2 @@
 status error
-error io
+error io missing.choices:1: [Errno 2] No such file or directory: 'missing.choices'

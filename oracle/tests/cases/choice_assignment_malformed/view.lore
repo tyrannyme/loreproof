@@ -1,1 +1,1 @@
-choice ?x:int in [0,1]. unknown ?u:int in [0,1].
+choice ?x:int in [0,1000000]. unknown ?u:int in [0,1].

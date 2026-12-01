@@ -1,0 +1,6 @@
+pred p(int).
+choice ?a : int in [1, 1000].
+choice ?b : int in [1, 1001].
+p(?a). p(?b).
+% 1,001,000 assignments are too many to check every one, but a choices file names one.
+constraint big(X) :- p(X), X > 1000.

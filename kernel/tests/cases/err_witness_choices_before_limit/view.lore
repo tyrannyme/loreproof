@@ -1,0 +1,6 @@
+pred p(int).
+choice ?a : int in [1, 1000].
+choice ?b : int in [1, 1001].
+p(?a). p(?b).
+% Too many assignments, and the choices file misses ?b: the choices file is reported first.
+constraint any(X) :- p(X).

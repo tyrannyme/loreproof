@@ -1,0 +1,5 @@
+pred p(int).
+unknown ?u : int in [1, 2].
+choice ?c : int in [1, 2].
+p(?u). p(?c).
+% The witness misses ?u and the choices file does not parse: the witness is reported first.

@@ -1,2 +1,2 @@
 status error
-error overflow
+error overflow choices:1: integer literal outside signed 64-bit range

@@ -1,0 +1,5 @@
+{
+  "status": "error",
+  "errors": [{"code": "name", "message": "view.lore:3: undeclared predicate undeclared"}],
+  "violations": []
+}

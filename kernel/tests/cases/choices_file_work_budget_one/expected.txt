@@ -1,0 +1,2 @@
+status consistent
+choices ?a=1

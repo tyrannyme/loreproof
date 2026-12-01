@@ -9,7 +9,7 @@ import re
 
 from ref_lpk import (
     Atom, Guard, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, control_character,
-    evaluate, parse_view, read_assignment, read_text, read_witness,
+    evaluate, parse_view, read_check_assignments, read_text,
 )
 
 ERROR_CODES = {"parse", "name", "type", "unsafe", "unstratified", "witness", "overflow", "resource", "io"}
@@ -439,9 +439,7 @@ def validate_output(code, lines, files, witness_file=None, *, choices_file=None,
         text.append(f"error {error['code']}")
     else:
         require(not data["errors"] and bool(violations) == (status == "violations"), "status disagrees with result")
-        witness = read_witness(view, read_text(witness_file), str(witness_file)) if witness_file else read_witness(view)
-        restricted = (read_assignment(view.choices, read_text(choices_file), str(choices_file))
-                      if choices_file is not None else None)
+        witness, restricted = read_check_assignments(view, witness_file, choices_file)
         choices = {}
         if view.choices:
             reported = data["choices"]

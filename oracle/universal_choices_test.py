@@ -54,6 +54,23 @@ def verdict(arguments):
     return code, relevant
 
 
+def check_work_boundary(view, choices):
+    fixture = Path(__file__).resolve().parent / "tests/cases/choice_shared_work_budget/view.lore"
+    view.write_text(fixture.read_text())
+    choices.write_text("?a=0.\n")
+    # The built-in before_violated scan costs one unit per assignment in this view.
+    restriction = ["--choices", str(choices)]
+    cases = [
+        (2, [], (0, ("status consistent", "choices all"))),
+        (0, restriction, (2, ("status error", "error resource"))),
+        (1, restriction, (0, ("status consistent", "choices ?a=0"))),
+    ]
+    for budget, arguments, expected in cases:
+        actual = verdict(["check", "--max-work", str(budget), *arguments, str(view)])
+        if actual != expected:
+            raise AssertionError(f"Work budget {budget}, restricted={bool(arguments)}: expected {expected}, got {actual}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=1)
@@ -66,6 +83,7 @@ def main():
     restricted_checks = 0
     with TemporaryDirectory() as directory:
         view, witness, choices = (Path(directory) / name for name in ("view.lore", "witness", "choices"))
+        check_work_boundary(view, choices)
         command = ["check", "--witness", str(witness), str(view)]
         for case in range(args.cases):
             lore, value, domains = sample(rng)

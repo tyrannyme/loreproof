@@ -1,2 +1,2 @@
 status error
-error overflow
+error overflow view.lore:2: guard sum outside signed 64-bit range

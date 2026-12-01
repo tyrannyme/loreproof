@@ -1,2 +1,2 @@
 status error
-error resource
+error resource <builtin>:1: work budget exceeded

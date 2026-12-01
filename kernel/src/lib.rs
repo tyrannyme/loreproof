@@ -105,8 +105,10 @@ pub fn check<'v>(
         for (j, &c) in order.iter().enumerate() {
             vals[c] = doms[j][at[j]];
         }
-        // An error names the assignment it arose under; the status and code are those of spec 3.5 all the same.
-        let model = eval::evaluate(view, vals.clone(), &mut work).map_err(|e| {
+        // Each assignment evaluated costs one unit of work besides what evaluation counts, so the budget bounds the
+        // enumeration even when no rule does any work (spec 3.5). An error names the assignment it arose under; the
+        // status and code are those of spec 3.5 all the same.
+        let model = budget(&mut work).and_then(|()| eval::evaluate(view, vals.clone(), &mut work)).map_err(|e| {
             if order.is_empty() {
                 return e;
             }
@@ -123,6 +125,12 @@ pub fn check<'v>(
             _ => return Ok(Checked { model, all: violations.is_empty() && choices.is_none(), violations }),
         }
     }
+}
+
+/// Takes the unit of work that an assignment costs (spec 3.5), or fails with `resource` when none is left.
+fn budget(work: &mut u64) -> Result<(), Error> {
+    *work = work.checked_sub(1).ok_or_else(|| Error::new("resource", "work budget exceeded (see --max-work)".into()))?;
+    Ok(())
 }
 
 /// Parses a proof file and verifies each of its proofs against the view, in file order.

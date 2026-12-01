@@ -680,6 +680,15 @@ def read_witness(view, source=None, file="<witness>"):
     return read_assignment(view.unknowns, source, file)
 
 
+def read_check_assignments(view, witness_file, choices_file):
+    witness = read_witness(view, read_text(witness_file), str(witness_file)) if witness_file else read_witness(view)
+    if choices_file is not None:
+        return witness, read_assignment(view.choices, read_text(choices_file), str(choices_file))
+    if prod(domain.size() for domain in view.choices.values()) > MAX_CHOICE_ASSIGNMENTS:
+        raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
+    return witness, None
+
+
 def choice_assignments(choices):
     # Advance the least significant choice first without materializing ranges.
     names = sorted(choices)
@@ -1301,14 +1310,12 @@ def work_limit(text):
 
 
 def check_view(view, witness, restricted, evaluator, *, dump, as_json, max_work):
-    count = prod(domain.size() for domain in view.choices.values())
-    if count > MAX_CHOICE_ASSIGNMENTS:
-        raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
     budget = WorkBudget(max_work)
     assignments = (restricted,) if restricted is not None else choice_assignments(view.choices)
     for assignment in assignments:
         values = witness | assignment
         trace = {} if as_json else None
+        # Each evaluator charges for before_violated even when there are no before facts.
         facts, violations = evaluator(view, values, trace=trace, budget=budget)
         if violations or restricted is not None:
             choices = assignment if view.choices else None
@@ -1341,12 +1348,7 @@ def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
         if args.command == "check":
             if view.choices and args.dump and args.choices is None:
                 check.error("--dump requires --choices for a view with choices")
-            witness = read_witness(
-                view, read_text(args.witness), args.witness
-            ) if args.witness else read_witness(view)
-            restricted = read_assignment(
-                view.choices, read_text(args.choices), args.choices
-            ) if args.choices is not None else None
+            witness, restricted = read_check_assignments(view, args.witness, args.choices)
             status, lines = check_view(
                 view, witness, restricted, evaluator, dump=args.dump, as_json=args.json, max_work=args.max_work,
             )

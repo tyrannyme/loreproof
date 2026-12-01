@@ -1,0 +1,5 @@
+{
+  "status": "error",
+  "errors": [{"code": "resource", "message": "<choices>:1: choice assignment limit exceeded"}],
+  "violations": []
+}

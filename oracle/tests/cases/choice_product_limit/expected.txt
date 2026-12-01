@@ -1,2 +1,2 @@
 status error
-error resource
+error resource <choices>:1: choice assignment limit exceeded

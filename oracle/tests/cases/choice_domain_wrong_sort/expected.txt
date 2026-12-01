@@ -1,2 +1,2 @@
 status error
-error type
+error type view.lore:1: a is not of type s

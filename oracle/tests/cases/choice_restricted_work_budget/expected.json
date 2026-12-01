@@ -1,0 +1,6 @@
+{
+  "status": "error",
+  "errors": [{"code": "resource", "message": "<builtin>:1: work budget exceeded"}],
+  "violations": [],
+  "facts": []
+}

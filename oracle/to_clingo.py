@@ -94,6 +94,7 @@ class Program:
             for rule in rules:
                 self.rule(rule)
         for constraint in self.view.constraints.values():
+            # Translating before_violated charges work even without before facts.
             self.rule(constraint)
         for name, symbol in self.names.items():
             arity = len(self.view.predicates[name]) if symbol.startswith("p") else len(self.view.constraints[name].head.args)

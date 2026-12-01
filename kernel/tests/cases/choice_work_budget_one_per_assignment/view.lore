@@ -1,0 +1,2 @@
+choice ?a : int in [0, 1].
+% No rules: the only work counted is one unit for each of the two assignments.

@@ -1,0 +1,5 @@
+{
+  "status": "error",
+  "errors": [{"code": "witness", "message": "witness:1: invalid assignment ?u = 2"}],
+  "violations": []
+}

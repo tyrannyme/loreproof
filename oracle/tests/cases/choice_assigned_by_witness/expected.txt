@@ -1,2 +1,2 @@
 status error
-error witness
+error witness witness:2: invalid assignment ?x = 0

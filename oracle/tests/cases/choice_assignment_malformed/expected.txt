@@ -1,2 +1,2 @@
 status error
-error parse
+error parse choices:1: expected identifier, found '_'
