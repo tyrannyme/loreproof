@@ -1,12 +1,12 @@
 # Loreproof kernel specification
 
-Version 1.2 (see section 7 for what changed from 1.0 and 1.1). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
+Version 1.3 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
 
 ## 1. What the kernel is
 
 The kernel answers two questions about a *world view*, a flat set of declarations, facts, rules, constraints and closures:
 
-1. **check**: under a given assignment of values to the view's unknowns (the *witness*), which constraints are violated?
+1. **check**: under a given assignment of values to the view's unknowns (the *witness*), and for every possible value of the view's *choices*, which constraints are violated?
 2. **verify-proof**: does a given proof certificate establish its goal for *every* admissible assignment and for every extension of the view by further facts?
 
 Everything else (the contribution log, continuities, subjective claim sets, privilege tiers, searching for a witness, producing proofs, explaining and repairing) lives outside the kernel and is not trusted for these two answers.
@@ -25,7 +25,7 @@ A view is the union of the statements of one or more `.lore` files. Each file mu
 - `nat`: `[0-9]+`. An *integer literal* is a `nat` optionally preceded by `-`. Integers are 64-bit signed; a literal or an arithmetic result outside that range is an error (`overflow`), in view, witness and proof files alike. A negative literal is allowed wherever an integer literal is allowed, except inside a guard, where a `-` directly before a `nat` is a literal sign only on the first addend of a sum and is the subtraction operator elsewhere.
 - `unknown`: `?` followed by an `ident`.
 - Punctuation: `( ) [ ] { } , . : :- + - = != < <= > >=`.
-- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown closed constraint not in int time guarded sealed proof fact absent derive with from using violation qed`.
+- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown choice closed constraint not in int time guarded sealed undecided unknowable proof fact absent derive with from using violation qed`.
 
 ### 2.2 Types
 
@@ -40,13 +40,16 @@ Every statement ends with `.`.
 | Sort | `sort s.` | Sort names are unique. |
 | Predicate | `pred p(T1, ..., Tn).` optionally followed by `guarded` before the `.` | `n >= 0`; zero arity is written `p()`. Predicate names are unique. `guarded` is recorded and has no effect in the kernel. |
 | Entity | `entity e : s.` | Entity names are unique across all sorts. `s` is a declared sort. |
-| Unknown | `unknown ?u : time in [lo, hi].` or `unknown ?u : int in [lo, hi].` or `unknown ?u : s in {e1, ..., ek}.`, each optionally followed by `sealed` before the `.` | `lo <= hi`, both integer literals (a leading `-` is allowed). `k >= 1`, each `ei` an entity of sort `s`, no repeats. Unknown names are unique. `sealed` is recorded and has no effect in the kernel. |
+| Unknown | `unknown ?u : time in [lo, hi].` or `unknown ?u : int in [lo, hi].` or `unknown ?u : s in {e1, ..., ek}.`, each optionally followed by one marking, `sealed`, `undecided` or `unknowable`, before the `.` | `lo <= hi`, both integer literals (a leading `-` is allowed). `k >= 1`, each `ei` an entity of sort `s`, no repeats. The marking is recorded and has no effect in the kernel. |
+| Choice | `choice ?c : time in [lo, hi].` or `choice ?c : int in [lo, hi].` or `choice ?c : s in {e1, ..., ek}.` | The same domain rules as an unknown; no marking. Unknowns and choices share one namespace: a name is declared once, as one or the other. |
 | Fact | `p(a1, ..., an).` | Each `ai` is an entity, an integer literal, or an unknown, of the column's type. `p` must be a *base* predicate. Repeating a fact is allowed and has no effect. |
 | Rule | `p(h1, ..., hn) :- L1, ..., Lk.` | `k >= 1`. Head arguments are variables, entities or integer literals, never `_` and never unknowns. A predicate that is the head of any rule is *derived*; all others are *base*. A derived predicate may not have facts. |
 | Constraint | `constraint c(V1, ..., Vm) :- L1, ..., Lk.` | `m >= 0`, `k >= 1`. The `Vi` are distinct variables. Constraint names are unique and distinct from predicate names. |
 | Closure | `closed p(a1, ..., an).` | `p` is a base predicate. Each `ai` is an entity, an integer literal or `_`. It states that the facts of `p` matching the pattern are completely listed in the view. Closures do not affect `check`. |
 
-Identical duplicate declarations (the same `sort`, `pred`, `entity`, `unknown` or `closed` statement twice, equal in canonical form, so `[01, 2]` and `[1, 2]` are the same domain) are allowed and have no effect. Any other redeclaration of a name is an error, including a second constraint with an existing name even if identical. Sorts, entities, unknowns, and predicates together with constraints, are four separate namespaces.
+Identical duplicate declarations (the same `sort`, `pred`, `entity`, `unknown`, `choice` or `closed` statement twice, equal in canonical form, so `[01, 2]` and `[1, 2]` are the same domain) are allowed and have no effect. Any other redeclaration of a name is an error, including a second constraint with an existing name even if identical. Sorts, entities, unknowns together with choices, and predicates together with constraints, are four separate namespaces.
+
+**Choices are written like unknowns.** A choice is a value that canon does not fix because someone chooses it: a player's decision, the order in which a reader meets two chapters. Wherever this document allows an unknown as a term (in facts, in constraint bodies, in `before` facts, in proofs), a choice is allowed too, and sections 4.2 and 4.3 treat a choice exactly as they treat an unknown. The two differ only in a check (section 3): the witness gives each unknown one value, and the check must hold for every value of each choice.
 
 ### 2.4 Literals
 
@@ -88,11 +91,11 @@ A view is *well-formed* when all of these hold. Otherwise the kernel reports an 
 
 ### 3.1 Witness
 
-A witness file contains statements `?u = v.`, where `v` is an integer literal or an entity. It is *valid* for a view when it assigns every declared unknown exactly once, assigns nothing else, and each value lies in the unknown's declared domain (inside `[lo, hi]`, or one of the listed entities). An invalid witness is an error (`witness`). A witness file that does not parse is a `parse` error; one that cannot be read is `io`. A view with no unknowns needs no witness file.
+A witness file contains statements `?u = v.`, where `v` is an integer literal or an entity. It is *valid* for a view when it assigns every declared unknown exactly once, assigns nothing else (in particular no choice), and each value lies in the unknown's declared domain (inside `[lo, hi]`, or one of the listed entities). An invalid witness is an error (`witness`). A witness file that does not parse is a `parse` error; one that cannot be read is `io`. A view with no unknowns needs no witness file.
 
 ### 3.2 Semantics
 
-Apply the witness to every unknown occurring in facts and in constraint bodies. The result is a ground program. Its meaning is the standard perfect model of a stratified Datalog program: process the strata bottom-up; within a stratum take the least fixpoint of its rules; a negated atom is true when no matching fact exists in the (already complete) lower stratum or among base facts.
+For a view without choices: apply the witness to every unknown occurring in facts and in constraint bodies. The result is a ground program. (Views with choices are covered in 3.5, which reduces them to this case.) Its meaning is the standard perfect model of a stratified Datalog program: process the strata bottom-up; within a stratum take the least fixpoint of its rules; a negated atom is true when no matching fact exists in the (already complete) lower stratum or among base facts.
 
 A **violation** of constraint `c(V1, ..., Vm)` is a tuple of values for `V1..Vm` for which the body is satisfied in that model. Violations are a set: several body matches with the same head tuple are one violation.
 
@@ -100,7 +103,7 @@ The view is **consistent under the witness** when it is well-formed, the witness
 
 ### 3.3 What a consistent check establishes, and what it does not
 
-- It establishes that at least one completion of the unknowns exists in which no constraint is violated. That is the acceptance guarantee.
+- It establishes that at least one completion of the unknowns exists in which no constraint is violated, whatever values the choices take. That is the acceptance guarantee.
 - It does not establish that derived facts hold in every completion, nor that they survive later additions. Those need a proof (section 4).
 
 ### 3.4 Explanations
@@ -117,6 +120,18 @@ Which of several possible derivations is reported is unspecified. The reported o
 A derived atom that was already expanded earlier in the same output, in this violation's tree or in the tree of a violation listed before it, is not expanded again; it appears as a `seen` node (5.3). The whole output therefore has at most one expanded node per distinct derived atom, its size is linear in the size of the model, and implementations must build it without recursion depth proportional to the derivation depth.
 
 Each violation carries two derived flags: `witness_dependent` (the constraint body contains an unknown; or some fact node in its justification has no source free of unknowns, since a fact that is also stated literally holds whatever the witness; or some absent pattern in its justification could be present under another witness. For a pattern of a base predicate that is the case when a fact of the view that contains an unknown may match it, in the sense of 4.2 rule 2. For a pattern of a derived predicate `d` it is the case when any fact of the view that contains an unknown belongs to a base predicate that `d` depends on, directly or through other derived predicates, positively or negatively: a deliberately coarse test, since it ignores the pattern. The justification here means the full derivation, looking through `seen` nodes. The flag is sound in one direction: when it is false, the same violation is reported under every valid witness for which the check completes) and `open_absences` (the list of absent patterns not covered by a closure).
+
+### 3.5 Choices
+
+A *choice assignment* gives every declared choice one value from its domain. For a view with choices, a check means: for the given witness, and **for every choice assignment**, apply both to the facts and constraint bodies and evaluate the resulting ground program as in 3.2. The view is consistent under the witness when no choice assignment yields a violation. One witness must serve every choice assignment: the unknowns are facts of the world that do not bend to what is chosen.
+
+Choice assignments are processed in a fixed order so that two implementations report the same thing: choices are ordered bytewise by name; the values of a numeric choice ascend; the values of an entity-valued choice are ordered bytewise by entity name; assignments are enumerated in lexicographic order of the resulting value tuples, the first choice most significant. The check stops at the first assignment that yields a violation or an error, and reports the violations (or the error) of that assignment only.
+
+The number of choice assignments is the product of the domain sizes. If it exceeds 1,000,000, the check ends with the error `resource` before evaluating anything. The work budget (5.2) is shared across all assignments.
+
+`--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. The status then refers to that assignment alone, and the output says so (5.2). It exists for exploring and explaining; only a check without `--choices` establishes consistency.
+
+Each violation carries a third flag, `choice_dependent`, defined exactly as `witness_dependent` is in 3.4 with "choice" in place of "unknown". When it is false, the same violation is reported under every choice assignment for which the check completes.
 
 ## 4. Proofs
 
@@ -172,14 +187,14 @@ An instantiated guard contains integer literals, entities and unknowns.
 
 ### 4.4 What a valid proof establishes
 
-For every witness that is valid for the view, under which the check completes without error and `before_violated` has no violation, the goal (with the witness applied) is in the model, or is a violation, of the view. The same holds for every view obtained by adding facts, provided no added fact may match a pattern used in an `absent` step and the check of the extended view completes without error. (A proof reasons over exact integers; a check that overflows is an error, never a verdict, so the guarantee is stated only for checks that complete.)
+For every witness that is valid for the view and every choice assignment, under which the check completes without error and `before_violated` has no violation, the goal (with the witness applied) is in the model, or is a violation, of the view. The same holds for every view obtained by adding facts, provided no added fact may match a pattern used in an `absent` step and the check of the extended view completes without error. (A proof reasons over exact integers; a check that overflows is an error, never a verdict, so the guarantee is stated only for checks that complete.)
 
 ## 5. Command line and output
 
 Binary name `lpk`.
 
 ```
-lpk check [--witness FILE] [--dump] [--json] [--max-work N] FILE...
+lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...
 lpk verify-proof --proof FILE FILE...
 ```
 
@@ -196,6 +211,7 @@ Lines, in this order:
 ```
 status consistent | status violations | status error
 error CODE MESSAGE            (only when status is error; exactly one line, for the first defect found)
+choices all | choices ?a=1,?b=x   (only when the view declares a choice and the status is not error; see below)
 violation c(v1,...,vm)        (zero or more, sorted bytewise, no duplicates)
 fact p(a1,...,an)             (only with --dump: every fact of the model, base and derived, witness applied, sorted bytewise, no duplicates)
 ```
@@ -204,7 +220,9 @@ Error codes: `parse`, `name`, `type`, `unsafe`, `unstratified`, `witness`, `over
 
 **Work budget.** Rules are written by contributors, and a rule with many body atoms can demand work exponential in its width. `check` therefore counts candidate bindings examined during evaluation and stops with the error `resource` when the count exceeds the budget: `--max-work N`, default 2,000,000,000. What exactly is counted is implementation-defined, so the budget is a safety limit, not part of the semantics: a view that ends in `resource` has no verdict. Memory use must stay proportional to the size of the model plus the input, not to the number of bindings examined. Static checks and proof checking must take time polynomial of low degree in the input size, and near-linear for stratification. With `status error`, nothing else is printed.
 
-Two implementations agree on an input when their `status` lines are equal and, unless the status is `error`, their `violation` and `fact` lines are equal. For a view with exactly one defect, the `error` code must also be equal. An input on which either implementation reports `resource` is not compared. Usage errors (bad command line) go to standard error with exit status `2` and no output.
+The `choices` line is `choices all` when every choice assignment was checked and none yielded a violation. Otherwise it names the one assignment that the status, the violations and the facts are for: the first violating assignment in the order of 3.5, or the assignment given with `--choices`. Its form is the choices in bytewise order of name, each as `?name=value`, joined by commas without spaces. On a view that declares a choice, `--dump` requires `--choices`; without it the command is a usage error.
+
+Two implementations agree on an input when their `status` and `choices` lines are equal and, unless the status is `error`, their `violation` and `fact` lines are equal. For a view with exactly one defect, the `error` code must also be equal. An input on which either implementation reports `resource` is not compared. Usage errors (bad command line) go to standard error with exit status `2` and no output.
 
 ### 5.3 `check --json` output
 
@@ -212,9 +230,10 @@ One JSON object in place of the text output:
 
 ```
 {"status": "...",
+ "choices": "all" | {"?a": "1", "?b": "x"},      (only when the view declares a choice and the status is not error)
  "errors": [{"code": "...", "message": "..."}],
  "violations": [{"constraint": "c", "args": ["v1", ...], "atom": "c(v1,...)",
-                 "witness_dependent": false, "open_absences": ["p(a,_)"],
+                 "witness_dependent": false, "choice_dependent": false, "open_absences": ["p(a,_)"],
                  "why": NODE}],
  "facts": ["p(a,b)", ...]}            (only with --dump)
 ```
@@ -223,7 +242,7 @@ A `NODE` is one of:
 
 ```
 {"kind": "constraint" | "rule", "atom": "...", "binding": {"X": "a", ...}, "body": [NODE, ...]}
-{"kind": "fact", "atom": "p(a,3)", "sources": ["p(a,?u)"]}
+{"kind": "fact", "atom": "p(a,3)", "sources": ["p(a,?u)"]}      (atoms are shown with the witness and the choice assignment applied; sources as written)
 {"kind": "absent", "pattern": "p(a,_)", "closed": true}
 {"kind": "guard", "text": "3 + 16 <= 20"}
 {"kind": "seen", "atom": "..."}
@@ -242,6 +261,7 @@ One line per proof, in file order: `proof NAME ok` or `proof NAME invalid step N
 - Distinct entity names denote distinct things. Uncertain identity is expressed with an entity-valued unknown over a candidate set.
 - Proofs cannot use absence of a derived predicate, and cannot certify guards that are not difference constraints.
 - The kernel says nothing about whether a witness exists when the given one fails. Finding witnesses is the caller's job.
+- Choices are checked by enumeration, so their domains must be small. One witness must serve every choice assignment; a world in which what is unknown depends on what is chosen needs separate continuities.
 - `verify-proof` depends only on parsing, the static checks and the proof checker, never on the evaluator. That is the whole trusted base for anything called proved.
 - Evaluation is polynomial in the number of facts only for a fixed rule set. Rule width is bounded by the work budget, not by the language.
 
@@ -269,3 +289,8 @@ After an independent audit of the kernel, which found no unsound acceptance and 
 - **Explanations (3.4, 5.3).** Built only for JSON output, and `seen` sharing spans the whole output. Previously one tree per violation, built eagerly, was quadratic on long derivation chains: a 73 KB view needed more than 3.6 GB.
 - **Work budget (5.2).** New error `resource` and `--max-work`, with stated bounds on memory and on the cost of static checks.
 - **Lexical (2.1, 5.2).** Whitespace is defined; error messages are one line. A bare carriage return is an error, after the two implementations were found to disagree on whether it ends a comment.
+
+### From 1.2 to 1.3
+
+- **Choices (2.3, 3.5, 4.4, 5).** A second kind of variable that a check must hold for every value of. Before this, the only variable was the unknown, which needs just one value that breaks nothing, so a player's decision could only be modelled as something canon happened not to know, and a rule that most of the allowed decisions would break was reported as satisfied.
+- **Markings on unknowns (2.3).** `undecided` and `unknowable` join `sealed`. They are recorded for the layer above and have no effect in the kernel.
