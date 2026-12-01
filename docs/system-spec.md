@@ -88,6 +88,7 @@ Directives:
 | `@telling NAME` | `text:` one line; then zero or more `forbid: PHRASE` lines | A rule about how the world is told, not about the world (section 14). |
 | `@by NAME on DATE` | none; may be followed by free text on the same line | Inside an `@in`, `@proposed` or `@claims` section: the statements that follow, up to the next `@by` or the end of the section, were decided by `NAME` on `DATE` (`YYYY-MM-DD`) (section 15). |
 | `@retire C` | none | Retires continuity `C` and its descendants (section 4). |
+| `@proposed-retract C` | Kernel statements | Part of a proposal: statements of `C` that adopting the proposal would retract. Nothing is retracted until then. |
 
 ## 4. Views
 
@@ -113,7 +114,10 @@ Four distinct things, never conflated:
    - `sealed`: left open on purpose, for now. Only the owner may settle it.
    - `unknowable`: canon must never state it ("the game never says whether the angel survives"). No contribution that settles it is accepted at any class, the owner's included. The only way out is to retract the marking first, which is a relaxation the owner must approve on its own, so it cannot happen by oversight.
    An unmarked unknown is simply a value nobody recorded. "Settling" means, for all three, anything after which canon says or relies on what the value is: retracting a fact that mentions the unknown, or its declaration; adding a fact that may match a fact mentioning it (section 7); an expectation whose truth differs between the unknown's feasible values, whoever declared the unknown; and narrowing an entity-valued unknown to a single feasible candidate. Narrowing that leaves two or more candidates is not settling: for a `sealed` unknown it needs a steward, and for an `unknowable` one it is rejected like settling, since each candidate ruled out is something canon was never to state. Changing only the marking (retracting the declaration and declaring the same unknown again with the same type and domain and a different marking, in a contribution that does nothing else to it) is not settling either; it is the relaxation that section 7 puts at class C.
-5. **Choices.** `choice ?c : time in [1, 8].` declares a value that is chosen, not unknown: a player's decision, the order in which two chapters are met. Every constraint and every expectation must hold for every value of every choice (kernel specification 3.5), under one witness. The gate never searches for a "good" value of a choice. A violation that occurs for some values only is reported with the choice assignment it occurs under; choice values are not secrets and are always shown.
+5. **Choices.** `choice ?c : time in [1, 8].` declares a value that is chosen, not unknown: a player's decision, the order in which two chapters are met. Every constraint and every expectation must hold for every reachable combination of choice values (kernel specification 3.5), under one witness. The gate never searches for a "good" value of a choice. Choice values are not secrets and are always shown.
+   - **Dependent choices.** `unreachable NAME(...) :- BODY.` rules out combinations that cannot occur (the hour of a visit that is never made). Because it removes combinations from checking, adding, changing or removing one is a relaxation and belongs to the owner (section 7). Every verdict on a world with such statements says how many combinations are reachable out of how many, and a contribution that leaves none reachable is rejected.
+   - **Reporting.** While the number of combinations is at most 4,096, the gate reports exactly: a violation is described as occurring under every reachable combination, or under the listed ones (the first few, and the count); a read command shows an answer when it holds under every reachable combination, leaves out and counts an answer that holds under some, and does not mention one that holds under none. Above that number it falls back to the kernel's `choice_dependent` flag and says that it did.
+   - **Proof.** A contradiction that arises for particular choice values is `proved` when a certificate is accepted for that combination (kernel specification 4.4), and the report names the combination: "proved under ?t_visit=6".
 6. **Sealed unknowns in detail.** `sealed` marks a deliberate mystery. See section 7 for who may touch it. For a sealed entity-valued unknown, the gate computes, before and after each contribution, which candidates are still feasible (a witness exists with that candidate). A contribution that eliminates a candidate is reported as narrowing the mystery and needs steward approval; one that eliminates every candidate is rejected.
 
 ### Witness search
@@ -138,6 +142,7 @@ A claim set holds what someone in the world believes, says or wrote: a belief, a
 
 - **Non-interference.** Claim-set content is stored beside the view and is never part of any continuity's view. No rule or constraint can read it. There is no lifting mechanism in this version. The only things about a claim set that enter the view are its entity and whatever ordinary facts the author asserts about it (holder, time, source), which are subject to every world constraint like any other fact.
 - **Alleged entities.** Entities declared inside a claim set exist only there. A fact in a continuity that names one is a kernel `name` error.
+- **Derived predicates.** A plain claim line may name a derived predicate. It is `entailed` when the atom holds for every admissible completion, never `refuted`, and otherwise `open`.
 - **Computed status.** For each content fact `f`, against the continuity `C` it lives in, the gate computes and reports:
   - `alleged`: `f` names an entity declared only inside the claim set. Canon has no such thing, so the fact can be neither entailed nor refuted.
   - `entailed`: `f` is in `C`'s model and that does not hang on a witness value. `proved` when a certificate is found; otherwise `checked`, which requires a justification that is not `witness_dependent`.
@@ -184,7 +189,8 @@ The gate computes each contribution's **class** from its content. The author can
 - any change to the system prelude;
 - retiring a continuity;
 - adding, changing or removing a telling rule (section 14);
-- retracting an `unknowable` marking.
+- retracting an `unknowable` marking;
+- adding, changing or removing an `unreachable` statement.
 
 Settling an `unknowable` unknown is rejected at every class.
 
@@ -269,7 +275,7 @@ loreproof replay WORLD                       rebuild and re-verify from the log
 
 A bible grows by suggestions that are accepted, changed or discarded. A proposal is a set of statements that is on record and not canon.
 
-- `@proposed C` statements are stored beside the view, like claim-set content, and never enter it. No rule, constraint or expectation can read them.
+- `@proposed C` statements are stored beside the view, like claim-set content, and never enter it. No rule, constraint or expectation can read them. A proposal may also propose removals with `@proposed-retract C`; its status is computed for the additions and removals together, and adopting it is then a revision (section 9).
 - For each proposal the gate computes, and recomputes whenever canon changes, whether adopting it now would be accepted: `adoptable`, or `conflicts` with the violations it would cause, shown as for a rejected contribution. `loreproof proposals` lists them. A proposal that conflicts is still accepted as a proposal; that it conflicts is the information.
 - A proposal is adopted by a contribution with `@adopts N`, which goes through the gate like any other with the adopted statements counted as its own, and needs at least a steward. Adopted statements keep the provenance of the proposal (who proposed, when) and gain that of the adoption. A contribution may also `@supersedes N` a proposal to withdraw it.
 
@@ -279,7 +285,7 @@ Some rules are about the telling, not the world: nobody in any text says a certa
 
 - A telling rule has a name, one line of text, and optionally phrases that no artifact may contain. Telling rules are global, like rules, and belong to the owner (class C).
 - **Mechanical layer (`checked`).** At submission the gate searches every artifact of the contribution for each forbidden phrase, case-insensitively and on word boundaries. A match rejects the contribution, quoting the line. This establishes only that the text does not contain the phrase.
-- **Judgement layer (`attested`).** `attest --telling FILE` records a reviewer's verdict on each telling rule for one artifact: `upheld`, `broken` (with the sentence quoted) or `not applicable`. The file has one line per rule in force, `NAME: upheld`, `NAME: broken "QUOTATION"` or `NAME: not applicable`; every rule in force must be judged, and a quotation must occur in the artifact. A `broken` verdict makes the entry `stale`, with the rule and the quotation as the reason.
+- **Judgement layer (`attested`).** `attest --telling FILE` records a reviewer's verdict on each telling rule for one artifact: `upheld`, `broken` (with the sentence quoted) or `not applicable`. A reviewer may not attest an artifact of an entry they wrote (identities are compared by name, as in section 7). A `broken` verdict stands until the entry is superseded or a steward or the owner records an overruling verdict; another reviewer's `upheld` does not clear it. The file has one line per rule in force, `NAME: upheld`, `NAME: broken "QUOTATION"` or `NAME: not applicable`; every rule in force must be judged, and a quotation must occur in the artifact. A `broken` verdict makes the entry `stale`, with the rule and the quotation as the reason.
 - A new telling rule that existing artifacts break is accepted with the owner's approval and makes those entries `stale`; their facts stay in canon, since nothing is wrong with the world they describe.
 
 ## 15. Provenance
