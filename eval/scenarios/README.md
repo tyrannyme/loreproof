@@ -8,7 +8,7 @@ author does not read `gate/`, `kernel/` or `oracle/`.
 | Sequence | Where | Scenarios | Rows | Specification |
 |---|---|---|---|---|
 | 1 | `NN-slug/` (or `NNx-slug/`) here | 82 | 85 (3 pairs run in both orders) | kernel 1.2 and the system specification of its time |
-| 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands |
+| 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3 and the current system specification: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands (rows the specification changed carry a `corrected` line) |
 
 Each sequence applies its directories in numeric order. Sequence 2 starts again from genesis, not from
 the end of sequence 1, so that its expectations can be derived from genesis and the earlier scenarios
@@ -64,8 +64,7 @@ step: run CMD ARGS...                         any command on the world: `lorepro
 ```
 
 A `--telling` file has one line per telling rule in force: `RULE: upheld`, `RULE: not applicable`
-or `RULE: broken "QUOTED SENTENCE"`. No document specifies this format; it is the one the program
-accepts (see FINDINGS).
+or `RULE: broken "QUOTED SENTENCE"` (system specification, section 14).
 
 Pairs (`kind: pair`) declare `a: FILE --as ID` and `b: FILE --as ID`; each `order: ab` or
 `order: ba` line forks the world as it is when the scenario is reached, and the steps after it
@@ -116,7 +115,7 @@ that scenario `NN` created.
 
 ```sh
 cargo build --release
-python3 eval/run_scenarios.py                          # target/release/loreproof, both sequences
+python3 eval/run_scenarios.py                          # target/release/loreproof, both sequences, about 5 minutes
 python3 eval/run_scenarios.py --bin PATH --out runs/eval-current
 python3 eval/run_scenarios.py --sequence 2 --concurrency no    # sequence 2 alone, about 4 minutes
 ```

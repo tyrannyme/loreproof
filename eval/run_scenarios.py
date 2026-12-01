@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Apply the Loreproof milestone-1 scenarios in order and compare each verdict with its expectation.
+"""Apply the Loreproof scenario sequences in order and compare each verdict with its expectation.
 
 For each ordered sequence (1: eval/scenarios/NN-*/, 2: eval/scenarios/sequence-2/NNN-*/), builds a
 fresh world under runs/ from worlds/ondermere/genesis.lore, applies the sequence's scenarios in numeric

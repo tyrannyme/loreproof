@@ -1,21 +1,24 @@
 # Findings: the loreproof build against the specification
 
-Run: `python3 eval/run_scenarios.py --bin runs/bin/loreproof-m2 --out runs/eval-seq2-final`, 2026-12-01.
-Binary `runs/bin/loreproof-m2` (sha256 `58a1bf7c…`, built 12:53). Specification: `docs/system-spec.md`
-(sha256 `7bc8d366…`, last changed 12:21, before the build) and `docs/kernel-spec.md` 1.3. The suite
-has two ordered sequences, each on its own fresh world (`README.md`): sequence 1 is the original 82
-scenarios (85 rows), sequence 2 is 79 new scenarios for the features added since.
+The current build matches all 164 rows. Run: `python3 eval/run_scenarios.py --bin target/release/loreproof`,
+2026-12-01, gate 0.4.0 built from this tree, with `docs/system-spec.md` and `docs/kernel-spec.md` 1.4. The
+suite has two ordered sequences, each on its own fresh world (`README.md`): sequence 1 is the original 82
+scenarios (85 rows), sequence 2 is 79 scenarios for the features added since.
 
 | Result | Sequence 1 | Sequence 2 | Total |
 |---|---|---|---|
 | rows | 85 | 79 | 164 |
-| match | 85 | 78 | 163 |
-| differ | 0 | 1 (168) | 1 |
+| match | 85 | 79 | 164 |
+| differ | 0 | 0 | 0 |
 | skipped | 0 | 0 | 0 |
 
 `replay` reproduced the final state of both worlds. The concurrency test passed (below).
 
-## What differs now
+The rest of this file records the first run of sequence 2, against an earlier build (binary sha256
+`58a1bf7c…`, kernel specification 1.3), which matched 163 of 164. What that run found changed the
+specification; the scenarios it affected keep their old expectations in `corrected` lines.
+
+## What differed in the first run
 
 **168, section 7: the owner's own class C submission.** The owner submits a telling rule with no
 forbidden phrase. Section 7 says "A valid contribution of class B or C is stored under `pending/` and
@@ -31,31 +34,33 @@ that would quarantine entries (46, sequence 1).
 - 160 and 180 were first written with the owner as submitter, and this difference made 16 rows after
   them skip. They now go through an agent and the owner's approval, and 168 tests the question on
   its own.
+- Resolved: section 7 now says the owner's own submission is its own approval, except a revision
+  that would quarantine other entries. 168 expects acceptance, class C.
 
-## Expectations that were mine and mistaken
+## Expectations that were mistaken
 
-- **109 (claim line under a choice).** I expected `attended(benedek_crane,ev_tour)` to be `refuted`.
-  Benedek died in 380, and the tour's year is a choice in [380, 384]. I read section 6 ("adding f
+- **109 (claim line under a choice).** The expectation was that `attended(benedek_crane,ev_tour)` is
+  `refuted`. Benedek died in 380, and the tour's year is a choice in [380, 384]. It read section 6 ("adding f
   yields a world violation") with kernel 3.5 (one violating assignment makes the view inconsistent).
-  The build says `open`, "conflicts under some choice assignments and not others", which I now
-  think is right:
+  The build says `open`, "conflicts under some choice assignments and not others", which is right,
+  and section 6 now says so:
   - The guide says "Lines hold for every choice or are open".
   - Under that reading `mistaken` must hold in every reading, as `accurate` does. In the reading 380
     the line is no mistake.
   - The same fact as a proposal `conflicts` (111). That is also right: adoption must hold for every
     value.
-- **112.** I required the words "too expensive". The build rejects before evaluating anything, with no
+- **112.** The expectation required the words "too expensive". The build rejects before evaluating anything, with no
   violation, saying there are "too many choice assignments to check" and naming the limit
   1,000,000. That is the same substance. The wording was over-specified: the same mistake 73
   records.
-- **114.** I required the guide's phrase "a choice" in `--json` output. The JSON lists
+- **114.** The expectation required the guide's phrase "a choice" in `--json` output. The JSON lists
   `"choices": ["?t_tour"]` beside `hangs_on`. The text output says "they hang on ?t_tour, a choice"
   (checked by hand).
-- **192.** I required `proved` for a query answer whose justification has no unknown. Section 5 item 3
+- **192.** The expectation required `proved` for a query answer whose justification has no unknown. Section 5 item 3
   shows such an answer without a certificate, and the certificate minimum covers violations,
   claims and expectations, not query answers. The plain query gives `checked`; `--prove` gives
   `proved` (now its own step).
-- **167 (format, not verdict).** My guessed `--telling` line `RULE: broken: QUOTE` was refused. The
+- **167 (format, not verdict).** The guessed `--telling` line `RULE: broken: QUOTE` was refused. The
   build takes `RULE: broken "QUOTE"`.
 
 ## Choices: did every attempt to get something past the checker fail?
@@ -86,26 +91,32 @@ Two blemishes in the reports, not asserted by any row:
   no choice assignment.
 
 **Cost.** Every check enumerates every choice in canon, in every continuity. After 113, sequence 2's
-canon holds three small choices (100 assignments). The median scenario then takes 5.5 s, against
-0.36 s before 113 and 0.23 s in sequence 1. The 1,000,000 limit is far above what is usable.
+canon holds three small choices (100 assignments). In the first run the median scenario then took
+5.5 s, against 0.36 s before 113 and 0.23 s in sequence 1. The 1,000,000 limit is far above what is
+usable. Kernel specification 1.4 later allowed evaluating once what no choice can affect.
 
-## Holes the specification leaves open (behaviour follows the text)
+## Holes the specification left open, since closed
 
 - **128: unknowable values can be relied on through expectations.** A contribution declares an
   `unknowable` unknown and an expectation that holds only for one of its values.
   - Section 8 allows expectations on the contribution's own unknowns, and the witness search then fixes
     that value.
   - Section 5 item 4's definition of "settling" covers only facts and declarations.
-  - So it is class B, and a steward can approve an artifact that relies on what canon "must never
+  - So it was class B, and a steward could approve an artifact that relies on what canon "must never
     state".
+  - Closed: section 5 item 4 now counts such an expectation as settling, whoever declared the
+    unknown. 128 is rejected.
 - **133: unknowable values can be fixed by narrowing.** Two exiles each remove a candidate of the
-  `unknowable` `?ferry_ghost`, leaving only `calla_dunn`. Narrowing is class B and is not "settling",
-  so a steward approved it, and canon now determines the answer.
+  `unknowable` `?ferry_ghost`, leaving only `calla_dunn`. Narrowing was class B and not "settling",
+  so a steward approved it, and canon then determined the answer. Closed: narrowing an `unknowable`
+  unknown is now rejected like settling, however many candidates are left. 132 and 133 are rejected.
 - **132: section 5 against section 7 on feasibility.** Section 5 item 6 computes feasible candidates
-  only for sealed unknowns, but section 7 classes narrowing an unknowable unknown as B. The build
-  computes feasibility for both, which section 7 needs.
+  only for sealed unknowns, but rejecting the narrowing of an unknowable unknown needs them too. The
+  build computes feasibility for both. Still open in the text.
 
-## Where the specification is unclear, or a rule is poor
+## Where the specification was unclear, or a rule was poor
+
+Items 1 to 5 have since been settled in the specification; 6 to 8 are still open.
 
 1. **The owner's own submission** (168, above).
 2. **Settling and marking retraction.**
@@ -114,18 +125,19 @@ canon holds three small choices (100 assignments). The median scenario then take
      again without the word") is such a retraction.
    - The build treats retract-and-redeclare as the marking's retraction (129 passes, class C) and
      rejects it only when the same contribution also settles (126).
-   - The definition should exclude a redeclaration of the same domain.
+   - The definition should exclude a redeclaration of the same domain. It now does (section 5 item 4).
 3. **Claim lines under choices** (109). Section 6 should say whether `refuted` must hold for every choice.
+   It now does: for every choice assignment.
 4. **The `--telling` file.**
    - Its format is in no document.
    - The build also requires a verdict for every telling rule in force ("every rule in force is
-     judged"), which section 14 does not say.
+     judged"), which section 14 did not say. Section 14 now gives the format and the requirement.
 5. **Facts of prelude predicates.**
    - Section 7 makes "any change to the system prelude" class C, and contributors are meant to state
      `claim_from` and `claim_until`.
    - Whether anyone may state `in_continuity` is not said. The build rejects it outright as "the
      system's" (184), which is right, since it would switch branch-only rules on or off anywhere.
-   - The text should say so.
+   - The text should say so. Section 4 now does.
 6. **"Themselves" in `@by`.** Section 15 does not say whether `@by steward:oskar` in a contribution
    by `agent:oskar` names the author. 173 assumes section 7's same-party rule, and the build agrees.
 7. **A telling rule that existing artifacts break** (160). Section 14 does not say how the gate knows.
@@ -153,5 +165,4 @@ inconsistent together.
 - 12 were accepted and 4 rejected: exactly one side of each pair.
 - The log is intact and nothing is pending.
 - `replay` reproduced the state.
-- Throughput was 8.2 submissions per second (2.0 s wall), with sequence 2's run on the same machine
-  just before.
+- Throughput was 11.6 submissions per second (1.4 s wall), with sequence 2's run on the same machine just before.

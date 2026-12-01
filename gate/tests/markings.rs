@@ -4,10 +4,10 @@ mod common;
 use common::*;
 
 const FATE: &str = "@contribution
-title: The angel
+title: The ferryman
 author: owner
 base: 0
-summary: Whether the angel survives is never said.
+summary: Whether the ferryman survives is never said.
 
 @in trunk
 sort person.
@@ -16,10 +16,10 @@ pred arrival(person, time).
 pred seen(person, person).
 %! {P} is seen by {P}.
 constraint self_seen(P) :- seen(P, P).
-entity angel : person.
+entity ferryman : person.
 entity mira : person.
 entity tobi : person.
-unknown ?fate : person in {angel, mira} unknowable.
+unknown ?fate : person in {ferryman, mira} unknowable.
 survivor(?fate).
 unknown ?d : time in [1, 9] undecided.
 arrival(tobi, ?d).
@@ -33,21 +33,21 @@ fn class(o: &Out) -> String {
 fn an_unknowable_unknown_is_settled_only_after_its_marking_is_retracted_on_its_own() {
     let (s, w) = tiny("unknowable_flow", FATE);
     // The owner tries to settle it: rejected, whatever the class.
-    let settle = contribution(&s, "settle", "owner", "@in trunk\nsurvivor(angel).\n");
+    let settle = contribution(&s, "settle", "owner", "@in trunk\nsurvivor(ferryman).\n");
     let o = submit(&w, &settle, "owner");
     assert_eq!(o.code, 1, "{}", o.stdout);
     assert!(o.has("?fate is unknowable") && o.has("The only way out is to retract the marking first"), "{}", o.stdout);
     let retract_fact = contribution(&s, "rf", "owner", "@retract trunk\nsurvivor(?fate).\n");
     assert_eq!(submit(&w, &retract_fact, "owner").code, 1);
     let retract_decl =
-        contribution(&s, "rd", "owner", "@retract trunk\nunknown ?fate : person in {angel, mira} unknowable.\nsurvivor(?fate).\n");
+        contribution(&s, "rd", "owner", "@retract trunk\nunknown ?fate : person in {ferryman, mira} unknowable.\nsurvivor(?fate).\n");
     assert_eq!(submit(&w, &retract_decl, "owner").code, 1);
     // Retracting the marking and settling in one contribution: rejected.
     let both = contribution(
         &s,
         "both",
         "owner",
-        "@retract trunk\nunknown ?fate : person in {angel, mira} unknowable.\n\n@in trunk\nunknown ?fate : person in {angel, mira}.\nsurvivor(angel).\n",
+        "@retract trunk\nunknown ?fate : person in {ferryman, mira} unknowable.\n\n@in trunk\nunknown ?fate : person in {ferryman, mira}.\nsurvivor(ferryman).\n",
     );
     let o = submit(&w, &both, "owner");
     assert_eq!(o.code, 1, "{}", o.stdout);
@@ -57,7 +57,7 @@ fn an_unknowable_unknown_is_settled_only_after_its_marking_is_retracted_on_its_o
         &s,
         "unmark",
         "agent:mira",
-        "@retract trunk\nunknown ?fate : person in {angel, mira} unknowable.\n\n@in trunk\nunknown ?fate : person in {angel, mira}.\n",
+        "@retract trunk\nunknown ?fate : person in {ferryman, mira} unknowable.\n\n@in trunk\nunknown ?fate : person in {ferryman, mira}.\n",
     );
     let o = check(&w, &unmark);
     assert_eq!(o.json()["decision"], "pending", "{}", o.stdout);
@@ -69,7 +69,7 @@ fn an_unknowable_unknown_is_settled_only_after_its_marking_is_retracted_on_its_o
     let o = submit(&w, unmark_owner.to_str().unwrap(), "owner");
     assert_eq!(o.code, 0, "{}", o.stdout);
     // Now it is an unmarked unknown, and settling it is an ordinary fact.
-    let settle = contribution(&s, "settle_now", "agent:tobi", "@in trunk\nsurvivor(angel).\n");
+    let settle = contribution(&s, "settle_now", "agent:tobi", "@in trunk\nsurvivor(ferryman).\n");
     let o = submit(&w, &settle, "agent:tobi");
     assert_eq!(o.code, 0, "{}", o.stdout);
     assert_eq!(class(&o), "A");
@@ -95,12 +95,12 @@ fn declaring_a_marking_is_class_b_and_mentioning_an_unknowable_is_class_b() {
     let u = lp(&["unknowns", &w, "--json"]).json();
     let fate = u["unknowns"].as_array().unwrap().iter().find(|x| x["unknown"] == "?fate").unwrap().clone();
     assert_eq!(fate["marking"], "unknowable");
-    assert_eq!(fate["feasible"], serde_json::json!(["angel", "mira"]));
+    assert_eq!(fate["feasible"], serde_json::json!(["ferryman", "mira"]));
     // An expectation that hangs on someone else's unknowable unknown is rejected, with the same wording for every candidate.
     let mut seen: Option<String> = None;
-    for who in ["angel", "mira"] {
+    for who in ["ferryman", "mira"] {
         let (s, w) = tiny(&format!("unknowable_expect_{who}"), &format!("{FATE}\n@witness trunk\n?fate = {who}.\n"));
-        let c = contribution(&s, "rely", "agent:tobi", "@expect trunk\nsurvivor(angel).\n");
+        let c = contribution(&s, "rely", "agent:tobi", "@expect trunk\nsurvivor(ferryman).\n");
         let o = check(&w, &c);
         assert_eq!(o.code, 1, "{}", o.stdout);
         let p = o.json()["problems"].to_string();
