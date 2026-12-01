@@ -1,5 +1,11 @@
 # Loreproof gate: scaling measurements
 
+> **Note, 1 December 2026.** Every figure below is from the first milestone's snapshot build (kernel specification 1.2,
+> the binaries named under Method), and the benchmark has not been re-run since. Later changes altered them: the last fix
+> round of the first milestone (its effect is in [`docs/evaluation.md`](../../docs/evaluation.md), "Scalability"), and the
+> choices of kernel specification 1.3 and 1.4 with gate 0.4.0, which multiply the cost of a check by the number of reachable
+> choice combinations (same document, "After the first milestone").
+
 Measured 1 December 2026. All numbers are for one machine and one build. Raw records, per-group summaries and
 the sampled profiles are in [`results.json`](results.json) beside this file.
 

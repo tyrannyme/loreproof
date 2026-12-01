@@ -132,9 +132,9 @@ Not provided:
 
 ## After the first milestone: a real story bible, and what it changed
 
-The system was then used to formalise the lore of an unreleased game from its story bible and design document (kept private; nothing of it is in this repository). The bible has three endings, rules that must hold in all of them, beliefs that contradict the truth, things left open on purpose, rules about how the story is told, and dated decisions that supersede one another.
+The system was then used to formalise a real story bible for a branching, interactive story (kept private; nothing of it is in this repository). The bible has several endings, rules that must hold in all of them, beliefs that contradict the truth, things left open on purpose, rules about how the story is told, and dated decisions that supersede one another.
 
-**First pass.** A world of about 580 facts, 39 rules and 38 constraints over four continuities. All 34 test contributions got the expected verdict, including a character killed in one ending only against a rule that she never dies. Formalising it surfaced about fifteen inconsistencies in the bible. It also showed what the system could not say, and the most important gap was that a player's choice is not an unknown: an unknown needs only one value that breaks nothing, so a player-timed visit was accepted although most of the allowed times broke the lore.
+**First pass.** A world of about 580 facts, 39 rules and 38 constraints over four continuities. All 34 test contributions got the expected verdict, including a breach, planted in one ending only, of a rule that must hold in every ending. Formalising it surfaced about fifteen inconsistencies in the bible. It also showed what the system could not say, and the most important gap was that a player's choice is not an unknown: an unknown needs only one value that breaks nothing, so a player-timed visit was accepted although most of the allowed times broke the lore.
 
 **What was added in response** (kernel specification 1.3 and 1.4, and the gate):
 

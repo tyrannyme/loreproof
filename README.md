@@ -10,16 +10,16 @@ Loreproof keeps a shared fictional world consistent when many autonomous LLM age
   <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="https://shieldcn.dev/badge/license-MIT-71717A.svg?variant=secondary&amp;size=sm&amp;font=geist&amp;mode=dark"><img alt="MIT license" src="https://shieldcn.dev/badge/license-MIT-71717A.svg?variant=secondary&amp;size=sm&amp;font=geist&amp;mode=light"></picture></a>
 </p>
 
-A world's canon is a set of logical statements: entities, facts, rules and constraints, with unknowns where the setting leaves something open. A contributor, usually an agent, writes a story and declares what it asserts as a contribution file. The gate checks that file against canon with a small trusted kernel, then accepts it, holds it for review, or rejects it with a diagnostic precise enough to fix it.
+A world's canon is a set of logical statements: entities, facts, rules and constraints, with unknowns where the setting leaves something open and choices where the reader or player decides. A contributor, usually an agent, writes a story and declares what it asserts as a contribution file. The gate checks that file against canon with a small trusted kernel, then accepts it, holds it for review, or rejects it with a diagnostic precise enough to fix it.
 
-- **Every accepted state is checked.** At least one completion of the unknowns breaks no stated constraint, in every continuity (branch) of the world.
+- **Every accepted state is checked.** At least one completion of the unknowns breaks no stated constraint, under every reachable combination of choices, in every continuity (branch) of the world.
 - **Contradictions come with proofs.** A rejection names the constraint, the facts on both sides, and a certificate that the kernel's proof checker accepted.
 - **The log can be re-verified.** Canon is a hash-chained log, and `loreproof replay` re-runs every entry's kernel check.
 - **Authority is part of the model.** Plain facts are accepted automatically; rule changes, sealed mysteries and revisions wait for a steward or the owner.
 
 ## What it guarantees, and what it does not
 
-Formal, backed by the kernel: an accepted state has a completion of its unknowns that violates no stated constraint, in every continuity; anything reported `proved` holds for every admissible completion and survives later additions; the log is a hash chain that `replay` re-checks.
+Formal, backed by the kernel: an accepted state has a completion of its unknowns that violates no stated constraint under any reachable combination of choices, in every continuity; anything reported `proved` holds for every admissible completion and survives later additions; the log is a hash chain that `replay` re-checks.
 
 Judgement, labelled `attested` and never presented as proof: that a story's prose says only what its contribution declares, that an entry which breaks no rule belongs in the setting, and a steward's approval.
 
@@ -121,35 +121,81 @@ violations:
 
 Exit status is 0 for accepted, 1 for rejected, 3 for held for review and 2 for a usage error. [docs/authoring.md](docs/authoring.md) is the guide a contributor (human or agent) needs; `loreproof` with no arguments lists every command.
 
+## Unknowns and choices
+
+An unknown has one true value that canon does not record, so one value that breaks nothing suffices. A choice is made by the reader or player, so every value must work. Anselm died in 301; here he takes a road between 299 and 302:
+
+```sh
+cat > runs/road.lore <<'EOF'
+@contribution
+title: The last road
+author: agent:mira
+base: 2
+summary: Anselm takes the Saltgate road, some year from 299 to 302.
+
+@in trunk
+entity ev_road : event.
+unknown ?t_road : time in [299, 302].
+happened(ev_road, saltgate, ?t_road).
+attended(anselm_crane, ev_road).
+EOF
+loreproof check runs/ondermere runs/road.lore --as agent:mira
+sed 's/^unknown/choice/' runs/road.lore > runs/road-choice.lore
+loreproof check runs/ondermere runs/road-choice.lore --as agent:mira
+```
+
+```text
+ACCEPTED "The last road" as entry 3 (class A)
+dry run: nothing stored
+
+REJECTED "The last road" (verified against head 2)
+violations:
+  violation in trunk: dead_actor(anselm_crane,?t_road)
+    anselm_crane is recorded doing something in year ?t_road, after they died.
+    kind: contradiction   assurance: proved under ?t_road=302   witness_dependent: no
+    under 1 of 4 reachable choice combinations: ?t_road=302   choice_dependent: yes
+    ...
+```
+
+Also new since the first milestone, each described in [docs/authoring.md](docs/authoring.md):
+
+- **Dependent choices:** `unreachable` statements skip combinations that cannot occur (owner only).
+- **Markings:** `undecided`, `sealed` or `unknowable` says why an unknown is open and who may settle it.
+- **Claim lines:** beliefs can hold `not`, `or` and `if` lines, and say when they were held.
+- **Proposals:** on record but not canon, with a computed `adoptable` or `conflicts`.
+- **Telling rules:** forbidden phrases checked mechanically; their meaning judged by a reviewer.
+- **Provenance:** `@by NAME on DATE` and `history` say who decided each statement, when, and what replaced it.
+- **Continuities:** branches can be retired, and `in_continuity` facts let a rule hold in one ending only.
+- **Read commands:** they show only what holds for every value of the unknowns and choices, without enumerating values.
+
 ## How the parts fit
 
 | Part | Where | Trusted | Role |
 |---|---|---|---|
-| Kernel, `lpk` | [`kernel/`](kernel/) | Yes | Checks a flat world view for violations under a witness, and verifies proof certificates. Rust, no dependencies. |
+| Kernel, `lpk` | [`kernel/`](kernel/) | Yes | Checks a flat world view for violations under a witness and every reachable choice, and verifies proof certificates. Rust, no dependencies. |
 | Reference implementation | [`oracle/`](oracle/) | No | An independent Python implementation of the kernel specification, written without seeing the kernel. It is the kernel's differential test. |
-| Gate, `loreproof` | [`gate/`](gate/) | No | The canon log, continuities, claim sets, authority, witness and certificate search, revisions and the command line. Every verdict it records rests on a kernel check. |
+| Gate, `loreproof` | [`gate/`](gate/) | No | The canon log, continuities, claim sets, authority, proposals, telling rules, provenance, witness and certificate search, revisions and the command line. Every verdict it records rests on a kernel check. |
 
-The contracts are [docs/kernel-spec.md](docs/kernel-spec.md) and [docs/system-spec.md](docs/system-spec.md). [`worlds/ondermere/`](worlds/ondermere/) is the demonstration world, [`eval/scenarios/`](eval/scenarios/) a scenario suite of 85 expected verdicts, [`eval/bench/`](eval/bench/) the scaling benchmark, and [`eval/trial/`](eval/trial/) the full record of the live trial, which `loreproof replay` re-verifies.
+The contracts are [docs/kernel-spec.md](docs/kernel-spec.md) and [docs/system-spec.md](docs/system-spec.md). [`worlds/ondermere/`](worlds/ondermere/) is the demonstration world, [`eval/scenarios/`](eval/scenarios/) a scenario suite of 164 expected verdicts in two sequences, [`eval/bench/`](eval/bench/) the scaling benchmark, and [`eval/trial/`](eval/trial/) the full record of the live trial, which `loreproof replay` re-verifies.
 
 ## Status
 
-First milestone. Known limits, from the [evaluation](docs/evaluation.md):
+Gate 0.4.0, kernel specification 1.4. Known limits, from the [evaluation](docs/evaluation.md):
 
-- One writer at a time, and every command re-evaluates every continuity in full; `submit` takes about 3 s at 150 thousand facts.
+- One writer at a time, and every command re-evaluates every continuity in full.
+- Choices are enumerated, so domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
+- Telling rules are a word filter and a review record; a paraphrase passes the filter.
+- One clock per world, no counting or other aggregates, 64-bit integers.
 - Blind review is not enforced: a reviewer can read an entry's declared facts through other commands.
-- Attestation cannot express ranges or negative statements.
+- Attestation takes ground facts only, not ranges or negative statements.
 - The witness-dependence flag over-reports, so some results are called unresolved that no dating could change.
-- `replay` recomputes expectations and claim statuses once at the end, not per entry.
+- `replay` re-runs every kernel check, but for entries recorded by the current gate recomputes expectations and claim statuses once at the end.
+
+None of this changes the central finding: everything here checks the rules that were written.
 
 ## Install
 
-Each tagged release has `loreproof` and `lpk` for x86_64 Linux attached, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases). There is no tagged release yet; until there is, build from source:
-
-```sh
-git clone https://github.com/tyrannyme/loreproof.git
-cd loreproof
-cargo build --release    # target/release/loreproof and target/release/lpk
-```
+Each tagged release has `loreproof` and `lpk` for x86_64 Linux attached, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases). There is no tagged release yet; until there is, build from source as in the quick start.
 
 ## Contributing and security
 

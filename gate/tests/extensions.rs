@@ -274,7 +274,7 @@ fn statements_are_attributed_and_history_answers_who_decided_what_and_when() {
         &s,
         "import",
         "owner",
-        "@in trunk\n@by kaf on 2018-06-01 the original bible\nentity bram_holt : person.\nborn(bram_holt, 350).\n",
+        "@in trunk\n@by ines on 2018-06-01 the original bible\nentity bram_holt : person.\nborn(bram_holt, 350).\n",
     );
     assert_eq!(submit(&w, &import, "owner").code, 0);
     // Shown as "attributed to" beside the entry and line, in explain, brief and diagnostics.
@@ -283,7 +283,7 @@ fn statements_are_attributed_and_history_answers_who_decided_what_and_when() {
     let o = lp(&["brief", &w, "mira_quell"]);
     assert!(o.has("born(mira_quell,380)    [entry 2 line 10, attributed to agent:mira on 2019-03-02]"), "{}", o.stdout);
     let o = lp(&["brief", &w, "bram_holt"]);
-    assert!(o.has("attributed to kaf on 2018-06-01"), "{}", o.stdout);
+    assert!(o.has("attributed to ines on 2018-06-01"), "{}", o.stdout);
     let early = contribution(
         &s,
         "early",

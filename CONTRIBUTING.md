@@ -47,7 +47,7 @@ python3 oracle/run_cases.py target/release/lpk oracle/tests/cases
 python3 eval/run_scenarios.py --bin target/release/loreproof
 ```
 
-`run_cases.py` runs the reference implementation's 174 hand-worked cases against the kernel. `run_scenarios.py` applies the scenario suite to a fresh Ondermere world, checks every verdict against its expectation, replays the log, and runs a concurrency test; it writes its results under `runs/`. Both use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
+`run_cases.py` runs the reference implementation's 255 hand-worked cases against the kernel. `run_scenarios.py` runs the scenario suite's two sequences (164 rows), each on its own fresh Ondermere world, checks every verdict against its expectation, replays each world's log, and runs a concurrency test; it writes its results under `runs/` and takes about five minutes with a release build. To run one sequence alone, without the concurrency test, pass `--sequence 1` or `--sequence 2` and `--concurrency no`; `--help` lists the rest. Both scripts use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
 
 ## Slow and optional suites
 
@@ -63,11 +63,16 @@ These are not in CI. Run each under a memory cap, as shown, so that a runaway ca
 # The witness-dependence flag, by enumerating all witnesses.
 ( ulimit -v 4000000; timeout 300 python3 oracle/witness_flag_test.py --cases 1000 )
 
+# Choices, in the reference implementation: the universal check against a loop over every assignment,
+# and the choice-dependence flag against every complete assignment.
+( ulimit -v 4000000; timeout 300 python3 oracle/universal_choices_test.py --cases 1000 )
+( ulimit -v 4000000; timeout 300 python3 oracle/choice_flag_test.py --cases 1000 )
+
 # The gate benchmark, smallest size (see eval/bench/RESULTS.md for the rest).
 ( ulimit -v 4000000; timeout 300 env PERSONS=100 python3 eval/bench/bench.py ops --reps 1 )
 ```
 
-The fuzzer, the soundness test and the witness test need only the standard library. Comparing the reference implementation with clingo, its third opinion, needs the `clingo` package in a virtual environment:
+The fuzzer and the soundness, witness and choice tests need only the standard library. Comparing the reference implementation with clingo, as a third independent answer, needs the `clingo` package in a virtual environment:
 
 ```sh
 python3 -m venv oracle/.venv
@@ -75,7 +80,7 @@ oracle/.venv/bin/pip install 'clingo>=5.8.3'
 ( ulimit -v 4000000; timeout 300 oracle/.venv/bin/python oracle/fuzz.py "oracle/.venv/bin/python oracle/ref_lpk.py" "oracle/.venv/bin/python oracle/to_clingo.py" --cases 1000 )
 ```
 
-Each prints a summary line ending in the number of disagreements or counterexamples, which must be zero.
+Each prints a summary line with the number of disagreements, mismatches or counterexamples, which must be zero.
 
 ## Changes to the kernel
 
