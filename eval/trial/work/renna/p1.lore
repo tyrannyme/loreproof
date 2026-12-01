@@ -1,0 +1,8 @@
+@contribution
+title: p1
+author: agent:renna
+base: 3
+summary: p1
+
+@in trunk
+attended(dace_marrow, ev_burning).

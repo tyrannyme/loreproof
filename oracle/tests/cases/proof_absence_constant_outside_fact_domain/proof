@@ -1,0 +1,4 @@
+proof test: q().
+1: absent p(1).
+2: derive q() from 1.
+qed.

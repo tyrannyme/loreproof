@@ -1,0 +1,7 @@
+attestation of entry 21, artifact chordbook.md (narration), by reviewer:brann, against trunk at head 25
+  made(chord_book,aurel_astel,408).  covered    [stated in canon]
+  records(chord_book,s_deep_chord).  covered    [stated in canon]
+  passed(chord_book,aurel_astel,rook_sluys,408).  uncovered    [conflicts only with something canon has not recorded (missing)]
+  read(rook_sluys,chord_book,408).  uncovered    [conflicts only with something canon has not recorded (missing)]
+  knew(rook_sluys,s_deep_chord,408).  uncovered    [knew(rook_sluys,s_deep_chord,408). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

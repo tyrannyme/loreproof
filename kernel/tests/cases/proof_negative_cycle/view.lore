@@ -1,0 +1,7 @@
+pred alarm(time).
+alarm(1000).
+unknown ?a : time in [0, 10].
+unknown ?b : time in [0, 10].
+before(?a, ?b, 5).
+before(?b, ?a, 5).
+constraint impossible(T) :- alarm(T), ?a > T.

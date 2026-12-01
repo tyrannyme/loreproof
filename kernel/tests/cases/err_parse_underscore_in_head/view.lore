@@ -1,0 +1,2 @@
+pred p(int). pred q(int). p(1).
+q(_) :- p(1).

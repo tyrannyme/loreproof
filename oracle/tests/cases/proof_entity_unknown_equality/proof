@@ -1,0 +1,4 @@
+proof test: p().
+1: fact at(?a,?b,?c).
+2: derive p() with X=?a,Y=?b,Z=?c from 1.
+qed.

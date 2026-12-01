@@ -1,0 +1,18 @@
+@contribution
+title: Rook attunes Rook
+author: agent:tobi
+base: 7
+summary: Rook attunes Rook
+
+@in trunk
+entity rook_sluys : person.
+born(rook_sluys, 385).
+attuned_by(rook_sluys, rook_sluys, 410).
+attended(rook_sluys, ev_vigil).
+rang(rook_sluys, bell_cardo, ev_vigil).
+
+@expect trunk
+may_ring(rook_sluys, 412).
+rang(rook_sluys, bell_cardo, ev_vigil).
+
+@artifact rook.md stance narration

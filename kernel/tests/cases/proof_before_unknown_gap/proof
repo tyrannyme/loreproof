@@ -1,0 +1,8 @@
+proof gap: violation ordered().
+  1: fact go().
+  2: derive violation ordered() from 1 using before(?a, ?b, ?g).
+qed.
+proof zero: violation weak().
+  1: fact go().
+  2: derive violation weak() from 1 using before(?a, ?b, 0).
+qed.

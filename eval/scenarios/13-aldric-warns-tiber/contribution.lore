@@ -1,0 +1,8 @@
+@contribution
+title: Aldric's first warning
+author: agent:tobi
+base: {HEAD}
+summary: In 109 Aldric Vane warns Archcantor Tiber Crane of the flaw found at the survey.
+
+@in trunk
+told(aldric_vane, tiber_crane, s_sluice_flaw, 109).

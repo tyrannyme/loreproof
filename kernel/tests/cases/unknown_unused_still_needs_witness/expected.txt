@@ -1,0 +1,2 @@
+status consistent
+fact n(1)

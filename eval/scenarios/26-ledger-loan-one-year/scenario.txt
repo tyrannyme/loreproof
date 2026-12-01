@@ -1,0 +1,8 @@
+title: A year's loan
+submitter: agent:renna
+role: contributor
+category: valid-extension
+tests: a custody round trip across two years (the valid counterpart of 25): Sabeth holds again from 299 and is not parted before 335
+expect: accepted
+class: A
+expectation: holder(tide_ledger,sabeth_morrow,299) holds=true assurance=checked

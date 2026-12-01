@@ -1,0 +1,1 @@
+pred p(int). constraint c() :- p(X), X + 9223372036854775807 > 0.

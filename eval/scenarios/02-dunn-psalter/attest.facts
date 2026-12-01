@@ -1,0 +1,7 @@
+% Facts a blind reviewer extracted from stories/psalter.md.
+made(dunn_psalter, maren_dunn, 370).
+passed(dunn_psalter, maren_dunn, ezra_holm, 395).
+attended(maren_dunn, ev_masque).
+read(maren_dunn, dunn_psalter, 371).
+read(ezra_holm, dunn_psalter, 380).
+attended(maren_dunn, ev_charter).

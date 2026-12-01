@@ -1,0 +1,20 @@
+@contribution
+title: Vey's burial note and the ghost tale
+author: agent:juno
+base: {HEAD}
+summary: Vey Hythe's note of Anselm's burial, written in 302, and a tavern tale of a bell of ash that Aumery Dunn heard from Vey.
+
+@claims vey_burial_note in trunk standing accurate
+died(anselm_crane, 301).
+attended(vey_hythe, ev_burning).
+
+@claims spire_ghost_tale in trunk standing unsettled
+entity bell_of_ash : object.
+cast(bell_of_ash, vey_hythe, 302).
+died(anselm_crane, 322).
+died(anselm_crane, 323).
+
+@in trunk
+wrote(vey_hythe, vey_burial_note, 302).
+heard_from(spire_ghost_tale, vey_hythe, 330).
+holds_belief(aumery_dunn, spire_ghost_tale, 330).

@@ -1,0 +1,167 @@
+{
+  "entry": 18,
+  "title": "The Orm Register",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "The Orm Register",
+  "content_sha256": "43aa6467797d63d66329c01aa6bc0e788983c63a4be6c883a0a2199fc541aae2",
+  "previous_chain_sha256": "e743eb18ee5dc5b0eb7ccc0e37df7a5dcb4160512ac9051daf20e857eccc3b42",
+  "chain_sha256": "b7dec3f850c08ea19f624cd72716136324658a8487bd86756747ec68953ddff5",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "wrote(pim_sluys,orm_register,408).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [
+    {
+      "claim_set": "orm_register",
+      "entry": 18,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "exiled(sabeth_morrow,isle_orm,300)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "exiled(corin_vell,isle_orm,300)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "culprit(ev_burning_of_the_spire,ilse_crane)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "happened(ev_burning_of_the_spire,carillon_spire,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "orm_register",
+      "entry": 18,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "exiled(sabeth_morrow,isle_orm,300)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "exiled(corin_vell,isle_orm,300)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "culprit(ev_burning_of_the_spire,ilse_crane)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "happened(ev_burning_of_the_spire,carillon_spire,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        }
+      ]
+    }
+  ],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "register.md",
+      "stance": "in-world orm_register",
+      "sha256": "34d630c7aa4119d9172c92b53ca9b62854e16a111fdadf050bbb08211292256c"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

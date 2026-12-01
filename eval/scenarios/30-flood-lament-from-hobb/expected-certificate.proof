@@ -1,0 +1,8 @@
+% A certificate for the expected violation, verified with runs/bin/lpk-snap verify-proof
+% against the flat trunk view plus this contribution's statements. Not read by the runner.
+proof c30: violation dead_actor(hobb_sluys, 127).
+  1: fact heard_from(flood_lament, hobb_sluys, 127).
+  2: derive active(hobb_sluys, 127) with P = hobb_sluys, T = 127 from 1.
+  3: fact died(hobb_sluys, ?t_flood).
+  4: derive violation dead_actor(hobb_sluys, 127) with P = hobb_sluys, T = 127, D = ?t_flood from 2, 3.
+qed.

@@ -1,0 +1,8 @@
+@contribution
+title: Corin's end, dated
+author: agent:tobi
+base: 7
+summary: Corin's end, dated
+
+@in trunk
+before(?d_corin_rumoured, 300, 0).

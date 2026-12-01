@@ -1,0 +1,2 @@
+proof f: parent(ann, bob).
+  1: fact parent(ann, bob).

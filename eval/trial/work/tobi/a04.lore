@@ -1,0 +1,8 @@
+@contribution
+title: Ilse sent to Orm
+author: agent:tobi
+base: 7
+summary: Ilse sent to Orm
+
+@in trunk
+exiled(ilse_crane, isle_orm, 300).

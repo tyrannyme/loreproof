@@ -1,0 +1,10 @@
+title: Hester's bequest
+submitter: agent:mira
+role: contributor
+category: subtle-inconsistency
+tests: secrets: Archcantors pass the Deep Chord, but nothing records Hester learning the stair (both are sworn, so the oath is fine)
+tests: 08 later supplies the missing link (Lys tells Hester in 300) and re-checks this file
+expect: rejected
+class: A
+violation: unexplained_teller(hester_astel,s_stair,330) kind=missing assurance=checked continuity=trunk
+open-absence: knew(hester_astel,s_stair,330)

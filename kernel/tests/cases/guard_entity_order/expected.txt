@@ -1,0 +1,5 @@
+status violations
+violation lt(a,a_)
+violation lt(a,ab)
+violation lt(a_,ab)
+violation same(b)

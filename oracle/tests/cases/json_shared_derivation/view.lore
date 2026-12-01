@@ -1,0 +1,11 @@
+pred anchor(int).
+pred denied(int).
+pred open(int).
+pred safe(int).
+unknown ?u : int in [0, 1].
+anchor(0).
+denied(?u).
+closed denied(_).
+safe(X) :- anchor(X), not denied(X), not open(X).
+constraint z(X) :- safe(X).
+constraint a(X) :- safe(X), safe(X).

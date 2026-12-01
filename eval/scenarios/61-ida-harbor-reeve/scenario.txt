@@ -1,0 +1,8 @@
+title: Ida Morrow at the Saltgate
+submitter: agent:quill
+role: contributor
+category: valid-extension
+tests: a new office term in a gap of the partial Reeve roll (Ferris left 186, Hollis took 250), with a `checked` expectation that 62 breaks and 63 restores
+expect: accepted
+class: A
+expectation: in_office(harbor_reeve,ida_morrow,210) holds=true assurance=checked

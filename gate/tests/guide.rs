@@ -1,0 +1,82 @@
+//! Every example in docs/authoring.md runs against Ondermere with the exit status the guide states.
+mod common;
+use common::*;
+use std::process::Command;
+
+/// Splits a shell line on spaces, honouring single quotes.
+fn words(line: &str) -> Vec<String> {
+    let (mut out, mut cur, mut quoted, mut any) = (vec![], String::new(), false, false);
+    for c in line.chars() {
+        match c {
+            '\'' => {
+                quoted = !quoted;
+                any = true;
+            }
+            ' ' if !quoted => {
+                if any {
+                    out.push(std::mem::take(&mut cur));
+                    any = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                any = true;
+            }
+        }
+    }
+    if any {
+        out.push(cur);
+    }
+    out
+}
+
+#[test]
+fn the_authoring_guide_examples_run() {
+    let (dir, w) = ondermere("guide");
+    std::fs::rename(&w, dir.join("ondermere")).unwrap();
+    let text = std::fs::read_to_string(root().join("docs/authoring.md")).unwrap();
+    assert!(text.split_whitespace().count() < 2400, "the guide must stay under 2,400 words");
+    let lines: Vec<&str> = text.lines().collect();
+    let run = |args: &[String]| {
+        let o = Command::new(env!("CARGO_BIN_EXE_loreproof")).args(args).current_dir(&dir).output().unwrap();
+        (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).to_string())
+    };
+    let (mut examples, mut commands) = (0, 0);
+    let mut i = 0;
+    while i < lines.len() {
+        if let Some(rest) = lines[i].strip_prefix("<!-- example ") {
+            let (name, tail) = rest.split_once(':').unwrap();
+            let code: i32 = tail.trim().trim_end_matches("-->").trim().strip_prefix("check ").unwrap().parse().unwrap();
+            assert_eq!(lines[i + 1], "```lore");
+            let end = (i + 2..lines.len()).find(|&j| lines[j] == "```").unwrap();
+            std::fs::write(dir.join(name), lines[i + 2..end].join("\n") + "\n").unwrap();
+            let (got, out) = run(&["check".into(), "ondermere".into(), name.into()]);
+            assert_eq!(got, code, "example {name}:\n{out}");
+            examples += 1;
+            i = end;
+        } else if lines[i] == "```sh" {
+            let end = (i + 1..lines.len()).find(|&j| lines[j] == "```").unwrap();
+            for l in &lines[i + 1..end] {
+                let w = words(l);
+                assert_eq!(w[0], "loreproof");
+                let (got, out) = run(&w[1..]);
+                assert_eq!(got, 0, "{l}:\n{out}");
+                commands += 1;
+            }
+            i = end;
+        }
+        i += 1;
+    }
+    assert!(examples >= 6 && commands >= 7, "{examples} examples, {commands} commands");
+    // What the guide says about specific outputs.
+    let (_, out) = run(&["query".into(), "ondermere".into(), "died(ysolde_vane, D)".into()]);
+    assert!(out.contains("recorded with unknowns, as written: died(ysolde_vane,?d_ysolde)") && out.contains("left out"), "{out}");
+    let (_, out) = run(&["check".into(), "ondermere".into(), "masque.lore".into()]);
+    assert!(out.contains("dead_actor(anselm_crane,371)") && out.contains("kind: contradiction   assurance: proved"));
+    let (_, out) = run(&["check".into(), "ondermere".into(), "reeve.lore".into()]);
+    assert!(out.contains("kind: missing") && out.contains("member_at(ilse_crane,salt_compact,310)"));
+    let (_, out) = run(&["check".into(), "ondermere".into(), "rumour.lore".into()]);
+    assert!(out.contains("refuted (proved)"), "{out}");
+    let (_, out) = run(&["check".into(), "ondermere".into(), "gil.lore".into()]);
+    assert!(out.contains("active(gil_reed,300).  proved"), "{out}");
+}

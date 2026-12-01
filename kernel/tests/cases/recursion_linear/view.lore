@@ -1,0 +1,8 @@
+sort person.
+entity ann : person. entity bob : person. entity cy : person. entity dee : person.
+pred parent(person, person).
+pred ancestor(person, person).
+parent(ann, bob). parent(bob, cy). parent(cy, dee).
+ancestor(A, D) :- parent(A, D).
+ancestor(A, D) :- parent(A, X), ancestor(X, D).
+constraint own_ancestor(X) :- ancestor(X, X).

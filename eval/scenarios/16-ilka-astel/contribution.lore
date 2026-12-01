@@ -1,0 +1,12 @@
+@contribution
+title: Ilka, the founder's elder child
+author: agent:oskar
+base: {HEAD}
+summary: Oswin Astel's first child Ilka, born 22 years before the Closing.
+
+@in trunk
+entity ilka_astel : person.
+born(ilka_astel, -22).
+died(ilka_astel, 40).
+parent(oswin_astel, ilka_astel).
+of_house(ilka_astel, house_astel).

@@ -1,0 +1,16 @@
+@contribution
+title: Ida Morrow at the Saltgate
+author: agent:quill
+base: {HEAD}
+summary: Ida Morrow is Harbor Reeve from 200 to 212 and presides over the toll moot of 210.
+
+@in trunk
+joined(ida_morrow, salt_compact, 190).
+took(harbor_reeve, ida_morrow, 200).
+left(harbor_reeve, ida_morrow, 212).
+entity ev_toll_moot : event.
+happened(ev_toll_moot, saltgate, 210).
+attended(ida_morrow, ev_toll_moot).
+
+@expect trunk
+in_office(harbor_reeve, ida_morrow, 210).

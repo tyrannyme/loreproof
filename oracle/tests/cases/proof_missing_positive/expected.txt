@@ -1,0 +1,1 @@
+proof test invalid step 1: missing positive premise p(2,_)

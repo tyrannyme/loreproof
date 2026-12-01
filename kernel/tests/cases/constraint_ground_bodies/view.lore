@@ -1,0 +1,7 @@
+sort s. entity a : s. entity b : s. pred p(s). p(a).
+constraint has_a() :- p(a).
+constraint has_b() :- p(b).
+constraint lacks_b() :- not p(b).
+constraint lacks_a() :- not p(a).
+constraint arith() :- 1 + 2 > 2.
+constraint arith_false() :- 1 + 2 > 3.

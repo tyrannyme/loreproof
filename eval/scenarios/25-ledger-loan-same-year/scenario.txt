@@ -1,0 +1,9 @@
+title: A season's loan
+submitter: agent:pip
+role: contributor
+category: subtle-inconsistency
+tests: custody chains: a loan and return within one year. Sabeth's holding from 290 ends (she passed it in 298 < 299), and the holding reacquired in 298 also counts as parted by the same 298 handover (S <= G < T). So Sabeth does not hold the Ledger when reading it in 299 (genesis) or when passing it to Conrad in 335.
+expect: rejected
+class: A
+violation: reader_without_book(sabeth_morrow,tide_ledger,299) kind=missing continuity=trunk
+violation: custody_gap(tide_ledger,sabeth_morrow,335) kind=missing continuity=trunk

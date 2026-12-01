@@ -1,0 +1,5 @@
+status violations
+violation freezing(-20)
+violation freezing(-5)
+violation in_range(-5)
+violation in_range(3)

@@ -1,0 +1,2 @@
+status consistent
+fact p(0)

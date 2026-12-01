@@ -1,0 +1,1 @@
+sort s. sort t. entity a:s. entity b:t. constraint c() :- a=b.

@@ -1,0 +1,432 @@
+2026-12-01T08:20:16Z	0	0.045	init runs/trial/world worlds/ondermere/genesis.lore
+2026-12-01T08:20:16Z	0	0.005	status runs/trial/world
+2026-12-01T08:20:34Z	2	0.002	--help
+2026-12-01T08:20:35Z	0	0.010	brief world aldric_vane
+2026-12-01T08:20:38Z	0	0.005	status world
+2026-12-01T08:20:38Z	0	0.008	brief world ev_great_flood
+2026-12-01T08:20:38Z	0	0.008	brief world ev_survey
+2026-12-01T08:20:38Z	0	0.010	brief world garrick_morrow
+2026-12-01T08:20:38Z	0	0.008	brief world hobb_sluys
+2026-12-01T08:20:38Z	0	0.011	brief world s_sluice_flaw
+2026-12-01T08:20:38Z	0	0.011	brief world tiber_crane
+2026-12-01T08:20:38Z	0	0.009	brief world bettany_vane
+2026-12-01T08:20:45Z	2	0.003	--help
+2026-12-01T08:20:45Z	0	0.009	brief world prior_of_mirrow
+2026-12-01T08:20:45Z	0	0.011	brief world harbor_reeve
+2026-12-01T08:20:51Z	0	0.005	status world
+2026-12-01T08:20:51Z	0	0.008	brief world oriel_morrow
+2026-12-01T08:20:51Z	0	0.010	brief world tide_ledger
+2026-12-01T08:20:51Z	0	0.009	brief world talia_morrow
+2026-12-01T08:20:51Z	0	0.008	brief world conrad_morrow
+2026-12-01T08:20:51Z	0	0.010	brief world tide_ledger
+2026-12-01T08:20:51Z	0	0.009	brief world drowned_quarter
+2026-12-01T08:20:51Z	2	0.006	query world foo(X)
+2026-12-01T08:20:51Z	0	0.010	why-not world knew(garrick_morrow, s_deep_chord, 100)
+2026-12-01T08:20:51Z	0	0.007	query world happened(E, P, T)
+2026-12-01T08:20:52Z	2	0.003	--help
+2026-12-01T08:20:52Z	0	0.005	status world
+2026-12-01T08:20:53Z	0	0.007	query world before(A,B,N)
+2026-12-01T08:20:53Z	0	0.008	why-not world learned(nobody, s_sluice_flaw, 100)
+2026-12-01T08:20:53Z	0	0.008	why-not world active(x, 100)
+2026-12-01T08:20:54Z	0	0.008	brief world ezra_holm --claims
+2026-12-01T08:20:54Z	0	0.008	brief world oriel_morrow --at 412
+2026-12-01T08:20:57Z	0	0.008	brief world ev_installation_of_rosamund
+2026-12-01T08:20:57Z	0	0.014	brief world sluice_key
+2026-12-01T08:20:57Z	0	0.011	brief world salt_compact
+2026-12-01T08:21:00Z	2	0.003	--help
+2026-12-01T08:21:00Z	0	0.005	status world
+2026-12-01T08:21:03Z	0	0.010	brief world anselm_crane --in unburnt
+2026-12-01T08:21:03Z	0	0.009	brief world hester_astel --in unburnt
+2026-12-01T08:21:03Z	0	0.008	query world attended(P, ev_burning) --in unburnt
+2026-12-01T08:21:03Z	0	0.011	brief world s_stair
+2026-12-01T08:21:03Z	0	0.008	brief world ev_burning --claims
+2026-12-01T08:21:03Z	0	0.008	brief world lantern_whisper --claims
+2026-12-01T08:21:03Z	0	0.010	brief world tide_ledger
+2026-12-01T08:21:06Z	0	0.009	brief world ev_quenching --in unburnt
+2026-12-01T08:21:06Z	0	0.008	brief world ev_burning --in unburnt
+2026-12-01T08:21:06Z	0	0.007	query world died(anselm_crane, D) --in unburnt
+2026-12-01T08:21:06Z	2	0.005	query world unknown(X) --in unburnt
+2026-12-01T08:21:10Z	0	0.007	explain world died(anselm_crane, ?d_anselm_unburnt) --in unburnt
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 305 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 310 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 315 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 320 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 325 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 330 --in unburnt --prove
+2026-12-01T08:21:10Z	0	0.007	query world died(anselm_crane, D), D <= 340 --in unburnt --prove
+2026-12-01T08:21:16Z	0	0.009	brief world dace_marrow
+2026-12-01T08:21:16Z	0	0.008	brief world ev_trial_of_dace
+2026-12-01T08:21:16Z	0	0.007	query world happened(E, saltgate, T)
+2026-12-01T08:21:18Z	2	0.003	--help
+2026-12-01T08:21:20Z	0	0.005	status world
+2026-12-01T08:21:20Z	0	0.009	brief world wren_vane --at 412
+2026-12-01T08:21:23Z	1	0.015	check ../../world pip.lore --as agent:pip
+2026-12-01T08:21:24Z	0	0.009	brief world sabeth_morrow
+2026-12-01T08:21:24Z	0	0.009	brief world ilse_crane
+2026-12-01T08:21:24Z	0	0.010	brief world corin_vell
+2026-12-01T08:21:25Z	0	0.008	why-not world may_ring(nobody_x, 315) --in unburnt
+2026-12-01T08:21:25Z	0	0.007	why-not world rang(ilse_crane, bell_tamsin, ev_quenching) --in unburnt
+2026-12-01T08:21:25Z	0	0.009	brief world ilse_crane --in unburnt
+2026-12-01T08:21:25Z	0	0.008	brief world carillon_spire --in unburnt
+2026-12-01T08:21:26Z	0	0.047	check ../../world pip.lore --as agent:pip
+2026-12-01T08:21:28Z	0	0.007	query world active(P, 301)
+2026-12-01T08:21:28Z	0	0.007	query world holder(clapper_of_ommer, P, 303)
+2026-12-01T08:21:28Z	0	0.007	explain world active(corin_vell, 301)
+2026-12-01T08:21:28Z	0	0.007	query world culprit(E, P)
+2026-12-01T08:21:30Z	0	0.045	check ../../world salt-seal.lore --as agent:oskar
+2026-12-01T08:21:30Z	1	0.013	check ../../world bracing.lore
+2026-12-01T08:21:32Z	1	0.010	explain world active(sabeth_morrow, 301)
+2026-12-01T08:21:32Z	1	0.009	explain world active(ilse_crane, 301)
+2026-12-01T08:21:32Z	0	0.007	query world parent(P, wren_vane)
+2026-12-01T08:21:32Z	0	0.007	explain world ancestor(hester_astel, wren_vane)
+2026-12-01T08:21:32Z	0	0.005	status world --json
+2026-12-01T08:21:32Z	0	0.008	brief world vey_hythe --claims
+2026-12-01T08:21:34Z	0	0.044	check ../../world bracing.lore
+2026-12-01T08:21:34Z	0	0.053	submit ../../world salt-seal.lore --as agent:oskar
+2026-12-01T08:21:35Z	2	0.003	--help
+2026-12-01T08:21:35Z	0	0.005	status ../../world --json
+2026-12-01T08:21:36Z	0	0.054	submit ../../world bracing.lore --as agent:mira
+2026-12-01T08:21:37Z	0	0.054	check ../../world pip.lore --as agent:pip
+2026-12-01T08:21:38Z	0	0.009	brief world rosamund_vane --in unburnt --at 315
+2026-12-01T08:21:38Z	0	0.007	query world holder(clapper_of_ommer, P, 315) --in unburnt --prove
+2026-12-01T08:21:38Z	0	0.008	query world rang(P,B,E) --in unburnt
+2026-12-01T08:21:40Z	0	0.005	status runs/trial/world
+2026-12-01T08:21:40Z	0	0.008	why-not runs/trial/world rang(sabeth_morrow, bell_cardo, 400)
+2026-12-01T08:21:40Z	0	0.008	query runs/trial/world rang(P,B,T)
+2026-12-01T08:21:43Z	1	0.016	check ../../world t1.lore --as agent:renna
+2026-12-01T08:21:46Z	0	0.050	check ../../world peal.lore --as agent:quill
+2026-12-01T08:21:48Z	0	0.007	why-not ../../world unbound(bell_cardo)
+2026-12-01T08:21:48Z	0	0.009	why-not ../../world may_ring(sabeth_morrow,412)
+2026-12-01T08:21:48Z	0	0.009	why-not ../../world left_by(sluicewarden,wren_vane,400)
+2026-12-01T08:21:48Z	0	0.007	why-not ../../world attuned(sabeth_morrow,300)
+2026-12-01T08:21:48Z	0	0.008	why-not ../../world bell_born(sabeth_morrow)
+2026-12-01T08:21:48Z	0	0.007	why-not ../../world in_office(sluicewarden,wren_vane,400)
+2026-12-01T08:21:48Z	0	0.009	why-not ../../world active(sabeth_morrow,400)
+2026-12-01T08:21:48Z	0	0.007	why-not ../../world moment(400)
+2026-12-01T08:21:54Z	0	0.047	check ../../world a1.lore --as agent:renna
+2026-12-01T08:21:59Z	0	0.050	check ../../world pip.lore --as agent:pip
+2026-12-01T08:22:01Z	0	0.051	submit ../../world a1.lore --as agent:renna
+2026-12-01T08:22:03Z	0	0.051	submit ../../world pip.lore --as agent:pip
+2026-12-01T08:22:15Z	0	0.055	check ../../world peal.lore --as agent:quill
+2026-12-01T08:22:17Z	2	0.007	query ../../world dead_actor(P,T)
+2026-12-01T08:22:17Z	0	0.010	why-not ../../world holder(clapper_of_ommer, corin_vell, 302)
+2026-12-01T08:22:17Z	0	0.010	why-not ../../world knew(odo_fenn, s_stair, 300)
+2026-12-01T08:22:17Z	0	0.010	why-not ../../world may_ring(odo_fenn, 300)
+2026-12-01T08:22:17Z	0	0.010	why-not ../../world in_office(harbor_reeve, odo_fenn, 300)
+2026-12-01T08:22:21Z	0	0.011	why-not ../../world moment(302)
+2026-12-01T08:22:21Z	0	0.007	explain ../../world moment(303)
+2026-12-01T08:22:21Z	0	0.009	query ../../world moment(T)
+2026-12-01T08:22:21Z	0	0.008	explain ../../world knew(corin_vell, s_stair, 301)
+2026-12-01T08:22:23Z	0	0.070	submit ../../world peal.lore --as agent:quill
+2026-12-01T08:22:26Z	2	0.006	query world attended(P, ev_lightermans_peal)
+2026-12-01T08:22:26Z	0	0.005	status world
+2026-12-01T08:22:27Z	0	0.008	query ../../world culprit(E,P)
+2026-12-01T08:22:27Z	0	0.010	brief ../../world ilse_crane
+2026-12-01T08:22:27Z	0	0.010	brief ../../world corin_vell
+2026-12-01T08:22:27Z	0	0.010	brief ../../world sabeth_morrow
+2026-12-01T08:22:33Z	0	0.056	check ../../world c01.lore --as agent:tobi
+2026-12-01T08:22:36Z	0	0.010	brief ../../world dace_marrow
+2026-12-01T08:22:36Z	2	0.006	query ../../world closed_note(X)
+2026-12-01T08:22:38Z	0	0.068	submit ../../world c01.lore --as agent:tobi
+2026-12-01T08:22:41Z	3	0.052	check ../../world a2.lore --as agent:renna
+2026-12-01T08:22:41Z	0	0.057	check ../../world a3.lore --as agent:renna
+2026-12-01T08:22:41Z	1	0.007	check ../../world a4.lore --as agent:renna
+2026-12-01T08:22:42Z	0	0.055	check ../../world a01.lore --as agent:tobi
+2026-12-01T08:22:47Z	1	0.017	check ../../world p1.lore --as agent:renna
+2026-12-01T08:22:53Z	0	0.060	submit ../../world a01.lore --as agent:tobi
+2026-12-01T08:22:53Z	0	0.011	why-not ../../world in_exile(dace_marrow,305)
+2026-12-01T08:22:53Z	1	0.010	explain ../../world in_exile(dace_marrow,305)
+2026-12-01T08:22:53Z	0	0.008	why-not ../../world quit_by(dace_marrow,carillon,300)
+2026-12-01T08:22:53Z	0	0.008	explain ../../world quit_by(dace_marrow,carillon,300)
+2026-12-01T08:22:53Z	0	0.007	why-not ../../world holder(sluice_key,wren_vane,412)
+2026-12-01T08:22:53Z	0	0.008	explain ../../world holder(sluice_key,wren_vane,412)
+2026-12-01T08:22:53Z	0	0.010	why-not ../../world knew(corin_vell,s_deep_chord,412)
+2026-12-01T08:22:53Z	1	0.010	explain ../../world knew(corin_vell,s_deep_chord,412)
+2026-12-01T08:22:53Z	0	0.010	why-not ../../world member_at(corin_vell,carillon,300)
+2026-12-01T08:22:53Z	1	0.010	explain ../../world member_at(corin_vell,carillon,300)
+2026-12-01T08:22:53Z	0	0.011	why-not ../../world acquired(sluice_key,corin_vell,300)
+2026-12-01T08:22:53Z	1	0.010	explain ../../world acquired(sluice_key,corin_vell,300)
+2026-12-01T08:22:59Z	1	0.140	check ../../world a02.lore --as agent:tobi
+2026-12-01T08:22:59Z	0	0.055	check ../../world a03.lore --as agent:tobi
+2026-12-01T08:23:02Z	0	0.057	check ../../world a03.lore --as agent:tobi
+2026-12-01T08:23:02Z	0	0.005	status ../../world
+2026-12-01T08:23:12Z	0	0.009	query ../../world passed(clapper_of_ommer, A, B, T)
+2026-12-01T08:23:12Z	0	0.010	brief ../../world orla_hythe
+2026-12-01T08:23:12Z	0	0.008	query ../../world exiled(P, X, T)
+2026-12-01T08:23:18Z	1	0.015	check ../../world a04.lore --as agent:tobi
+2026-12-01T08:23:41Z	0	0.012	brief ../../world anselm_crane --in unburnt
+2026-12-01T08:23:41Z	0	0.008	query ../../world happened(ev_burning, X, T) --in unburnt
+2026-12-01T08:23:41Z	0	0.008	query ../../world attended(P, ev_clapper_return)
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.008	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.008	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.008	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:23:57Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:02Z	0	0.010	why-not ../../world learned(odo_fenn, s_stair, 300)
+2026-12-01T08:24:02Z	0	0.008	query ../../world records(D, S)
+2026-12-01T08:24:02Z	2	0.006	query ../../world arose(S,E)
+2026-12-01T08:24:02Z	0	0.008	explain ../../world learned(sabeth_morrow, s_stair, 299)
+2026-12-01T08:24:05Z	0	0.008	explain ../../world learned(marek_astel, s_stair, 205)
+2026-12-01T08:24:05Z	0	0.008	query ../../world witnessed(P,S)
+2026-12-01T08:24:05Z	0	0.008	query ../../world secret_of(S,E)
+2026-12-01T08:24:07Z	2	0.003	--help
+2026-12-01T08:24:12Z	1	0.014	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:12Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:12Z	0	0.056	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:12Z	0	0.054	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:12Z	1	0.014	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:23Z	0	0.011	brief ../../world tide_ledger
+2026-12-01T08:24:23Z	0	0.009	brief ../../world testimony_of_vey
+2026-12-01T08:24:28Z	0	0.057	check ../../world a05.lore --as agent:tobi
+2026-12-01T08:24:35Z	0	0.060	submit ../../world a05.lore --as agent:tobi
+2026-12-01T08:24:35Z	0	0.008	explain ../../world knew(pim_sluys, s_deep_chord, 412)
+2026-12-01T08:24:48Z	1	0.181	check ../../world p.lore --as agent:tobi
+2026-12-01T08:24:51Z	1	0.167	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:10Z	0	0.008	query ../../world took(harbor_reeve, P, T)
+2026-12-01T08:25:10Z	0	0.008	query ../../world left(harbor_reeve, P, T)
+2026-12-01T08:25:10Z	0	0.008	query ../../world joined(P, salt_compact, T)
+2026-12-01T08:25:21Z	0	0.056	check ../../world p1.lore --as agent:tobi
+2026-12-01T08:25:21Z	1	0.016	check ../../world p2.lore --as agent:tobi
+2026-12-01T08:25:21Z	0	0.008	query ../../world in_office(harbor_reeve, P, 331)
+2026-12-01T08:25:38Z	0	0.060	submit ../../world a06.lore --as agent:tobi
+2026-12-01T08:25:38Z	0	0.010	why-not ../../world in_office(harbor_reeve, sabeth_morrow, 330)
+2026-12-01T08:25:38Z	0	0.008	query ../../world in_office(harbor_reeve, P, 330)
+2026-12-01T08:25:51Z	1	0.175	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:51Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:51Z	0	0.056	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:51Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:51Z	0	0.054	check ../../world p.lore --as agent:tobi
+2026-12-01T08:25:51Z	1	0.014	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:00Z	0	0.056	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:00Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:00Z	1	0.017	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:06Z	0	0.065	submit ../../world a07.lore --as agent:tobi
+2026-12-01T08:26:06Z	0	0.008	query ../../world died(ysolde_vane, D)
+2026-12-01T08:26:06Z	0	0.008	query ../../world attuned_by(pim_sluys, A, T)
+2026-12-01T08:26:16Z	0	0.072	submit ../../world a08.lore --as agent:tobi
+2026-12-01T08:26:31Z	3	0.129	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:31Z	1	0.014	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:31Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:47Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:47Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:47Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:26:56Z	0	0.059	submit ../../world a09.lore --as agent:tobi
+2026-12-01T08:26:56Z	0	0.008	query ../../world exiled(P, X, T)
+2026-12-01T08:26:56Z	0	0.006	status ../../world --json
+2026-12-01T08:27:07Z	1	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:07Z	1	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:07Z	1	0.059	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:07Z	1	0.062	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:07Z	1	0.065	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:23Z	0	0.008	prove ../../world active(gil_reed, 300)
+2026-12-01T08:27:23Z	1	0.008	prove ../../world active(corin_vell, 301)
+2026-12-01T08:27:28Z	1	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:28Z	1	0.052	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:29Z	1	0.052	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:40Z	0	0.008	brief ../../world ev_burning
+2026-12-01T08:27:44Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:52Z	0	0.068	submit ../../world a10.lore --as agent:tobi
+2026-12-01T08:27:59Z	0	0.054	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:59Z	0	0.054	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:59Z	1	0.015	check ../../world p.lore --as agent:tobi
+2026-12-01T08:27:59Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:05Z	0	0.057	submit ../../world a11.lore --as agent:tobi
+2026-12-01T08:28:17Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:17Z	1	0.162	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:17Z	0	0.050	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:17Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:17Z	1	0.007	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:17Z	0	0.055	check ../../world p.lore --as agent:tobi
+2026-12-01T08:28:23Z	0	0.008	query ../../world died(odo_fenn, D)
+2026-12-01T08:28:23Z	0	0.008	query ../../world born(odo_fenn, D)
+2026-12-01T08:28:28Z	0	0.060	submit ../../world a12.lore --as agent:tobi
+2026-12-01T08:28:28Z	0	0.008	query ../../world parent(P, wren_vane)
+2026-12-01T08:28:37Z	0	0.056	check ../../world b1.lore --as agent:tobi
+2026-12-01T08:28:41Z	0	0.069	submit ../../world b1.lore --as agent:tobi
+2026-12-01T08:28:41Z	1	0.033	check ../../world b2.lore --as agent:tobi
+2026-12-01T08:28:41Z	1	0.008	check ../../world b3.lore --as agent:tobi
+2026-12-01T08:28:46Z	1	0.034	check ../../world b4.lore --as agent:tobi
+2026-12-01T08:29:01Z	0	0.058	check ../../world a13.lore --as agent:tobi
+2026-12-01T08:29:06Z	0	0.068	submit ../../world a13.lore --as agent:tobi
+2026-12-01T08:29:06Z	0	0.008	query ../../world happened(E, carillon_spire, 301) --in unburnt
+2026-12-01T08:29:06Z	0	0.008	query ../../world culprit(E, P) --in unburnt
+2026-12-01T08:29:17Z	0	0.008	query ../../world rang(P, B, ev_closing)
+2026-12-01T08:29:17Z	2	0.006	query ../../world bound(B)
+2026-12-01T08:29:17Z	0	0.059	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:17Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:24Z	0	0.061	submit ../../world a14.lore --as agent:tobi
+2026-12-01T08:29:28Z	0	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:28Z	3	0.057	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:32Z	1	0.011	explain ../../world may_ring(fen_lusk, 412)
+2026-12-01T08:29:32Z	0	0.010	why-not ../../world may_ring(ezra_holm, 412)
+2026-12-01T08:29:32Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:37Z	0	0.058	check ../../world p.lore --as agent:tobi --json
+2026-12-01T08:29:37Z	0	0.010	brief ../../world bell_cardo
+2026-12-01T08:29:41Z	0	0.006	status ../../world --json
+2026-12-01T08:29:41Z	0	0.008	query ../../world unbound(B)
+2026-12-01T08:29:49Z	1	0.168	check ../../world p.lore --as agent:tobi
+2026-12-01T08:29:49Z	0	0.071	submit ../../world a15.lore --as agent:tobi
+2026-12-01T08:30:00Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:30:00Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:30:04Z	1	0.015	check ../../world a16.lore --as agent:tobi
+2026-12-01T08:30:12Z	0	0.059	check ../../world a17.lore --as agent:tobi
+2026-12-01T08:30:16Z	0	0.064	submit ../../world a17.lore --as agent:tobi
+2026-12-01T08:30:23Z	0	0.060	check ../../world a18.lore --as agent:tobi
+2026-12-01T08:30:28Z	0	0.067	submit ../../world a18.lore --as agent:tobi
+2026-12-01T08:30:28Z	0	0.005	status ../../world --json
+2026-12-01T08:30:41Z	0	0.010	query ../../world took(harbor_reeve, P, T), died(P, D)
+2026-12-01T08:30:41Z	0	0.008	query ../../world left(harbor_reeve, P, T)
+2026-12-01T08:30:52Z	0	0.060	check ../../world p.lore --as agent:tobi
+2026-12-01T08:30:52Z	0	0.058	check ../../world p.lore --as agent:tobi
+2026-12-01T08:30:52Z	0	0.059	check ../../world p.lore --as agent:tobi
+2026-12-01T08:30:52Z	3	0.067	check ../../world p.lore --as agent:tobi
+2026-12-01T08:31:00Z	0	0.008	query ../../world cast(B, P, T)
+2026-12-01T08:31:00Z	0	0.062	submit ../../world a19.lore --as agent:tobi
+2026-12-01T08:31:09Z	0	0.065	check ../../world s1.lore --as agent:tobi
+2026-12-01T08:31:16Z	0	0.070	submit ../../world s1.lore --as agent:tobi
+2026-12-01T08:31:16Z	3	0.078	check ../../world s2.lore --as agent:tobi
+2026-12-01T08:31:22Z	3	0.075	submit ../../world s2.lore --as agent:tobi
+2026-12-01T08:31:23Z	0	0.057	check ../../world s4.lore --as agent:tobi
+2026-12-01T08:31:34Z	0	0.008	query ../../world born(P, B), died(P, D), B < 140, D > 170
+2026-12-01T08:31:34Z	1	0.208	check ../../world p.lore --as agent:tobi
+2026-12-01T08:31:45Z	0	0.060	check ../../world p.lore --as agent:tobi
+2026-12-01T08:31:51Z	0	0.063	submit ../../world a20.lore --as agent:tobi
+2026-12-01T08:31:51Z	0	0.008	query ../../world happened(ev_raising_of_spire, X, T)
+2026-12-01T08:32:00Z	1	0.175	check ../../world p.lore --as agent:tobi
+2026-12-01T08:33:56Z	0	0.005	status runs/trial/world
+2026-12-01T09:19:01Z	0	3.587	replay runs/trial/world
+2026-12-01T09:19:01Z	0	0.006	status runs/trial/world
+2026-12-01T09:19:01Z	0	0.006	pending runs/trial/world
+2026-12-01T09:19:23Z	0	0.005	pending world
+2026-12-01T09:19:26Z	0	3.591	replay world
+2026-12-01T09:19:28Z	0	0.242	review-packet world p1
+2026-12-01T09:19:39Z	2	0.002	--help
+2026-12-01T09:19:39Z	2	0.002	attest --help
+2026-12-01T09:19:39Z	0	0.008	vocab world
+2026-12-01T09:19:52Z	0	0.006	status world
+2026-12-01T09:19:55Z	0	0.007	diff world unburnt
+2026-12-01T09:19:55Z	0	0.007	unknowns world
+2026-12-01T09:21:01Z	0	0.023	query world happened(E,P,T)
+2026-12-01T09:21:01Z	0	0.022	query world within(A,B)
+2026-12-01T09:21:01Z	0	0.024	query world made(O,P,T)
+2026-12-01T09:21:01Z	0	0.024	query world cast(O,P,T)
+2026-12-01T09:21:01Z	0	0.022	query world claimset(C)
+2026-12-01T09:21:01Z	0	0.023	query world secret_of(S,E)
+2026-12-01T09:21:02Z	0	0.009	coverage world
+2026-12-01T09:21:02Z	0	0.007	unknowns world
+2026-12-01T09:21:04Z	0	0.024	query world born(P,T) --json
+2026-12-01T09:21:04Z	0	0.025	query world born(P,T)
+2026-12-01T09:21:08Z	0	0.026	query world died(corin_vell, D)
+2026-12-01T09:21:08Z	0	0.024	query world in_office(harbor_reeve, P, 330)
+2026-12-01T09:21:08Z	0	0.032	query world holder(sluice_key, P, 412)
+2026-12-01T09:21:08Z	0	0.024	query world culprit(E, P)
+2026-12-01T09:21:08Z	0	0.022	query world in_office(harbor_reeve, sabeth_morrow, 303)
+2026-12-01T09:21:08Z	0	0.023	query world in_exile(sabeth_morrow, 303)
+2026-12-01T09:21:08Z	0	0.025	query world parent(P, wren_vane)
+2026-12-01T09:21:08Z	0	0.022	query world holder(bell_ommer, P, 412)
+2026-12-01T09:21:08Z	0	0.024	query world cast(bell_ommer, P, T)
+2026-12-01T09:21:08Z	0	0.024	query world happened(ev_quiet_council, L, T)
+2026-12-01T09:21:08Z	0	0.024	query world knew(P, s_deep_chord, 412)
+2026-12-01T09:21:09Z	0	0.022	query world exiled(P, L, T)
+2026-12-01T09:21:09Z	2	0.006	attest world 7 --artifact world/log/000007/artifacts/pim.md --claims work/brann/07-pim.lore --as reviewer:brann
+2026-12-01T09:21:11Z	0	0.010	attest world 7 --artifact pim.md --claims work/brann/07-pim.lore --as reviewer:brann
+2026-12-01T09:21:14Z	1	0.004	review world p1 --as steward:sela reject --note Removes Corin Vell from the sealed mystery of the Burning, which the setting deliberately leaves open among three candidates. It does so by dating entry 24's second, 'rumoured' death for Corin (canon: died 340), a duplicate death that should itself leave canon. Neither fits Ondermere: Corin knew the stair by 301 and lived to 340.
+2026-12-01T09:21:14Z	0	0.006	pending world
+2026-12-01T09:21:18Z	2	0.006	attest world 2 --artifact the-salt-seal.md --claims work/brann/02-salt-seal.lore --as reviewer:brann
+2026-12-01T09:21:21Z	0	0.011	attest world 2 --artifact the-salt-seal.md --claims work/brann/02-salt-seal.lore --as reviewer:brann
+2026-12-01T09:21:25Z	0	0.022	query world founded(H,P,T)
+2026-12-01T09:21:25Z	0	0.024	query world exiled(P,X,T)
+2026-12-01T09:21:25Z	0	0.025	query world joined(P,F,T)
+2026-12-01T09:21:25Z	0	0.022	query world attended(P,ev_trial_of_dace)
+2026-12-01T09:21:48Z	3	0.446	check world scratch/r.lore
+2026-12-01T09:22:07Z	2	0.006	attest world 2 --artifact the-salt-seal.md --claims work/brann/02-the-salt-seal.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.010	attest world 3 --artifact the-bracing.md --claims work/brann/03-the-bracing.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.012	attest world 5 --artifact reckoning.md --claims work/brann/05-reckoning.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.010	attest world 6 --artifact peal.md --claims work/brann/06-peal.lore --as reviewer:brann --in unburnt
+2026-12-01T09:22:07Z	0	0.010	attest world 7 --artifact pim.md --claims work/brann/07-pim.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.012	attest world 8 --artifact corin.md --claims work/brann/08-corin.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.009	attest world 9 --artifact tally.md --claims work/brann/09-tally.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.014	attest world 10 --artifact sabeth.md --claims work/brann/10-sabeth.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.010	attest world 11 --artifact attune.md --claims work/brann/11-attune.lore --as reviewer:brann
+2026-12-01T09:22:07Z	0	0.009	attest world 13 --artifact orm.md --claims work/brann/13-orm.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.015	attest world 14 --artifact fire.md --claims work/brann/14-fire.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.011	attest world 15 --artifact key.md --claims work/brann/15-key.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.013	attest world 16 --artifact odo.md --claims work/brann/16-odo.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.013	attest world 18 --artifact register.md --claims work/brann/18-register.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.009	attest world 19 --artifact rook.md --claims work/brann/19-rook.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.016	attest world 21 --artifact chordbook.md --claims work/brann/21-chordbook.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.009	attest world 23 --artifact ommer.md --claims work/brann/23-ommer.lore --as reviewer:brann
+2026-12-01T09:22:08Z	0	0.010	attest world 25 --artifact scroll.md --claims work/brann/25-scroll.lore --as reviewer:brann
+2026-12-01T09:22:20Z	0	0.013	attest world 2 --artifact the-salt-seal.md --claims work/brann/02-salt-seal.lore --as reviewer:brann
+2026-12-01T09:22:20Z	0	0.022	query world in_office(archcantor,aurel_astel,412)
+2026-12-01T09:22:20Z	0	0.023	query world knew(ilse_crane,s_stair,301)
+2026-12-01T09:22:20Z	0	0.022	query world knew(sabeth_morrow,s_stair,300)
+2026-12-01T09:22:20Z	0	0.023	query world knew(corin_vell,s_stair,301)
+2026-12-01T09:22:20Z	0	0.024	query world knew(hale_sluys,s_stair,150)
+2026-12-01T09:22:20Z	0	0.022	query world active(ysolde_vane,400)
+2026-12-01T09:22:31Z	0	0.010	attest world 7 --artifact pim.md --claims scratch/probe.lore --as reviewer:brann --json
+2026-12-01T09:23:09Z	0	0.014	attest world 7 --artifact pim.md --claims work/brann/07-pim.lore --as reviewer:brann
+2026-12-01T09:23:09Z	0	0.010	attest world 16 --artifact odo.md --claims work/brann/16-odo.lore --as reviewer:brann
+2026-12-01T09:25:18Z	0	0.006	status world
+2026-12-01T09:25:18Z	0	0.009	coverage world
+2026-12-01T09:25:20Z	2	0.003	--help
+2026-12-01T09:26:38Z	0	0.008	vocab world
+2026-12-01T09:27:15Z	3	0.427	check world work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:29:04Z	3	0.423	check world work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:29:17Z	3	0.428	check world work/keeper/rules.lore --as agent:keeper --json
+2026-12-01T09:29:51Z	3	0.443	submit scratch/copy work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:29:51Z	0	0.006	pending scratch/copy
+2026-12-01T09:29:55Z	0	0.445	review scratch/copy p2 --as owner approve --note scratch copy only
+2026-12-01T09:29:55Z	0	0.007	status scratch/copy
+2026-12-01T09:29:59Z	1	3.877	replay scratch/copy
+2026-12-01T09:29:59Z	0	0.009	unknowns scratch/copy
+2026-12-01T09:30:06Z	0	3.645	replay scratch/orig
+2026-12-01T09:30:10Z	1	3.866	replay scratch/copy --json
+2026-12-01T09:30:27Z	0	0.006	status scratch/orig
+2026-12-01T09:30:30Z	0	3.603	replay scratch/orig --write
+2026-12-01T09:30:30Z	0	0.006	status scratch/orig
+2026-12-01T09:30:37Z	3	0.436	submit scratch/orig work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:30:37Z	0	0.443	review scratch/orig p2 --as owner approve --note scratch copy
+2026-12-01T09:30:37Z	0	0.007	status scratch/orig
+2026-12-01T09:30:41Z	0	3.876	replay scratch/orig
+2026-12-01T09:30:48Z	0	3.858	replay scratch/orig
+2026-12-01T09:30:48Z	0	0.013	coverage scratch/orig
+2026-12-01T09:31:11Z	1	0.018	check scratch/orig p01-gideon-dies-twice.lore --as agent:keeper
+2026-12-01T09:31:11Z	1	0.019	check scratch/orig p02-crown-remade.lore --as agent:keeper
+2026-12-01T09:31:11Z	1	0.019	check scratch/orig p03-ysolde-casts-hollin.lore --as agent:keeper
+2026-12-01T09:31:11Z	1	0.017	check scratch/orig p04-unburnt-corin-dies.lore --as agent:keeper
+2026-12-01T09:31:12Z	1	0.033	check scratch/orig p05-anselm-joins.lore --as agent:keeper
+2026-12-01T09:31:12Z	1	0.020	check scratch/orig p06-ilse-exiled.lore --as agent:keeper
+2026-12-01T09:31:12Z	0	0.288	check scratch/orig p07-honest-record.lore --as agent:keeper
+2026-12-01T09:31:12Z	0	0.284	check scratch/orig p08-sabeth-second-term.lore --as agent:keeper
+2026-12-01T09:31:12Z	1	0.218	check scratch/orig p09-sabeth-long-term.lore --as agent:keeper
+2026-12-01T09:31:12Z	1	0.048	check scratch/orig p10-mutual-attune.lore --as agent:keeper
+2026-12-01T09:31:13Z	3	0.291	check scratch/orig p11-synonym-no-secret.lore --as agent:keeper
+2026-12-01T09:31:13Z	0	0.281	check scratch/orig p12-tamas-parent.lore --as agent:keeper
+2026-12-01T09:31:13Z	1	0.018	check scratch/orig p13-saro-unbound.lore --as agent:keeper
+2026-12-01T09:31:13Z	0	0.289	check scratch/orig p14-book-to-warden.lore --as agent:keeper
+2026-12-01T09:31:13Z	1	0.018	check scratch/orig p15-dead-giver.lore --as agent:keeper
+2026-12-01T09:31:17Z	1	0.019	check scratch/orig p01-gideon-dies-twice.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.019	check scratch/orig p02-crown-remade.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.020	check scratch/orig p03-ysolde-casts-hollin.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.018	check scratch/orig p04-unburnt-corin-dies.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.033	check scratch/orig p05-anselm-joins.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.019	check scratch/orig p06-ilse-exiled.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.216	check scratch/orig p09-sabeth-long-term.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.048	check scratch/orig p10-mutual-attune.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.019	check scratch/orig p13-saro-unbound.lore --as agent:keeper --json
+2026-12-01T09:31:17Z	1	0.018	check scratch/orig p15-dead-giver.lore --as agent:keeper --json
+2026-12-01T09:31:29Z	3	0.427	check world work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:31:29Z	3	0.425	check world work/keeper/rules.lore --as agent:keeper --json
+2026-12-01T09:31:32Z	3	0.437	submit world work/keeper/rules.lore --as agent:keeper
+2026-12-01T09:31:32Z	0	0.006	pending world
+2026-12-01T09:31:32Z	0	0.006	status world
+2026-12-01T09:32:19Z	0	3.658	replay runs/trial/world --write
+2026-12-01T09:32:19Z	0	0.445	review runs/trial/world p2 --as owner approve --note Trial: owner approval simulated by the orchestrator to exercise the revision path.
+2026-12-01T09:32:31Z	0	0.007	status runs/trial/world
+2026-12-01T09:32:35Z	0	3.872	replay runs/trial/world
+2026-12-01T09:32:35Z	1	0.058	check runs/trial/world runs/trial/work/probe1.lore --as agent:probe

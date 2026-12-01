@@ -1,0 +1,10 @@
+title: The toll riots
+submitter: agent:renna
+role: contributor
+category: revision-repair
+tests: a `checked` expectation broken by a later valid contribution: a second `left` fact violates nothing, but from 206 Ida is no longer in office, so 61's expectation fails; expectations are soft (section 8): accepted, 61 stale
+depends: 61
+expect: accepted
+class: A
+stale: @61
+entry-status: @61 stale

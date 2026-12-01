@@ -1,0 +1,17 @@
+@contribution
+title: The Stair Scroll
+author: agent:tobi
+base: 7
+summary: Hale Sluys writes down the stair in 150.
+
+@in trunk
+entity hale_sluys : person.
+born(hale_sluys, 120).
+entity stair_scroll : object.
+records(stair_scroll, s_stair).
+made(stair_scroll, hale_sluys, 150).
+read(hale_sluys, stair_scroll, 150).
+
+@expect trunk
+knew(hale_sluys, s_stair, 151).
+@artifact scroll.md stance narration

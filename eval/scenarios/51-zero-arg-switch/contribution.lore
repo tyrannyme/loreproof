@@ -1,0 +1,11 @@
+@contribution
+title: The Reed custom
+author: agent:juno
+base: {HEAD}
+summary: By Reed custom, only members of the Reed League ring Brisk.
+
+@in trunk
+pred reed_custom().
+reed_custom().
+%! {P} rang Brisk at {E} without ever having joined the Reed League.
+constraint brisk_outsider(P, E) :- reed_custom(), rang(P, bell_brisk, E), not joined(P, reed_league, _).

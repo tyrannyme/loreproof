@@ -1,0 +1,3 @@
+status consistent
+fact p(3)
+fact p(4)

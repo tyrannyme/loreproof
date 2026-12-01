@@ -1,0 +1,3 @@
+proof test: q(2).
+1: absent q(2).
+qed.

@@ -1,0 +1,1 @@
+sort s. entity a:s. constraint c() :- a + 1 > 1.

@@ -1,0 +1,14 @@
+@contribution
+title: The Key at the anvil
+author: agent:tobi
+base: 7
+summary: The Key at the anvil
+
+@in trunk
+made(sluice_key, pim_sluys, 405).
+
+@expect trunk
+holder(sluice_key, pim_sluys, 412).
+holder(sluice_key, wren_vane, 412).
+
+@artifact key.md stance narration

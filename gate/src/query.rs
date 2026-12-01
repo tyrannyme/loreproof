@@ -1,0 +1,660 @@
+//! Queries (system spec 11): `query`, `explain`, `why-not`, `brief`, `prove`. Every answer comes from the witness-free
+//! bounds (`bounds.rs`): what holds in every completion of the unknowns is shown, with terms as written; what holds in
+//! some completions and not others is left out, counted, with the unknowns it hangs on. The stored witness is never
+//! read here, so no output depends on it (spec 5, item 3). Claim-set content appears only when asked for, attributed
+//! and with its computed status.
+use crate::bounds::{self, Bounds};
+use crate::canon::{Built, Canon};
+use crate::just;
+use crate::pipeline::{kernel_message, World};
+use crate::prover::Certifier;
+use crate::report;
+use loreproof_kernel::check::{RAtom, RLit, Rule, Ty, View, T};
+use loreproof_kernel::syntax::{self, Atom, Lit, Stmt, Term};
+use loreproof_kernel::Model;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// How many rows left out by the bounds are tried for a certificate, and followed for the unknowns they hang on.
+const TRY: usize = 32;
+
+/// Variables of a rule body, in order of first appearance.
+fn body_vars(body: &str) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    let b = body.as_bytes();
+    let mut i = 0;
+    while i < b.len() {
+        let c = b[i];
+        if c == b'?' || c.is_ascii_lowercase() || c.is_ascii_digit() {
+            // Skip names, unknowns and numbers whole, so that only words starting with a capital count.
+            i += 1;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+        } else if c.is_ascii_uppercase() {
+            let s = i;
+            while i < b.len() && (b[i].is_ascii_alphanumeric() || b[i] == b'_') {
+                i += 1;
+            }
+            let v = &body[s..i];
+            if !out.iter().any(|x| x == v) {
+                out.push(v.to_string());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+/// A continuity's view without expectations, loaded, with `extra` statements (given as text) added; no witness.
+pub fn open_plain(world: &World, cont: &str, extra: &[String]) -> Result<(Built, View), String> {
+    if world.canon.cont(cont).is_none() {
+        return Err(format!("continuity {cont} does not exist"));
+    }
+    let mut built = world.canon.build(cont, false, &BTreeSet::new());
+    built.add_text(extra).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let view = built.view().map_err(|e| kernel_message(&world.canon, &built, &e, 0))?;
+    Ok((built, view))
+}
+
+/// A ground atom of `view` from a predicate name and argument texts.
+pub fn ground(view: &View, pred: &str, args: &[String]) -> Option<RAtom> {
+    let a = Atom { pred: pred.into(), args: args.iter().map(|x| x.parse::<i64>().map_or(Term::Ent(x.clone()), Term::Int)).collect() };
+    just::resolve(view, &a)
+}
+
+#[derive(Serialize)]
+pub struct Answer {
+    pub bindings: BTreeMap<String, String>,
+    pub assurance: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub relies_on_absence: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
+}
+
+/// What a read leaves out: rows that hold in some completions of the unknowns and not others.
+#[derive(Serialize, Default)]
+pub struct LeftOut {
+    pub count: usize,
+    pub hangs_on: Vec<String>,
+}
+
+impl LeftOut {
+    pub fn text(&self, what: &str) -> String {
+        format!(
+            "left out: {} {what} that hold under some values of the unknowns and not others (they hang on {})",
+            self.count,
+            if self.hangs_on.is_empty() { "unknowns canon leaves open".into() } else { self.hangs_on.join(", ") }
+        )
+    }
+}
+
+#[derive(Serialize)]
+pub struct QueryOut {
+    pub continuity: String,
+    pub variables: Vec<String>,
+    pub answers: Vec<Answer>,
+    pub left_out: LeftOut,
+    /// Facts with unknowns that may match a single-atom query, as written.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recorded_with_unknowns: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
+}
+
+const QNAME: &str = "lp_query_answer";
+
+/// The bounds of a view and their model's rows for `name`: certain rows, and possible rows that are not certain.
+type Split = (Vec<Vec<String>>, Vec<Vec<String>>);
+
+fn split(b: &Bounds, m: &Model, name: &str) -> Split {
+    let (c, u) = b.rows(m, name);
+    let cs: BTreeSet<&Vec<String>> = c.iter().collect();
+    let left = u.iter().filter(|r| !cs.contains(r)).cloned().collect();
+    (c, left)
+}
+
+/// `query`: answers to a rule body in a continuity.
+pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<QueryOut, String> {
+    let vars = body_vars(body);
+    let body = body.trim().trim_end_matches('.');
+    let line = format!("constraint {QNAME}({}) :- {body}.", vars.join(","));
+    let (_, view) = open_plain(world, cont, &[line])?;
+    let b = Bounds::build(&view, &|n| n == QNAME)?;
+    let m = b.model()?;
+    let (certain, left) = split(&b, &m, QNAME);
+    let cert = Certifier::new(&view);
+    let plain = |t: String| b.plain(&t);
+    let mut out = QueryOut {
+        continuity: cont.into(),
+        variables: vars.clone(),
+        answers: vec![],
+        left_out: LeftOut::default(),
+        recorded_with_unknowns: vec![],
+        notes: vec![],
+    };
+    let bind = |row: &[String]| vars.iter().cloned().zip(row.iter().cloned()).collect::<BTreeMap<String, String>>();
+    for row in &certain {
+        let refs: Vec<&str> = row.iter().map(String::as_str).collect();
+        let j = m.lookup(QNAME, &refs).map(|(p, r)| just::justify(&m, p, r));
+        let relies = j.as_ref().map(|j| j.open_absences(&b.view)).unwrap_or_default();
+        let goal = format!("{QNAME}({})", row.join(","));
+        let certificate = if prove {
+            j.as_ref()
+                .and_then(|j| cert.for_foreign(&b.view, j, &plain, &goal, true, "answer"))
+                .or_else(|| ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer")))
+        } else {
+            None
+        };
+        out.answers.push(Answer {
+            bindings: bind(row),
+            assurance: if certificate.is_some() { "proved" } else { "checked" }.into(),
+            relies_on_absence: relies.iter().map(|x| b.plain(x)).collect(),
+            certificate,
+        });
+    }
+    let mut hangs = BTreeSet::new();
+    for (k, row) in left.iter().enumerate() {
+        let c = if k < TRY { ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer")) } else { None };
+        match c {
+            Some(c) => out.answers.push(Answer {
+                bindings: bind(row),
+                assurance: "proved".into(),
+                relies_on_absence: vec![],
+                certificate: prove.then_some(c),
+            }),
+            None => {
+                out.left_out.count += 1;
+                if k < TRY {
+                    hangs.extend(b.hangs(&m, QNAME, row));
+                }
+            }
+        }
+    }
+    out.left_out.hangs_on = hangs.into_iter().collect();
+    out.answers.sort_by(|a, b| a.bindings.cmp(&b.bindings));
+    // A single atom: its facts with unknowns, as written.
+    if let Ok(stmts) = syntax::parse_view("q", format!("constraint q() :- {body}.").as_bytes()) {
+        if let Some(Stmt::Constraint(_, _, lits)) = stmts.first().map(|l| &l.stmt) {
+            if let [Lit::Pos(a)] = lits.as_slice() {
+                if let Some(ra) = pattern(&view, a) {
+                    out.recorded_with_unknowns =
+                        view.facts.iter().filter(|f| just::has_unknown(f) && view.may_match(f, &ra)).map(|f| view.atom(f)).collect();
+                }
+            }
+            if out.answers.is_empty() {
+                for l in lits {
+                    if let Lit::Pos(a) = l {
+                        out.notes.extend(moment_note(&view, &b, &m, a));
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// An atom as a pattern: variables and `_` become `_`.
+fn pattern(view: &View, a: &Atom) -> Option<RAtom> {
+    let b = Atom { pred: a.pred.clone(), args: a.args.iter().map(|t| if let Term::Var(_) = t { Term::Any } else { t.clone() }).collect() };
+    let p = view.pred(&b.pred)?;
+    let cols = &view.preds[p].cols;
+    if cols.len() != b.args.len() {
+        return None;
+    }
+    let args = b.args.iter().zip(cols).map(|(t, ty)| match t {
+        Term::Any => Some(T::Any),
+        Term::Ent(e) if !ty.numeric() => view.ent(e).map(|x| T::Const(x as i64)),
+        Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
+        Term::Unk(u) => view.unk(u).map(T::Unk),
+        _ => None,
+    });
+    Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
+}
+
+/// For a derived atom with a year in a time column at which its predicate has no certain row at all: the note that
+/// states are evaluated only at years some fact mentions, with the nearest years at which this one is.
+pub fn moment_note(view: &View, b: &Bounds, m: &Model, a: &Atom) -> Option<String> {
+    let p = view.pred(&a.pred)?;
+    let pred = &view.preds[p];
+    if !pred.derived || pred.constraint || pred.cols.len() != a.args.len() {
+        return None;
+    }
+    for (col, (t, ty)) in a.args.iter().zip(&pred.cols).enumerate() {
+        let (Term::Int(year), Ty::Time) = (t, ty) else { continue };
+        let years = b.column_values(m, &a.pred, col);
+        if !years.contains(year) {
+            let near: Vec<String> = bounds::nearest(&years, *year).iter().map(|y| y.to_string()).collect();
+            return Some(format!(
+                "{year} is not a year at which {} is evaluated in every completion of the unknowns: rules cannot invent values, so a state is evaluated only at years some fact mentions{}",
+                a.pred,
+                if near.is_empty() { String::new() } else { format!("; the nearest years at which {} is evaluated are {}", a.pred, near.join(" and ")) }
+            ));
+        }
+    }
+    None
+}
+
+/// Parses one atom given on the command line.
+pub fn parse_atom(text: &str) -> Result<Atom, String> {
+    let src = format!("constraint lp_atom() :- {}.", text.trim().trim_end_matches('.'));
+    let stmts = syntax::parse_view("argument", src.as_bytes()).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    match stmts.first().map(|l| &l.stmt) {
+        Some(Stmt::Constraint(_, _, b)) if b.len() == 1 => match &b[0] {
+            Lit::Pos(a) => Ok(a.clone()),
+            _ => Err("expected a single atom".into()),
+        },
+        _ => Err("expected a single atom".into()),
+    }
+}
+
+/// Names in an atom that the view does not declare: a missing entity, unknown or predicate, said plainly.
+fn missing_names(view: &View, a: &Atom, cont: &str) -> Option<String> {
+    let Some(p) = view.pred(&a.pred) else { return Some(format!("{} is not a predicate of {cont} (loreproof vocab lists them)", a.pred)) };
+    if view.preds[p].constraint {
+        return Some(format!("{} is a constraint, not a predicate", a.pred));
+    }
+    if view.preds[p].cols.len() != a.args.len() {
+        return Some(format!("{} takes {} argument(s)", a.pred, view.preds[p].cols.len()));
+    }
+    for t in &a.args {
+        match t {
+            Term::Ent(e) if view.ent(e).is_none() => {
+                return Some(format!("{e} is not an entity of {cont}: nothing is recorded about it (it may be alleged inside a claim set)"))
+            }
+            Term::Unk(u) if view.unk(u).is_none() => return Some(format!("{u} is not an unknown of {cont}")),
+            Term::Var(_) | Term::Any => return Some("the atom must be ground: entities, integers and unknowns only".into()),
+            _ => {}
+        }
+    }
+    if just::resolve(view, a).is_none() {
+        return Some(format!("{a} does not fit the column types of {}", a.pred));
+    }
+    None
+}
+
+/// What a read finds about one atom.
+pub enum Found {
+    /// Holds in every completion; with its justification in the certain model, or a certificate.
+    Holds { assurance: String, lines: Vec<String>, json: Value, certificate: Option<String> },
+    /// Holds in some completions and not others.
+    LeftOut { hangs_on: Vec<String> },
+    /// Holds in no completion.
+    No { why_not: Vec<String> },
+    /// Names something the view does not have.
+    Missing(String),
+}
+
+impl Found {
+    pub fn left_out_text(atom: &str, hangs: &[String]) -> String {
+        format!(
+            "{atom}: left out: it holds under some values of the unknowns and not others (it hangs on {}); canon leaves that open",
+            if hangs.is_empty() { "unknowns canon leaves open".into() } else { hangs.join(", ") }
+        )
+    }
+}
+
+/// `explain`, `prove` and `why-not` share this: where a ground atom stands, witness-free.
+/// `limit` is the most justification nodes shown (0: all).
+pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) -> Result<Found, String> {
+    let a = parse_atom(atom)?;
+    let (built, view) = open_plain(world, cont, &[])?;
+    if let Some(msg) = missing_names(&view, &a, cont) {
+        return Ok(Found::Missing(msg));
+    }
+    let goal = just::resolve(&view, &a).ok_or("the atom does not fit the vocabulary")?;
+    let certifier = Certifier::new(&view);
+    let cert = || certifier.search(&goal, false, "goal");
+    if a.args.iter().any(|t| matches!(t, Term::Unk(_))) {
+        // An atom with unknowns holds in every completion only by a certificate.
+        return Ok(match cert() {
+            Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
+            None => {
+                let mut hangs: Vec<String> =
+                    a.args.iter().filter_map(|t| if let Term::Unk(u) = t { Some(u.clone()) } else { None }).collect();
+                hangs.sort();
+                hangs.dedup();
+                Found::LeftOut { hangs_on: hangs }
+            }
+        });
+    }
+    let b = Bounds::build(&view, &|_| false)?;
+    let m = b.model()?;
+    let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    if let Some((p, row)) = m.lookup(&a.pred, &refs) {
+        let j = just::justify(&m, p, row);
+        let plain = |t: String| b.plain(&t);
+        // From the witness-free justification in the bounds' certain copy, which has this view's names.
+        let certificate = certifier.for_foreign(&b.view, &j, &plain, &view.atom(&goal), false, "goal").or_else(cert);
+        if prove && certificate.is_none() {
+            return Err(format!("no certificate: {}", b.plain(&certifier.obstacle(&b.view, &j))));
+        }
+        let json = report::flat(&world.canon, &built, &b.view, &j, 0, limit, &plain);
+        let lines = report::lines(&json, &mut std::collections::HashSet::new());
+        return Ok(Found::Holds { assurance: if certificate.is_some() { "proved" } else { "checked" }.into(), lines, json, certificate });
+    }
+    if m.lookup(&b.upred(&a.pred), &refs).is_some() {
+        return Ok(match cert() {
+            Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
+            None => Found::LeftOut { hangs_on: b.hangs(&m, &a.pred, &args).into_iter().collect() },
+        });
+    }
+    Ok(Found::No { why_not: why_not_lines(&world.canon, &built, &view, atom) })
+}
+
+fn term_text(view: &View, rule: &Rule, t: T, ty: Ty, sub: &[Option<String>]) -> String {
+    match t {
+        T::Var(x) => sub[x].clone().unwrap_or_else(|| rule.vars[x].0.clone()),
+        T::Const(c) => view.val(ty, c),
+        T::Unk(u) => view.unks[u].name.clone(),
+        T::Any => "_".into(),
+    }
+}
+
+fn lit_text(view: &View, rule: &Rule, l: &RLit, sub: &[Option<String>]) -> String {
+    let atom = |a: &loreproof_kernel::check::RAtom| {
+        let cols = &view.preds[a.pred].cols;
+        let args: Vec<String> = a.args.iter().zip(cols).map(|(t, ty)| term_text(view, rule, *t, *ty, sub)).collect();
+        format!("{}({})", view.preds[a.pred].name, args.join(","))
+    };
+    match l {
+        RLit::Pos(a) => atom(a),
+        RLit::Neg(a) => format!("not {}", atom(a)),
+        RLit::Guard(lhs, op, rhs, ent) => {
+            let side = |s: &[(i64, T)]| {
+                let mut o = String::new();
+                for (i, (k, t)) in s.iter().enumerate() {
+                    if i > 0 {
+                        o += if *k > 0 { " + " } else { " - " };
+                    }
+                    let ty = match t {
+                        T::Var(x) => rule.vars[*x].1,
+                        T::Unk(u) => view.unks[*u].ty,
+                        T::Const(c) if *ent => Ty::Sort(view.ents[*c as usize].1),
+                        _ => Ty::Int,
+                    };
+                    o += &term_text(view, rule, *t, ty, sub);
+                }
+                o
+            };
+            format!("{} {} {}", side(lhs), op.text(), side(rhs))
+        }
+    }
+}
+
+fn vars_of(l: &RLit) -> Vec<usize> {
+    let ts: Vec<T> = match l {
+        RLit::Pos(a) | RLit::Neg(a) => a.args.clone(),
+        RLit::Guard(x, _, y, _) => x.iter().chain(y).map(|p| p.1).collect(),
+    };
+    ts.into_iter().filter_map(|t| if let T::Var(v) = t { Some(v) } else { None }).collect()
+}
+
+/// `why-not`: for each rule that could derive the atom, the first literal that fails in every completion of the
+/// unknowns (witness-free: the prefixes are evaluated in the bounds' possible copy).
+pub fn why_not_lines(canon: &Canon, built: &Built, view: &View, atom: &str) -> Vec<String> {
+    let a = match parse_atom(atom) {
+        Ok(a) => a,
+        Err(e) => return vec![e],
+    };
+    let Some(p) = view.pred(&a.pred) else { return vec![format!("{} is not a predicate of this view", a.pred)] };
+    let pred = &view.preds[p];
+    if pred.cols.len() != a.args.len() {
+        return vec![format!("{} takes {} arguments", a.pred, pred.cols.len())];
+    }
+    let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+    if !pred.derived {
+        let mut out = vec![format!("{} is a base predicate: {} is not recorded", a.pred, a)];
+        for x in a.args.iter().filter_map(|t| if let Term::Ent(e) = t { view.ent(e).is_none().then_some(e) } else { None }) {
+            out.push(format!("  {x} is not an entity of this continuity (it may be alleged inside a claim set)"));
+        }
+        let Some(ra) = just::resolve(view, &a) else { return out };
+        for f in view.facts.iter().filter(|f| just::has_unknown(f) && view.may_match(f, &ra)) {
+            out.push(format!("  {} may match it in some completion of the unknowns", view.atom(f)));
+        }
+        let covering: Vec<String> = view.closures.iter().filter(|c| View::covers(c, &ra)).map(|c| view.atom(c)).collect();
+        out.push(match covering.first() {
+            Some(c) => format!("  closed {c} covers it: its absence is knowledge, and proofs may rely on it"),
+            None => "  no closure covers it: canon is silent, not negative".into(),
+        });
+        return out;
+    }
+    let mut lines = vec![];
+    let mut checks: Vec<(usize, usize, String, String)> = vec![];
+    for (ri, rule) in view.rules.iter().enumerate().filter(|(_, r)| r.head.pred == p) {
+        let mut sub: Vec<Option<String>> = vec![None; rule.vars.len()];
+        let mut ok = true;
+        for (t, (want, ty)) in rule.head.args.iter().zip(args.iter().zip(&pred.cols)) {
+            match t {
+                T::Var(x) => match &sub[*x] {
+                    Some(s) if s != want => ok = false,
+                    _ => sub[*x] = Some(want.clone()),
+                },
+                T::Const(c) => ok &= &view.val(*ty, *c) == want,
+                _ => {}
+            }
+        }
+        if !ok {
+            lines.push(format!("rule at {}: its head does not match {a}", report::place(canon, built, &rule.at.file, rule.at.line, 0)));
+            continue;
+        }
+        // Literals in an order that keeps every prefix safe: positives as written, the rest once bound.
+        let mut bound: Vec<bool> = sub.iter().map(|s| s.is_some()).collect();
+        let mut order: Vec<usize> = vec![];
+        let mut waiting: Vec<usize> = vec![];
+        for (j, l) in rule.body.iter().enumerate() {
+            if let RLit::Pos(_) = l {
+                order.push(j);
+                for v in vars_of(l) {
+                    bound[v] = true;
+                }
+            } else {
+                waiting.push(j);
+            }
+            waiting.retain(|&w| {
+                let ready = vars_of(&rule.body[w]).iter().all(|&v| bound[v]);
+                if ready {
+                    order.push(w);
+                }
+                !ready
+            });
+        }
+        order.extend(waiting);
+        for k in 1..=order.len() {
+            let body: Vec<String> = order[..k].iter().map(|&j| lit_text(view, rule, &rule.body[j], &sub)).collect();
+            let name = format!("lp_why_{ri}_{k}");
+            checks.push((ri, k, name.clone(), format!("constraint {name}() :- {}.", body.join(", "))));
+        }
+    }
+    if checks.is_empty() {
+        return lines;
+    }
+    let mut stmts = view.stmts.clone();
+    for c in &checks {
+        match syntax::parse_view("whynot", c.3.as_bytes()) {
+            Ok(ls) => stmts.extend(ls),
+            Err(e) => return vec![format!("why-not could not run: {} error: {}", e.code, e.msg)],
+        }
+    }
+    let names: BTreeSet<String> = checks.iter().map(|c| c.2.clone()).collect();
+    let sat: Result<(BTreeSet<String>, Option<String>), String> =
+        crate::canon::kernel_view(stmts).map_err(|e| format!("{} error: {}", e.code, e.msg)).and_then(|v| {
+            let b = Bounds::build(&v, &|n| names.contains(n))?;
+            let m = b.model()?;
+            Ok((names.iter().filter(|n| !m.facts(&b.upred(n)).is_empty()).cloned().collect(), moment_note(&v, &b, &m, &a)))
+        });
+    let (sat, note) = match sat {
+        Ok(s) => s,
+        Err(e) => return vec![format!("why-not could not run: {e}")],
+    };
+    for (ri, rule) in view.rules.iter().enumerate().filter(|(_, r)| r.head.pred == p) {
+        let mine: Vec<&(usize, usize, String, String)> = checks.iter().filter(|c| c.0 == ri).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let at = report::place(canon, built, &rule.at.file, rule.at.line, 0);
+        match mine.iter().find(|c| !sat.contains(&c.2)) {
+            None => lines.push(format!("rule at {at}: every literal can be satisfied in some completion")),
+            Some(c) => {
+                let text = c.3.split(":- ").nth(1).unwrap_or("").trim_end_matches('.');
+                let failing = text.rsplit(", ").next().unwrap_or(text);
+                let mut l = format!("rule at {at}: fails at `{failing}`");
+                if c.1 > 1 {
+                    l += &format!(" (after `{}` held)", text.rsplit_once(", ").map_or("", |x| x.0));
+                }
+                lines.push(l);
+            }
+        }
+    }
+    lines.extend(note);
+    lines
+}
+
+/// The argument texts of a canonical atom.
+fn args_of(a: &str) -> Vec<String> {
+    let inner = a.split_once('(').map_or("", |x| x.1).trim_end_matches(')');
+    if inner.is_empty() {
+        vec![]
+    } else {
+        inner.split(',').map(str::to_string).collect()
+    }
+}
+
+#[derive(Serialize)]
+pub struct Brief {
+    pub entity: String,
+    pub continuity: String,
+    pub sort: Option<String>,
+    pub declared: Vec<String>,
+    pub recorded: Vec<Value>,
+    pub derived: Vec<Value>,
+    pub left_out: Vec<Value>,
+    pub candidate_of: Vec<Value>,
+    pub claim_sets: Vec<Value>,
+    pub note: String,
+}
+
+/// `brief`: everything recorded and derived about an entity.
+pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_claims: bool) -> Result<Brief, String> {
+    let (built, view) = open_plain(world, cont, &[])?;
+    let mut b = Brief {
+        entity: entity.into(),
+        continuity: cont.into(),
+        sort: None,
+        declared: vec![],
+        recorded: vec![],
+        derived: vec![],
+        left_out: vec![],
+        candidate_of: vec![],
+        claim_sets: vec![],
+        note: "Base facts are shown as written, unknowns unsubstituted. Derived facts are shown when they hold in every completion of the unknowns; those that hold in some completions and not others are left out and counted.".into(),
+    };
+    if view.ent(entity).is_none() {
+        let inside: Vec<&str> =
+            world.canon.claimsets.iter().filter(|c| c.entities.iter().any(|e| e.0 == entity)).map(|c| c.name.as_str()).collect();
+        if inside.is_empty() {
+            return Err(format!("{entity} is not an entity of {cont}"));
+        }
+        b.note = format!("{entity} is alleged: declared only inside claim set(s) {}; canon has no such thing", inside.join(", "));
+        return Ok(b);
+    }
+    let id = view.ent(entity).unwrap_or_default();
+    b.sort = Some(view.sorts[view.ents[id].1].clone());
+    for (i, s) in world.canon.stmts.iter().enumerate() {
+        if let Stmt::Entity(e, _) = &s.src.stmt {
+            if e == entity {
+                if let Some((file, line)) = built.position(i) {
+                    b.declared.push(report::place(&world.canon, &built, &file, line, 0));
+                }
+            }
+        }
+    }
+    let mentions = |args: &[String]| args.iter().any(|x| x == entity);
+    for f in &view.facts {
+        let text = view.atom(f);
+        if mentions(&args_of(&text)) {
+            let (stated, _) = report::stated(&world.canon, &built, &text, 0);
+            b.recorded.push(json!({"fact": text, "stated": stated}));
+        }
+    }
+    let bnd = Bounds::build(&view, &|_| false)?;
+    let m = bnd.model()?;
+    // Derived facts about the entity, grouped over their last time column.
+    let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut order: Vec<String> = vec![];
+    let mut left: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
+    for pred in view.preds.iter().filter(|p| p.derived && !p.constraint) {
+        let tcol = pred.cols.iter().rposition(|t| *t == Ty::Time);
+        let (certain, maybe) = split(&bnd, &m, &pred.name);
+        let keep = |args: &Vec<String>| {
+            mentions(args)
+                && match (at, tcol) {
+                    (Some(want), Some(c)) => args[c] == want,
+                    _ => true,
+                }
+        };
+        for args in certain.iter().filter(|a| keep(a)) {
+            let key = match tcol {
+                Some(c) if at.is_none() => {
+                    let mut k = args.clone();
+                    k[c] = "T".into();
+                    format!("{}({})", pred.name, k.join(","))
+                }
+                _ => format!("{}({})", pred.name, args.join(",")),
+            };
+            let g = groups.entry(key.clone()).or_insert_with(|| {
+                order.push(key.clone());
+                vec![]
+            });
+            if let (None, Some(c)) = (at, tcol) {
+                g.push(args[c].clone());
+            }
+        }
+        for (k, args) in maybe.iter().filter(|a| keep(a)).enumerate() {
+            let e = left.entry(pred.name.clone()).or_default();
+            e.0 += 1;
+            if k < TRY {
+                e.1.extend(bnd.hangs(&m, &pred.name, args));
+            }
+        }
+    }
+    for k in order {
+        let times = &groups[&k];
+        let mut v = json!({"fact": k});
+        if !times.is_empty() {
+            let mut consts: Vec<i64> = times.iter().filter_map(|t| t.parse().ok()).collect();
+            consts.sort();
+            consts.dedup();
+            v["T"] = Value::String(if consts.len() <= 6 {
+                consts.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ")
+            } else {
+                format!("{}, {}, ..., {} ({} years)", consts[0], consts[1], consts[consts.len() - 1], consts.len())
+            });
+        }
+        b.derived.push(v);
+    }
+    for (p, (n, hangs)) in left {
+        b.left_out.push(json!({"predicate": p, "count": n, "hangs_on": hangs.into_iter().collect::<Vec<_>>()}));
+    }
+    for (u, sealed) in crate::claims::candidate_of(&view, entity) {
+        let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u)).map(|f| f.contains(&entity.to_string()));
+        b.candidate_of.push(json!({"unknown": u, "sealed": sealed, "still_feasible": feasible}));
+    }
+    for r in world.derived.claims.iter().filter(|r| r.continuity == cont) {
+        let about: Vec<_> = r.facts.iter().filter(|f| mentions(&args_of(&f.fact))).collect();
+        if about.is_empty() {
+            continue;
+        }
+        if with_claims {
+            b.claim_sets.push(json!({"claim_set": r.claim_set, "entry": r.entry, "standing": r.standing, "content": about}));
+        } else {
+            b.claim_sets
+                .push(json!({"claim_set": r.claim_set, "entry": r.entry, "mentions": about.len(), "content": "not shown; use --claims"}));
+        }
+    }
+    Ok(b)
+}

@@ -1,0 +1,11 @@
+@contribution
+title: Ezra at the oath
+author: agent:pip
+base: {HEAD}
+summary: The novice Ezra Holm attends Wren's oath in 398. The author also proposes a value for the burner.
+
+@in trunk
+attended(ezra_holm, ev_wardens_oath).
+
+@witness trunk
+?burner = ilse_crane.

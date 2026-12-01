@@ -1,0 +1,8 @@
+@contribution
+title: Corin in the unburnt city
+author: agent:tobi
+base: 7
+summary: Corin in the unburnt city
+
+@in unburnt
+died(corin_vell, 298).

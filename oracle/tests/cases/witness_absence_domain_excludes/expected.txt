@@ -1,0 +1,4 @@
+status violations
+violation c(0)
+fact p(0)
+fact q(2)

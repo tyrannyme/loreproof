@@ -1,0 +1,4 @@
+pred connected(person,person).
+entity alice:person.
+entity bob:person.
+sort person.

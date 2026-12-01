@@ -1,0 +1,535 @@
+{
+  "id": "p2",
+  "author": "agent:keeper",
+  "title": "Closing the gaps in Ondermere's rules",
+  "submitted_at_head": 25,
+  "class": "C",
+  "class_reasons": [
+    {
+      "class": "C",
+      "line": 10,
+      "statement": "pred left_by(office,person,time).",
+      "reason": "retracts a sort or predicate declaration (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 11,
+      "statement": "left_by(O,P,T) :- left(O,P,E), moment(T), E <= T.",
+      "reason": "retracts a rule (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 12,
+      "statement": "in_office(O,P,T) :- took(O,P,S), moment(T), S <= T, not left_by(O,P,T).",
+      "reason": "retracts a rule (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 13,
+      "statement": "constraint term_exceeded(O,P,S,E) :- took(O,P,S), left(O,P,E), max_term(O,L), S + L < E.",
+      "reason": "retracts a constraint (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 16,
+      "statement": "constraint master_unattuned(S,M,T) :- attuned_by(S,M,T), not may_ring(M,T).",
+      "reason": "retracts a constraint (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 18,
+      "statement": "may_ring(P,T) :- attuned_by(P,_,A), moment(T), A <= T.",
+      "reason": "retracts a rule (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 21,
+      "statement": "constraint dead_officeholder(O,P,T) :- in_office(O,P,T), died(P,D), D < T.",
+      "reason": "retracts a constraint (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 23,
+      "statement": "constraint exile_breach(P,E) :- attended(P,E), happened(E,L,T), within(L,ondermere), in_exile(P,T).",
+      "reason": "retracts a constraint (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 25,
+      "statement": "pred culprit(event,person).",
+      "reason": "retracts a sort or predicate declaration (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 26,
+      "statement": "pred requires_secret(event,secret).",
+      "reason": "retracts a sort or predicate declaration (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 27,
+      "statement": "pred exiled(person,place,time).",
+      "reason": "retracts a sort or predicate declaration (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 28,
+      "statement": "pred unbound(object).",
+      "reason": "retracts a sort or predicate declaration (a relaxation)"
+    },
+    {
+      "class": "C",
+      "line": 32,
+      "statement": "pred culprit(event,person) guarded.",
+      "reason": "redeclares the existing predicate culprit"
+    },
+    {
+      "class": "C",
+      "line": 33,
+      "statement": "pred requires_secret(event,secret) guarded.",
+      "reason": "redeclares the existing predicate requires_secret"
+    },
+    {
+      "class": "C",
+      "line": 34,
+      "statement": "pred exiled(person,place,time) guarded.",
+      "reason": "redeclares the existing predicate exiled"
+    },
+    {
+      "class": "C",
+      "line": 35,
+      "statement": "pred unbound(object) guarded.",
+      "reason": "redeclares the existing predicate unbound"
+    },
+    {
+      "class": "B",
+      "line": 38,
+      "statement": "closed unbound(_).",
+      "reason": "closure of unbound"
+    },
+    {
+      "class": "B",
+      "line": 39,
+      "statement": "closed bell_secret(_).",
+      "reason": "closure of bell_secret"
+    },
+    {
+      "class": "C",
+      "line": 46,
+      "statement": "active(P,T) :- attuned_by(_,P,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 47,
+      "statement": "active(P,T) :- passed(_,P,_,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 48,
+      "statement": "active(P,T) :- made(_,P,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 49,
+      "statement": "active(P,T) :- cast(_,P,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 50,
+      "statement": "active(P,T) :- joined(P,_,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 51,
+      "statement": "active(P,T) :- quit(P,_,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 52,
+      "statement": "active(P,T) :- exiled(P,_,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 53,
+      "statement": "active(P,T) :- left(_,P,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 54,
+      "statement": "active(P,T) :- founded(_,P,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 55,
+      "statement": "active(P,T) :- rang(P,_,E), happened(E,_,T).",
+      "reason": "foundational rule: active already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 58,
+      "statement": "constraint parent_dead_at_birth(P,C) :- parent(P,C), died(P,D), born(C,B), D + 1 < B.",
+      "reason": "foundational constraint parent_dead_at_birth: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 61,
+      "statement": "constraint three_parents(C,P1,P2,P3) :- parent(P1,C), parent(P2,C), parent(P3,C), P1 < P2, P2 < P3.",
+      "reason": "foundational constraint three_parents: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 65,
+      "statement": "constraint born_twice(P,A,B) :- born(P,A), born(P,B), A < B.",
+      "reason": "foundational constraint born_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 68,
+      "statement": "constraint died_twice(P,A,B) :- died(P,A), died(P,B), A < B.",
+      "reason": "foundational constraint died_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 71,
+      "statement": "constraint made_twice(O,S,T) :- made(O,_,S), made(O,_,T), S < T.",
+      "reason": "foundational constraint made_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 74,
+      "statement": "constraint made_by_two(O,P,Q) :- made(O,P,_), made(O,Q,_), P < Q.",
+      "reason": "foundational constraint made_by_two: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 77,
+      "statement": "constraint cast_twice(O,S,T) :- cast(O,_,S), cast(O,_,T), S < T.",
+      "reason": "foundational constraint cast_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 80,
+      "statement": "constraint cast_by_two(O,P,Q) :- cast(O,P,_), cast(O,Q,_), P < Q.",
+      "reason": "foundational constraint cast_by_two: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 83,
+      "statement": "constraint made_and_cast(O) :- made(O,_,_), cast(O,_,_).",
+      "reason": "foundational constraint made_and_cast: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 86,
+      "statement": "constraint happened_twice_at(E,L1,L2) :- happened(E,L1,_), happened(E,L2,_), L1 < L2.",
+      "reason": "foundational constraint happened_twice_at: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 89,
+      "statement": "constraint happened_twice_in(E,S,T) :- happened(E,_,S), happened(E,_,T), S < T.",
+      "reason": "foundational constraint happened_twice_in: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 92,
+      "statement": "constraint secret_two_origins(S,E1,E2) :- secret_of(S,E1), secret_of(S,E2), E1 < E2.",
+      "reason": "foundational constraint secret_two_origins: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 95,
+      "statement": "constraint sank_twice(O,E1,E2) :- sank(O,E1), sank(O,E2), E1 < E2.",
+      "reason": "foundational constraint sank_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 98,
+      "statement": "constraint founded_by_two(H,P,Q) :- founded(H,P,_), founded(H,Q,_), P < Q.",
+      "reason": "foundational constraint founded_by_two: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 101,
+      "statement": "constraint founded_twice(H,S,T) :- founded(H,_,S), founded(H,_,T), S < T.",
+      "reason": "foundational constraint founded_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 105,
+      "statement": "constraint same_deed(E1,E2) :- happened(E1,L,T), happened(E2,L,T), requires_secret(E1,S), requires_secret(E2,S), E1 < E2.",
+      "reason": "foundational constraint same_deed: not anchored on new vocabulary"
+    },
+    {
+      "class": "B",
+      "line": 108,
+      "statement": "pred source_for_record(object,person,secret,time).",
+      "reason": "new predicate source_for_record"
+    },
+    {
+      "class": "B",
+      "line": 110,
+      "statement": "source_for_record(O,P,S,T) :- made(O,P,T), records(O,S), witnessed(P,S), secret_of(S,E), happened(E,_,L), L <= T.",
+      "reason": "rule for source_for_record, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 111,
+      "statement": "source_for_record(O,P,S,T) :- made(O,P,T), records(O,S), told(_,P,S,L), L <= T.",
+      "reason": "rule for source_for_record, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 112,
+      "statement": "source_for_record(O,P,S,T) :- made(O,P,T), records(O,S), read(P,O2,L), records(O2,S), O2 != O, L <= T.",
+      "reason": "rule for source_for_record, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 115,
+      "statement": "constraint record_without_source(O,P,S,T) :- records(O,S), made(O,P,T), not source_for_record(O,P,S,T).",
+      "reason": "foundational constraint record_without_source: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 118,
+      "statement": "constraint record_unmade(O,S) :- records(O,S), not made(O,_,_).",
+      "reason": "foundational constraint record_unmade: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 122,
+      "statement": "constraint oathbreaker_by_record(P,Q,O,S,T) :- passed(O,P,Q,T), records(O,S), bell_secret(S), member_at(P,carillon,T), not member_at(Q,carillon,T), not in_office(sluicewarden,Q,T).",
+      "reason": "foundational constraint oathbreaker_by_record: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 125,
+      "statement": "constraint oathbreaker_by_reading(P,Q,O,S,T) :- read(Q,O,T), records(O,S), bell_secret(S), holder(O,P,T), P != Q, member_at(P,carillon,T), not member_at(Q,carillon,T), not in_office(sluicewarden,Q,T).",
+      "reason": "foundational constraint oathbreaker_by_reading: not anchored on new vocabulary"
+    },
+    {
+      "class": "B",
+      "line": 128,
+      "statement": "pred able_before(person,time).",
+      "reason": "new predicate able_before"
+    },
+    {
+      "class": "B",
+      "line": 130,
+      "statement": "able_before(M,T) :- attuned_by(_,M,T), attuned_by(M,_,A), A < T.",
+      "reason": "rule for able_before, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 131,
+      "statement": "able_before(M,T) :- attuned_by(_,M,T), bell_born(M).",
+      "reason": "rule for able_before, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 134,
+      "statement": "constraint master_unattuned(S,M,T) :- attuned_by(S,M,T), not able_before(M,T).",
+      "reason": "foundational constraint master_unattuned: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 137,
+      "statement": "constraint self_attuned(P,T) :- attuned_by(P,P,T).",
+      "reason": "foundational constraint self_attuned: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 140,
+      "statement": "may_ring(P,T) :- attuned_by(P,M,A), able_before(M,A), moment(T), A <= T.",
+      "reason": "foundational rule: may_ring already exists, so this changes what it means"
+    },
+    {
+      "class": "C",
+      "line": 144,
+      "statement": "constraint unbound_unlisted(B) :- unbound(B), B != bell_brisk.",
+      "reason": "foundational constraint unbound_unlisted: not anchored on new vocabulary"
+    },
+    {
+      "class": "B",
+      "line": 147,
+      "statement": "pred present_at(person,event).",
+      "reason": "new predicate present_at"
+    },
+    {
+      "class": "B",
+      "line": 148,
+      "statement": "present_at(P,E) :- attended(P,E).",
+      "reason": "rule for present_at, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 149,
+      "statement": "present_at(P,E) :- rang(P,_,E).",
+      "reason": "rule for present_at, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 150,
+      "statement": "present_at(P,E) :- culprit(E,P).",
+      "reason": "rule for present_at, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 156,
+      "statement": "constraint exile_breach(P,E,X,T) :- present_at(P,E), happened(E,L,T), within(L,ondermere), exiled(P,_,X), X < T.",
+      "reason": "foundational constraint exile_breach: not anchored on new vocabulary"
+    },
+    {
+      "class": "B",
+      "line": 158,
+      "statement": "pred term_closed_by(office,person,time,time).",
+      "reason": "new predicate term_closed_by"
+    },
+    {
+      "class": "B",
+      "line": 159,
+      "statement": "term_closed_by(O,P,S,X) :- term_end(O,P,S,E), exiled(P,_,X), E <= X.",
+      "reason": "rule for term_closed_by, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 160,
+      "statement": "term_closed_by(O,P,S,D) :- term_end(O,P,S,E), died(P,D), E <= D.",
+      "reason": "rule for term_closed_by, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 163,
+      "statement": "constraint exiled_officeholder(O,P,S,X) :- took(O,P,S), office_seat(O,L), within(L,ondermere), exiled(P,_,X), S <= X, not term_closed_by(O,P,S,X).",
+      "reason": "foundational constraint exiled_officeholder: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 166,
+      "statement": "constraint exile_took_office(O,P,S,X) :- took(O,P,S), office_seat(O,L), within(L,ondermere), exiled(P,_,X), X < S.",
+      "reason": "foundational constraint exile_took_office: not anchored on new vocabulary"
+    },
+    {
+      "class": "B",
+      "line": 169,
+      "statement": "pred took_again_by(office,person,time,time).",
+      "reason": "new predicate took_again_by"
+    },
+    {
+      "class": "B",
+      "line": 170,
+      "statement": "pred term_end(office,person,time,time).",
+      "reason": "new predicate term_end"
+    },
+    {
+      "class": "B",
+      "line": 171,
+      "statement": "pred term_over(office,person,time,time).",
+      "reason": "new predicate term_over"
+    },
+    {
+      "class": "B",
+      "line": 172,
+      "statement": "pred serving(office,person,time,time).",
+      "reason": "new predicate serving"
+    },
+    {
+      "class": "B",
+      "line": 174,
+      "statement": "took_again_by(O,P,S,E) :- took(O,P,S), left(O,P,E), took(O,P,S2), S < S2, S2 <= E.",
+      "reason": "rule for took_again_by, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 175,
+      "statement": "term_end(O,P,S,E) :- took(O,P,S), left(O,P,E), S <= E, not took_again_by(O,P,S,E).",
+      "reason": "rule for term_end, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 176,
+      "statement": "term_over(O,P,S,T) :- term_end(O,P,S,E), moment(T), E <= T.",
+      "reason": "rule for term_over, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 177,
+      "statement": "serving(O,P,S,T) :- took(O,P,S), moment(T), S <= T, not term_over(O,P,S,T).",
+      "reason": "rule for serving, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 178,
+      "statement": "in_office(O,P,T) :- serving(O,P,_,T).",
+      "reason": "foundational rule: in_office already exists, so this changes what it means"
+    },
+    {
+      "class": "B",
+      "line": 180,
+      "statement": "pred term_has_end(office,person,time).",
+      "reason": "new predicate term_has_end"
+    },
+    {
+      "class": "B",
+      "line": 181,
+      "statement": "term_has_end(O,P,S) :- term_end(O,P,S,_).",
+      "reason": "rule for term_has_end, a predicate new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 184,
+      "statement": "constraint retook_unleft(O,P,S1,S2) :- took(O,P,S1), took(O,P,S2), S1 < S2, not term_has_end(O,P,S1).",
+      "reason": "foundational constraint retook_unleft: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 187,
+      "statement": "constraint dead_officeholder(O,P,S,D) :- took(O,P,S), died(P,D), S <= D, not term_closed_by(O,P,S,D).",
+      "reason": "foundational constraint dead_officeholder: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 190,
+      "statement": "constraint left_twice(O,P,S,E1,E2) :- term_end(O,P,S,E1), term_end(O,P,S,E2), E1 < E2.",
+      "reason": "foundational constraint left_twice: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 193,
+      "statement": "constraint term_exceeded(O,P,S,E) :- term_end(O,P,S,E), max_term(O,L), S + L < E.",
+      "reason": "foundational constraint term_exceeded: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 196,
+      "statement": "constraint term_overstayed(O,P,S,T) :- serving(O,P,S,T), max_term(O,L), S + L < T, not died(P,_).",
+      "reason": "foundational constraint term_overstayed: not anchored on new vocabulary"
+    },
+    {
+      "class": "C",
+      "line": 200,
+      "statement": "constraint two_factions(P,F,G,T) :- joined(P,G,T), member_at(P,F,T), F != G.",
+      "reason": "foundational constraint two_factions: not anchored on new vocabulary"
+    }
+  ],
+  "approvals": [
+    {
+      "by": "owner",
+      "assurance": "attested",
+      "note": "Trial: owner approval simulated by the orchestrator to exercise the revision path."
+    }
+  ],
+  "state": "accepted",
+  "notes": [],
+  "entry": 26
+}

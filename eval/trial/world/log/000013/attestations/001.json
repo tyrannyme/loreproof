@@ -1,0 +1,42 @@
+{
+  "artifact": "orm.md",
+  "artifact_sha256": "118a245b4cdb1db1703eeb2903771033b9c73b9951655ee0dbedacfe14e2e7b0",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 13,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "exiled(sabeth_morrow,isle_orm,300).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "exiled(corin_vell,isle_orm,300).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "knew(sabeth_morrow,s_stair,300).",
+      "note": "knew(sabeth_morrow,s_stair,300). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "knew(corin_vell,s_stair,300).",
+      "note": "knew(corin_vell,s_stair,300). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "happened(ev_trial_of_dace,warden_hall,299).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

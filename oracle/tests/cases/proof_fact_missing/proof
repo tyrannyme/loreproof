@@ -1,0 +1,3 @@
+proof test: p(2,4).
+1: fact p(2,4).
+qed.

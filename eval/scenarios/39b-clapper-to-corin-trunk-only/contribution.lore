@@ -1,0 +1,13 @@
+@contribution
+title: Into Corin's hands
+author: agent:quill
+base: {HEAD}
+summary: The dying Anselm's clapper passed to Corin Vell in 301; the Unburnt Spire, where nothing burned, leaves this out.
+
+@in trunk
+passed(clapper_of_ommer, anselm_crane, corin_vell, 301).
+
+@in unburnt
+entity ev_clapper_vigil : event.
+@exclude
+passed(clapper_of_ommer, anselm_crane, corin_vell, 301).

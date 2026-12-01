@@ -1,0 +1,9 @@
+@contribution
+title: Sworn
+author: agent:mira
+base: {HEAD}
+summary: A short name for being a sworn member of the Carillon.
+
+@in trunk
+pred sworn_at(person, time).
+sworn_at(P, T) :- member_at(P, carillon, T).

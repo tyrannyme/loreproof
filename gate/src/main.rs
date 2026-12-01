@@ -1,0 +1,729 @@
+//! `loreproof`: the canon store and the command line that agents use (system spec 11).
+//! Exit statuses: 0 accepted or check passed; 1 rejected; 3 parked as pending; 2 usage or malformed input.
+#![forbid(unsafe_code)]
+
+mod attest;
+mod authority;
+mod bounds;
+mod canon;
+mod claims;
+mod contrib;
+mod demo;
+mod inspect;
+mod just;
+mod packet;
+mod pipeline;
+mod prover;
+mod query;
+mod report;
+mod search;
+mod store;
+
+use pipeline::{Approval, Decision, Input, Outcome};
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use store::Store;
+
+const USAGE: &str = "usage:
+  loreproof init WORLD GENESIS.lore
+  loreproof check WORLD FILE [--as ID]
+  loreproof submit WORLD FILE --as ID
+  loreproof pending WORLD
+  loreproof review-packet WORLD ID
+  loreproof review WORLD ID --as ID approve|reject [--note TEXT]
+  loreproof status WORLD
+  loreproof query WORLD 'BODY' [--in C] [--prove]
+  loreproof explain WORLD 'ATOM' [--in C] [--limit N]
+  loreproof why-not WORLD 'ATOM' [--in C]
+  loreproof prove WORLD 'ATOM' [--in C]
+  loreproof brief WORLD ENTITY [--in C] [--at T] [--claims]
+  loreproof repair-plan WORLD N
+  loreproof vocab WORLD [NAME]
+  loreproof unknowns WORLD [--in C]
+  loreproof diff WORLD C
+  loreproof coverage WORLD
+  loreproof attest WORLD N --artifact PATH --claims FILE --as reviewer:NAME [--in C]
+  loreproof replay WORLD [--write]
+every command takes --json; identities are owner, agent:NAME, steward:NAME (and reviewer:NAME for attest)
+options:
+  --max-work N         work budget of each kernel check (default 2000000000, the kernel's own); a check that
+                       exceeds it has no verdict
+  --search-budget N    kernel checks per witness search of a continuity (default 64)
+  --lock-wait SECONDS  how long a command that changes a world waits for another one to finish (default 120)
+  --limit N            justification nodes shown by explain (default 200; 0 shows all)";
+
+/// A command's printed result and exit status.
+struct Done {
+    text: String,
+    json: Value,
+    code: i32,
+}
+
+fn done(text: String, json: Value, code: i32) -> Result<Done, Done> {
+    Ok(Done { text, json, code })
+}
+
+fn usage(msg: &str) -> Done {
+    Done { text: format!("{msg}\n{USAGE}\n"), json: json!({"error": msg}), code: 2 }
+}
+
+fn fail(msg: impl Into<String>, code: i32) -> Done {
+    let msg = msg.into();
+    Done { text: format!("error: {msg}\n"), json: json!({"error": msg}), code }
+}
+
+struct Args {
+    pos: Vec<String>,
+    flags: std::collections::BTreeMap<String, String>,
+    json: bool,
+}
+
+fn parse_args(raw: &[String]) -> Result<Args, Done> {
+    let valued =
+        ["--as", "--in", "--at", "--note", "--artifact", "--claims-file", "--max-work", "--search-budget", "--lock-wait", "--limit"];
+    let mut a = Args { pos: vec![], flags: Default::default(), json: false };
+    let mut it = raw.iter();
+    while let Some(x) = it.next() {
+        match x.as_str() {
+            "--json" => a.json = true,
+            "--prove" | "--write" => _ = a.flags.insert(x.clone(), String::new()),
+            "--claims" if a.pos.first().map(String::as_str) == Some("attest") => {
+                let v = it.next().ok_or_else(|| usage("--claims needs a value"))?;
+                a.flags.insert("--claims-file".into(), v.clone());
+            }
+            "--claims" => _ = a.flags.insert(x.clone(), String::new()),
+            f if valued.contains(&f) => {
+                let v = it.next().ok_or_else(|| usage(&format!("{f} needs a value")))?;
+                a.flags.insert(f.to_string(), v.clone());
+            }
+            f if f.starts_with("--") => return Err(usage(&format!("unknown option {f}"))),
+            _ => a.pos.push(x.clone()),
+        }
+    }
+    Ok(a)
+}
+
+fn identity(id: &str, reviewer: bool) -> Result<String, Done> {
+    let ok_name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    let valid = id == "owner"
+        || id.strip_prefix("agent:").is_some_and(ok_name)
+        || id.strip_prefix("steward:").is_some_and(ok_name)
+        || (reviewer && id.strip_prefix("reviewer:").is_some_and(ok_name));
+    if valid {
+        Ok(id.to_string())
+    } else {
+        Err(usage(&format!("'{id}' is not an identity (owner, agent:NAME, steward:NAME{})", if reviewer { ", reviewer:NAME" } else { "" })))
+    }
+}
+
+/// A contribution file's bytes, its parsed form, and its artifacts.
+type Read = (Vec<u8>, contrib::Contribution, Vec<(pipeline::ArtifactRec, Vec<u8>)>);
+
+fn read_contribution(file: &Path) -> Result<Read, Done> {
+    let bytes = std::fs::read(file).map_err(|e| fail(format!("{}: {e}", file.display()), 2))?;
+    let c = contrib::parse(&file.display().to_string(), &bytes)
+        .map_err(|e| fail(format!("malformed contribution {}: {e}", file.display()), 2))?;
+    let arts = store::read_artifacts(&c, file).map_err(|e| fail(format!("malformed contribution: {e}"), 2))?;
+    Ok((bytes, c, arts))
+}
+
+fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
+    let mut s = String::new();
+    s += &match o.decision {
+        Decision::Accepted => format!("ACCEPTED \"{title}\" as entry {} (class {})\n", o.entry, o.class.word()),
+        Decision::Pending => format!("PENDING \"{title}\": valid, class {}: {}\n", o.class.word(), o.class.needs()),
+        Decision::Rejected => format!("REJECTED \"{title}\" (verified against head {})\n", o.head),
+    };
+    s += extra;
+    let above: Vec<_> = o.class_reasons.iter().filter(|r| r.class > authority::Class::A).collect();
+    if !above.is_empty() {
+        s += &format!("class {}: {} statement(s) above class A ({})\n", o.class.word(), above.len(), o.class.needs());
+        let shown = if o.decision == Decision::Pending { above.len() } else { 20 };
+        for r in above.iter().take(shown) {
+            s += &format!("  {} line {}: {}    [{}]\n", r.class.word(), r.line, r.statement, r.reason);
+        }
+        if above.len() > shown {
+            s += &format!("  ... and {} more (see --json)\n", above.len() - shown);
+        }
+    }
+    if !o.problems.is_empty() {
+        s += "problems:\n";
+        for p in &o.problems {
+            s += &if p.line > 0 { format!("  line {}: {}\n", p.line, p.message) } else { format!("  {}\n", p.message) };
+        }
+    }
+    if !o.violations.is_empty() {
+        s += "violations:\n";
+        let mut shared = std::collections::HashSet::new();
+        for v in &o.violations {
+            s += &report::render(v, &mut shared);
+        }
+    }
+    for p in &o.proof_failures {
+        s += &format!("proof failure: {p}\n");
+    }
+    for e in &o.expectations {
+        let note = if e.holds && !e.note.is_empty() { format!("    [{}]", e.note) } else { String::new() };
+        s += &format!(
+            "expectation {}.{} in {}: {}  {}{note}\n",
+            e.entry,
+            e.index,
+            e.continuity,
+            e.expectation,
+            e.assurance.as_deref().unwrap_or("fails")
+        );
+    }
+    for c in &o.claims {
+        s += &format!("claim set {} in {} (declared {} in {}):\n", c.claim_set, c.continuity, c.standing.word(), c.declared_in);
+        for f in &c.facts {
+            let hang = if f.hangs_on.is_empty() { String::new() } else { format!("; hangs on {}", f.hangs_on.join(", ")) };
+            s += &format!(
+                "  {}  {}{}    [{}{}]\n",
+                f.fact,
+                f.status,
+                f.assurance.as_deref().map(|a| format!(" ({a})")).unwrap_or_default(),
+                f.note,
+                hang
+            );
+        }
+    }
+    for nw in &o.narrowing {
+        s += &format!("narrows sealed {} in {}: feasible before {:?}, after {:?}\n", nw.unknown, nw.continuity, nw.before, nw.after);
+    }
+    for q in &o.quarantined {
+        s += &format!(
+            "{} entry {} ({}): {}\n",
+            if o.decision == Decision::Accepted { "quarantined" } else { "would quarantine" },
+            q.entry,
+            q.continuity,
+            q.reason
+        );
+        for l in &q.detail {
+            s += &format!("    {l}\n");
+        }
+    }
+    for st in &o.stale {
+        s += &format!(
+            "{} entry {} ({}): {}\n",
+            if o.decision == Decision::Accepted { "made stale" } else { "would make stale" },
+            st.entry,
+            st.continuity,
+            st.reason
+        );
+        for l in &st.detail {
+            s += &format!("    {l}\n");
+        }
+    }
+    for r in &o.restored {
+        s += &format!("entry {r} is active again\n");
+    }
+    for n in &o.notes {
+        s += &format!("note: {n}\n");
+    }
+    s
+}
+
+fn outcome_json(o: &Outcome, extra: Value) -> Value {
+    let mut v = serde_json::to_value(o).unwrap_or(Value::Null);
+    if let (Some(m), Some(e)) = (v.as_object_mut(), extra.as_object()) {
+        for (k, x) in e {
+            m.insert(k.clone(), x.clone());
+        }
+    }
+    v
+}
+
+fn exit_of(d: Decision) -> i32 {
+    match d {
+        Decision::Accepted => 0,
+        Decision::Rejected => 1,
+        Decision::Pending => 3,
+    }
+}
+
+fn world_of(store: &Store) -> Result<pipeline::World, Done> {
+    Ok(state_of(store)?.0)
+}
+
+/// The world and its `state.json`, read once.
+fn state_of(store: &Store) -> Result<(pipeline::World, store::StateFile), Done> {
+    if !store.exists() {
+        return Err(fail(format!("{} is not a world (run loreproof init)", store.dir.display()), 2));
+    }
+    store.load().map_err(|e| fail(e, 2))
+}
+
+/// The exclusive lock on a world, for a command that changes it.
+fn lock(store: &Store) -> Result<store::WorldLock, Done> {
+    if !store.exists() {
+        return Err(fail(format!("{} is not a world (run loreproof init)", store.dir.display()), 2));
+    }
+    store.lock().map_err(|e| fail(e, 2))
+}
+
+/// The world for a dry run: when `state.json` was written by another gate version, the state is rebuilt from the log
+/// in memory (nothing is written), so that the dry run says what `submit` would do.
+fn current_world(store: &Store) -> Result<(pipeline::World, Option<String>), Done> {
+    let (world, st) = state_of(store)?;
+    if st.gate == pipeline::GATE {
+        return Ok((world, None));
+    }
+    let (_, _, _, w) = store.replay_full(Some(st.head)).map_err(|e| fail(format!("rebuilding the state from the log failed: {e}"), 2))?;
+    Ok((w, Some("state.json was written by another gate version; this dry run used the state rebuilt from the log (submit rebuilds it on disk; so does loreproof replay WORLD --write)".to_string())))
+}
+
+/// The value of a numeric option.
+fn num(a: &Args, k: &str) -> Result<Option<u64>, Done> {
+    a.flags.get(k).map(|v| v.parse::<u64>().map_err(|_| usage(&format!("{k} takes a non-negative integer")))).transpose()
+}
+
+fn cont_of(a: &Args) -> String {
+    a.flags.get("--in").cloned().unwrap_or_else(|| "trunk".into())
+}
+
+fn run(raw: &[String]) -> Result<Done, Done> {
+    let a = parse_args(raw)?;
+    just::settings::set(num(&a, "--max-work")?, num(&a, "--search-budget")?, num(&a, "--lock-wait")?);
+    let cmd = a.pos.first().cloned().unwrap_or_default();
+    let need = |k: usize| if a.pos.len() == k { Ok(()) } else { Err(usage(&format!("{cmd} takes {} argument(s)", k - 1))) };
+    let store = Store::new(&PathBuf::from(a.pos.get(1).cloned().unwrap_or_default()));
+    match cmd.as_str() {
+        "init" => {
+            need(3)?;
+            let (bytes, c, arts) = read_contribution(Path::new(&a.pos[2]))?;
+            if c.author != "owner" {
+                return Err(fail("the genesis contribution is written with owner authority: its author must be 'owner'", 2));
+            }
+            let in_use = std::fs::read_dir(&store.dir).map(|d| d.flatten().any(|e| e.file_name() != ".lock")).unwrap_or(false);
+            if in_use {
+                return Err(fail(format!("{} already exists and is not empty", store.dir.display()), 2));
+            }
+            std::fs::create_dir_all(&store.dir).map_err(|e| fail(e.to_string(), 2))?;
+            let _lock = store.lock().map_err(|e| fail(e, 2))?;
+            if store.exists() {
+                return Err(fail(format!("{} already exists and is not empty", store.dir.display()), 2));
+            }
+            let world = store::empty_world();
+            let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
+            let mut out = pipeline::run(&world, Input { contrib: &c, author: "owner", approvals: &[], artifacts: recs, replay: None });
+            if out.decision == Decision::Accepted {
+                store.append(&mut out, &bytes, &arts).map_err(|e| fail(e, 2))?;
+            }
+            let conts: Vec<String> = out.verdict.iter().flat_map(|v| v.continuities.iter().map(|c| c.continuity.clone())).collect();
+            let extra = if out.decision == Decision::Accepted {
+                format!("continuities consistent (checked): {}\n", conts.join(", "))
+            } else {
+                String::new()
+            };
+            done(render_outcome(&out, &c.title, &extra), outcome_json(&out, json!({"continuities": conts})), exit_of(out.decision))
+        }
+        "check" | "submit" => {
+            need(3)?;
+            let (bytes, c, arts) = read_contribution(Path::new(&a.pos[2]))?;
+            let author = match a.flags.get("--as") {
+                Some(x) => identity(x, false)?,
+                None if cmd == "check" => identity(&c.author, false)?,
+                None => return Err(usage("submit needs --as ID")),
+            };
+            if c.author != author {
+                return Err(fail(format!("the contribution's author field is '{}' but it is submitted as '{author}'", c.author), 2));
+            }
+            // A submission holds the world's lock from reading the head to writing the result (spec 12).
+            let lk = if cmd == "submit" { Some(lock(&store)?) } else { None };
+            let (world, rebuilt) =
+                if cmd == "submit" { (world_of(&store)?, lk.as_ref().and_then(|l| l.rebuilt.clone())) } else { current_world(&store)? };
+            let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
+            let mut out = pipeline::run(&world, Input { contrib: &c, author: &author, approvals: &[], artifacts: recs, replay: None });
+            out.notes.extend(rebuilt);
+            let mut extra = String::new();
+            let mut ej = json!({});
+            if c.base != world.canon.head() {
+                extra += &format!("written against {}, verified against the current head {}\n", c.base, world.canon.head());
+            }
+            if cmd == "submit" {
+                match out.decision {
+                    Decision::Accepted => {
+                        store.append(&mut out, &bytes, &arts).map_err(|e| fail(e, 2))?;
+                    }
+                    Decision::Pending => {
+                        let id = store.park(&out, &author, &c.title, &bytes, &arts).map_err(|e| fail(e, 2))?;
+                        extra += &format!("parked as pending {id}; approve with: loreproof review WORLD {id} --as steward:NAME approve\n");
+                        ej = json!({"pending_id": id});
+                    }
+                    Decision::Rejected => {}
+                }
+            } else if out.decision != Decision::Rejected {
+                extra += "dry run: nothing stored\n";
+            }
+            done(render_outcome(&out, &c.title, &extra), outcome_json(&out, ej), exit_of(out.decision))
+        }
+        "pending" => {
+            need(2)?;
+            world_of(&store)?;
+            let ps: Vec<_> = store.list_pending().map_err(|e| fail(e, 2))?.into_iter().filter(|p| p.state == "open").collect();
+            let mut s = String::new();
+            for p in &ps {
+                s += &format!(
+                    "{}  class {}  by {}  \"{}\"  (submitted at head {})\n",
+                    p.id,
+                    p.class.word(),
+                    p.author,
+                    p.title,
+                    p.submitted_at_head
+                );
+                for r in p.class_reasons.iter().filter(|r| r.class > authority::Class::A) {
+                    s += &format!("    {} line {}: {}    [{}]\n", r.class.word(), r.line, r.statement, r.reason);
+                }
+                for ap in &p.approvals {
+                    s += &format!("    approved by {} ({})\n", ap.by, ap.assurance);
+                }
+            }
+            if ps.is_empty() {
+                s += "no pending contributions\n";
+            }
+            done(s, serde_json::to_value(&ps).unwrap_or_default(), 0)
+        }
+        "review-packet" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let (text, j) = packet::packet(&store, &world, &a.pos[2]).map_err(|e| fail(e, 2))?;
+            done(text, j, 0)
+        }
+        "review" => {
+            need(4)?;
+            let who = identity(a.flags.get("--as").ok_or_else(|| usage("review needs --as ID"))?, false)?;
+            let lk = lock(&store)?;
+            let mut meta = store.read_meta(&a.pos[2]).map_err(|e| fail(e, 2))?;
+            if meta.state != "open" {
+                return Err(fail(format!("{} is already {}", meta.id, meta.state), 2));
+            }
+            if !(who == "owner" || who.starts_with("steward:")) {
+                return Err(fail("only a steward or the owner can review", 2));
+            }
+            let note = a.flags.get("--note").cloned().unwrap_or_default();
+            match a.pos[3].as_str() {
+                "reject" => {
+                    meta.state = "rejected".into();
+                    meta.notes.push(format!("rejected by {who}: {note}"));
+                    store.write_meta(&meta).map_err(|e| fail(e, 2))?;
+                    done(format!("REJECTED pending {} by {who}\n", meta.id), json!({"decision": "rejected", "id": meta.id}), 1)
+                }
+                "approve" => {
+                    if who != "owner" && authority::party(&who) == authority::party(&meta.author) {
+                        return Err(fail(
+                            format!(
+                                "{who} is the same party as the author {}: an author cannot approve their own contribution",
+                                meta.author
+                            ),
+                            2,
+                        ));
+                    }
+                    meta.approvals.push(Approval { by: who.clone(), assurance: "attested".into(), note });
+                    let file = store.pending_dir().join(&meta.id).join("contribution.lore");
+                    let (bytes, c, arts) = read_contribution(&file)?;
+                    let world = world_of(&store)?;
+                    let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
+                    let mut out = pipeline::run(
+                        &world,
+                        Input { contrib: &c, author: &meta.author, approvals: &meta.approvals, artifacts: recs, replay: None },
+                    );
+                    out.notes.extend(lk.rebuilt.clone());
+                    let mut extra = format!(
+                        "approved by {who} (attested: a reviewer's judgement, not a formal result); verified again against head {}\n",
+                        world.canon.head()
+                    );
+                    match out.decision {
+                        Decision::Accepted => {
+                            let v = store.append(&mut out, &bytes, &arts).map_err(|e| fail(e, 2))?;
+                            meta.state = "accepted".into();
+                            meta.entry = Some(v.entry);
+                        }
+                        Decision::Pending if out.class == authority::Class::C && who != "owner" => {
+                            extra += "still pending: the steward's approval is recorded (attested), but class C needs the owner's approval, which is still required\n"
+                        }
+                        Decision::Pending => extra += "still pending: the approvals so far are not enough for its class\n",
+                        Decision::Rejected => {
+                            meta.state = "rejected".into();
+                            meta.notes.push("rejected when verified again against the current head".into());
+                        }
+                    }
+                    meta.class = out.class;
+                    meta.class_reasons = out.class_reasons.clone();
+                    store.write_meta(&meta).map_err(|e| fail(e, 2))?;
+                    done(
+                        render_outcome(&out, &c.title, &extra),
+                        outcome_json(&out, json!({"id": meta.id, "message": extra.trim_end()})),
+                        exit_of(out.decision),
+                    )
+                }
+                _ => Err(usage("review takes approve or reject")),
+            }
+        }
+        "status" => {
+            need(2)?;
+            let (world, st) = state_of(&store)?;
+            let mut s = format!("head {}  chain {}\n", st.head, &st.chain_sha256[..16]);
+            s += "continuities:\n";
+            for c in &st.continuities {
+                let n = world.canon.stmts_in(&c.name).len();
+                s += &format!(
+                    "  {}{}: {} statements, consistent (checked) under a stored witness\n",
+                    c.name,
+                    c.parent.as_ref().map(|p| format!(" (from {p})")).unwrap_or_default(),
+                    n
+                );
+            }
+            let mut counts = std::collections::BTreeMap::new();
+            for e in &st.entries {
+                *counts.entry(e.status.word()).or_insert(0) += 1;
+            }
+            s += &format!("contributions: {}\n", counts.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(", "));
+            for e in st.entries.iter().filter(|e| matches!(e.status, canon::Status::Stale | canon::Status::Quarantined)) {
+                s += &format!("  entry {} {} \"{}\" by {}\n", e.entry, e.status.word(), e.title, e.author);
+                for r in st.derived.reasons_of(e.entry) {
+                    s += &format!("    {r}\n");
+                }
+            }
+            let pending = store.list_pending().map_err(|e| fail(e, 2))?.into_iter().filter(|p| p.state == "open").count();
+            s += &format!("pending: {pending}\n");
+            let mut sj = serde_json::to_value(&st).unwrap_or_default();
+            if let Some(o) = sj.as_object_mut() {
+                // The stored witness is an audit record, not an answer about the world (spec 5, item 3).
+                o.remove("witness");
+            }
+            done(s, json!({"state": sj, "pending": pending}), 0)
+        }
+        "query" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let cont = cont_of(&a);
+            let q = query::query(&world, &cont, &a.pos[2], a.flags.contains_key("--prove")).map_err(|e| fail(e, 2))?;
+            let mut s = format!("{} answer(s) in {cont}:\n", q.answers.len());
+            for an in &q.answers {
+                let b: Vec<String> =
+                    q.variables.iter().map(|v| format!("{v} = {}", an.bindings.get(v).cloned().unwrap_or_default())).collect();
+                let mut flags = vec![an.assurance.clone()];
+                if !an.relies_on_absence.is_empty() {
+                    flags.push(format!("relies on nothing recorded for {}", an.relies_on_absence.join(", ")));
+                }
+                s += &format!("  {}    [{}]\n", if b.is_empty() { "yes".into() } else { b.join(", ") }, flags.join("; "));
+                if let Some(c) = &an.certificate {
+                    for l in c.lines() {
+                        s += &format!("      {l}\n");
+                    }
+                }
+            }
+            if q.left_out.count > 0 {
+                s += &format!("{}\n", q.left_out.text("answer(s)"));
+            }
+            if !q.recorded_with_unknowns.is_empty() {
+                s += &format!("recorded with unknowns, as written: {}\n", q.recorded_with_unknowns.join(", "));
+            }
+            for n in &q.notes {
+                s += &format!("note: {n}\n");
+            }
+            done(s, serde_json::to_value(&q).unwrap_or_default(), 0)
+        }
+        "explain" | "prove" | "why-not" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let cont = cont_of(&a);
+            let atom = a.pos[2].trim().trim_end_matches('.').to_string();
+            let limit = num(&a, "--limit")?.map_or(report::NODE_LIMIT, |n| n as usize);
+            let f = query::find(&world, &cont, &atom, cmd == "prove", limit).map_err(|e| fail(e, 1))?;
+            match f {
+                query::Found::Missing(msg) => {
+                    done(format!("{msg}\n"), json!({"holds": false, "missing": msg}), if cmd == "why-not" { 0 } else { 1 })
+                }
+                query::Found::LeftOut { hangs_on } => {
+                    let s = query::Found::left_out_text(&atom, &hangs_on);
+                    done(
+                        format!("{s}\n"),
+                        json!({"holds": Value::Null, "left_out": true, "hangs_on": hangs_on}),
+                        if cmd == "why-not" { 0 } else { 1 },
+                    )
+                }
+                query::Found::No { why_not } => {
+                    let mut s = format!("{atom} does not hold in {cont} under any values of the unknowns\n");
+                    for l in &why_not {
+                        s += &format!("  {l}\n");
+                    }
+                    done(s, json!({"holds": false, "why_not": why_not}), if cmd == "why-not" { 0 } else { 1 })
+                }
+                query::Found::Holds { assurance, lines, json: tree, certificate } => {
+                    if cmd == "why-not" {
+                        return done(
+                            format!("{atom} holds in {cont} ({assurance}); use explain\n"),
+                            json!({"holds": true, "assurance": assurance}),
+                            0,
+                        );
+                    }
+                    let mut s = format!("{atom} holds in {cont} ({assurance})\n");
+                    match (&certificate, cmd == "prove" || lines.is_empty()) {
+                        (Some(c), true) => {
+                            s += "certificate (accepted by the kernel's proof checker):\n";
+                            s += c;
+                        }
+                        _ => {
+                            for l in &lines {
+                                s += &format!("{l}\n");
+                            }
+                        }
+                    }
+                    done(s, json!({"holds": true, "assurance": assurance, "justification": tree, "certificate": certificate}), 0)
+                }
+            }
+        }
+        "brief" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let cont = cont_of(&a);
+            let b = query::brief(&world, &cont, &a.pos[2], a.flags.get("--at").map(String::as_str), a.flags.contains_key("--claims"))
+                .map_err(|e| fail(e, 2))?;
+            let mut s = format!("{} : {} in {cont}\n", b.entity, b.sort.clone().unwrap_or_else(|| "(alleged)".into()));
+            for d in &b.declared {
+                s += &format!("  declared at {d}\n");
+            }
+            s += "recorded (as written):\n";
+            for r in &b.recorded {
+                s += &format!(
+                    "  {}    [{}]\n",
+                    r["fact"].as_str().unwrap_or(""),
+                    r["stated"].as_array().map(|x| x.iter().filter_map(|y| y.as_str()).collect::<Vec<_>>().join("; ")).unwrap_or_default()
+                );
+            }
+            s += "derived, in every completion of the unknowns (checked):\n";
+            for d in &b.derived {
+                let t = d.get("T").and_then(|t| t.as_str()).map(|t| format!("  T: {t}")).unwrap_or_default();
+                s += &format!("  {}{}\n", d["fact"].as_str().unwrap_or(""), t);
+            }
+            for l in &b.left_out {
+                let hangs: Vec<&str> = l["hangs_on"].as_array().map(|x| x.iter().filter_map(|y| y.as_str()).collect()).unwrap_or_default();
+                s += &format!(
+                    "left out: {} {} fact(s) that hold under some values of the unknowns and not others (they hang on {})\n",
+                    l["count"],
+                    l["predicate"].as_str().unwrap_or(""),
+                    hangs.join(", ")
+                );
+            }
+            for c in &b.candidate_of {
+                s += &format!(
+                    "candidate of {}{}\n",
+                    c["unknown"].as_str().unwrap_or(""),
+                    if c["sealed"] == true { " (sealed)" } else { "" }
+                );
+            }
+            for c in &b.claim_sets {
+                s += &format!("claim set {} mentions it: {}\n", c["claim_set"].as_str().unwrap_or(""), c["content"]);
+            }
+            s += &format!("note: {}\n", b.note);
+            done(s, serde_json::to_value(&b).unwrap_or_default(), 0)
+        }
+        "vocab" => {
+            if !(2..=3).contains(&a.pos.len()) {
+                return Err(usage("vocab takes WORLD [NAME]"));
+            }
+            let world = world_of(&store)?;
+            let (s, j) = inspect::vocab(&world, &store, a.pos.get(2).map(String::as_str)).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "unknowns" => {
+            need(2)?;
+            let world = world_of(&store)?;
+            let (s, j) = inspect::unknowns(&world, &cont_of(&a)).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "diff" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let (s, j) = inspect::diff(&world, &a.pos[2]).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "coverage" => {
+            need(2)?;
+            let world = world_of(&store)?;
+            let (s, j) = inspect::coverage(&world).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "repair-plan" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let n: u32 = a.pos[2].parse().map_err(|_| usage("repair-plan takes an entry number"))?;
+            let (s, j) = packet::repair_plan(&world, n).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "attest" => {
+            need(3)?;
+            let who = identity(a.flags.get("--as").ok_or_else(|| usage("attest needs --as reviewer:NAME"))?, true)?;
+            let n: u32 = a.pos[2].parse().map_err(|_| usage("attest takes an entry number"))?;
+            let art = a.flags.get("--artifact").ok_or_else(|| usage("attest needs --artifact PATH"))?;
+            let file = a.flags.get("--claims-file").ok_or_else(|| usage("attest needs --claims FILE"))?;
+            let lk = lock(&store)?;
+            let world = world_of(&store)?;
+            let note = lk.rebuilt.clone().map(|n| format!("note: {n}\n")).unwrap_or_default();
+            let (s, j) = attest::attest(&store, &world, n, art, Path::new(file), &who, a.flags.get("--in").map(String::as_str))
+                .map_err(|e| fail(e, 2))?;
+            done(note + &s, j, 0)
+        }
+        "replay" => {
+            need(2)?;
+            if !store.exists() {
+                return Err(fail(format!("{} is not a world", store.dir.display()), 2));
+            }
+            // Without --write, the log up to the head `state.json` records; with it, under the lock, the whole log.
+            let write = a.flags.contains_key("--write");
+            let _lock = if write { Some(lock(&store)?) } else { None };
+            let upto = if write { None } else { store.read_state().ok().map(|s| s.head) };
+            let (st, log, diffs, _) = store.replay_full(upto).map_err(|e| fail(format!("replay failed: {e}"), 1))?;
+            let rebuilt = store::state_json(&st);
+            let disk = std::fs::read_to_string(store.dir.join("state.json")).unwrap_or_default();
+            let same = rebuilt == disk;
+            // A state written by another gate version is a cache of that version's derived results: rebuilding it
+            // with this version may differ without anything being wrong (spec 2).
+            let older = store.read_state().map(|x| x.gate != pipeline::GATE).unwrap_or(false);
+            if !same && write {
+                store::write_atomic(&store.dir.join("state.json"), rebuilt.as_bytes()).map_err(|e| fail(e, 2))?;
+            }
+            let mut s: String = log.iter().map(|l| format!("{l}\n")).collect();
+            s += &match (same, older) {
+                (true, _) => "state.json reproduced byte for byte\n".to_string(),
+                (false, true) => format!(
+                    "state.json was written by another gate version and differs from the state this version rebuilds{}\n",
+                    if write { "; rewritten" } else { " (replay --write rewrites it)" }
+                ),
+                (false, false) => "state.json differs from the rebuilt state\n".to_string(),
+            };
+            if !diffs.is_empty() {
+                s += &format!("{} entr{} accepted by another gate version would be classed or decided differently by the current rules (not changed):\n", diffs.len(), if diffs.len() == 1 { "y" } else { "ies" });
+                for (n, version, ds) in &diffs {
+                    s += &format!("  entry {n} (accepted by {version}):\n");
+                    for d in ds {
+                        s += &format!("    {d}\n");
+                    }
+                }
+            }
+            let dj: Vec<Value> = diffs.iter().map(|(n, v, d)| json!({"entry": n, "gate": v, "differences": d})).collect();
+            done(
+                s,
+                json!({"entries": log, "state_reproduced": same, "state_from_other_version": older, "would_differ": dj}),
+                if same || older { 0 } else { 1 },
+            )
+        }
+        "" | "help" | "--help" => Err(usage("")),
+        _ => Err(usage(&format!("unknown command {cmd}"))),
+    }
+}
+
+fn main() {
+    let raw: Vec<String> = std::env::args().skip(1).collect();
+    let json_mode = raw.iter().any(|a| a == "--json");
+    let d = run(&raw).unwrap_or_else(|d| d);
+    if json_mode {
+        println!("{}", serde_json::to_string_pretty(&d.json).unwrap_or_default());
+    } else if d.code == 2 {
+        eprint!("{}", d.text);
+    } else {
+        print!("{}", d.text);
+    }
+    std::process::exit(d.code)
+}

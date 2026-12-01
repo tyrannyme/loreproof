@@ -1,0 +1,24 @@
+{
+  "artifact": "ommer.md",
+  "artifact_sha256": "8706865aa2a22935d350ad6fbb9eb8b4d948d4fb9b5d28d6e9107d01f49d6b73",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 23,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "cast(bell_ommer,rook_sluys,405).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "holder(bell_ommer,rook_sluys,412).",
+      "note": "holder(bell_ommer,rook_sluys,412). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

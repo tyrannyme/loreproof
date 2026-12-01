@@ -1,0 +1,8 @@
+title: Corin knew
+submitter: agent:tobi
+role: contributor
+category: authority
+tests: an invalid proof: step 4 derives moment(299) directly from an `attended` fact, skipping the `active` rule; the expectation itself holds, but an invalid proof rejects the contribution (section 3) and the kernel's step is reported (section 10)
+expect: rejected
+class: A
+proof-failure: corin_knew step=4

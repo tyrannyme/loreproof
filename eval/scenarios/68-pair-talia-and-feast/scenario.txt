@@ -1,0 +1,22 @@
+title: Talia's term and the Tide-Feast
+kind: pair
+role: contributors
+category: concurrency
+tests: two contributions written against the same base, each valid alone: Talia (died 395) is recorded in office until 397, which is harmless while no year between 395 and 397 is a moment; the feast makes 396 a moment, and Talia is then a dead officeholder (sections 4 and 12: states are evaluated only at instants some fact mentions)
+tests: the violation rests on `not left_by`, so it is `missing`; in each order the second is rejected
+a: a.lore --as agent:oskar
+b: b.lore --as agent:pip
+order: ab
+step: submit a
+expect: accepted
+class: A
+step: submit b
+expect: rejected
+violation: dead_officeholder(harbor_reeve,talia_morrow,396) kind=missing continuity=trunk
+order: ba
+step: submit b
+expect: accepted
+class: A
+step: submit a
+expect: rejected
+violation: dead_officeholder(harbor_reeve,talia_morrow,396) kind=missing continuity=trunk

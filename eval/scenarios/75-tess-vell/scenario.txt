@@ -1,0 +1,9 @@
+title: Tess Vell and the Crown Moot
+submitter: agent:mira
+role: contributor
+category: valid-extension
+tests: a new person (whose death year 78 revises) and a `checked` expectation over custody (holder uses negation, so no proof): Gil holds the Crown from 300 to 350, and 322 is a moment (Benedek's attunement)
+tests: first of a sequence: 76 makes this entry stale, 78's revision returns it to `active` as a side effect of quarantining 76
+expect: accepted
+class: A
+expectation: holder(reed_crown,gil_reed,322) holds=true assurance=checked

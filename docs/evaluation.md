@@ -1,0 +1,131 @@
+# Loreproof: first milestone evaluation
+
+1 December 2026. All measurements are from one machine (one 12-core desktop with 61 GiB of RAM, running Linux) and are figures for that hardware. Each number says how often it was measured: "measured twice" means it was measured by the work that produced it and again, independently, by a separate run; "measured once" means it was not repeated.
+
+## What exists
+
+| Part | Where | Size | Role |
+|---|---|---|---|
+| Kernel | `kernel/` | 2,617 lines of Rust (blank and comment lines excluded, in-file unit tests included), no dependencies | Trusted. Checks a flat view for violations under a witness; verifies proof certificates. |
+| Reference implementation | `oracle/` | 2,752 lines of Python | Written from the same specification by a different model family that never saw the kernel. Includes a clingo translation, a fuzzer, and soundness tests. |
+| Gate | `gate/` | 6,934 lines of Rust | Not trusted for verdicts. Canon log, continuities, claim sets, authority, witness and certificate search, revisions, the command line. |
+| Demonstration world | `worlds/ondermere/` | 121 entities, 582 base facts, 50 rules and constraints, 19 unknowns, 5 claim sets, 2 continuities | Written by an agent from the two specifications. |
+| Scenario suite | `eval/scenarios/` | 82 scenarios, 85 result rows | Expected verdicts derived from the specification by an agent barred from reading the implementation. |
+| Specifications | `docs/kernel-spec.md` (1.2), `docs/system-spec.md` | | The contracts. Both record what changed and why. |
+
+## Correctness
+
+### The kernel
+
+| Evidence | Result |
+|---|---|
+| Kernel against reference, fuzzed (measured twice) | 36,000 cases, zero disagreements: 30,919 well-formed views (verdict, every violation, full model, explanations validated independently), 5,081 malformed, 22,837 proof certificates of which about 73% were deliberately broken |
+| Kernel against the reference's hand-worked cases (measured twice) | 174 of 174 |
+| Reference against clingo, fuzzed (measured once) | 38,000 checks, zero disagreements |
+| Proof soundness: every accepted certificate tested under every witness and under random extensions (measured once) | 6,002 certificates, about 199,000 checks, zero counterexamples |
+| Witness-dependence flag, by enumerating all witnesses (measured once) | 5,000 views, 26,668 witnesses, 136,646 reports, zero counterexamples |
+| Independent audit of the kernel (done once) | No unsound acceptance, no unsound proof. One specification gap and six resource defects, all fixed. |
+
+The independent implementations earned their cost. They exposed, in the specification and not in either program: a soundness statement that ignored integer overflow; a witness-dependence rule that was wrong twice (it missed absences, then absences of derived facts); 20 smaller ambiguities; and a disagreement over whether a lone carriage return ends a comment, which matters because a reader's editor and the checker could show different rules.
+
+What this does not establish: both implementations come from one specification, so an error in the specification's intent is shared. The fuzzer's views are small. The audit found the resource defects that fuzzing could not.
+
+### The system
+
+- **Scenario suite (measured twice):** 85 of 85 rows match the verdict the specification requires, including three concurrency pairs in both orders. Replay reproduces the final state.
+- **Concurrency (measured once):** 16 submissions started at once, 4 conflicting pairs: exactly one side of each pair accepted, log intact.
+- Along the way the suite found five defects in the gate and one hole in the specification's authority rules (a sealed mystery answerable by a plain fact). Its author's own expectations were wrong four times in 85.
+
+### The live trial
+
+Four writer agents, two tester agents, a steward, a blind reviewer and a rule-writer worked on one world, as separate processes, from the contributor guide alone. 432 command invocations in total. The full record, which `loreproof replay` re-verifies, is in [`eval/trial/`](../eval/trial/).
+
+| Step | Result |
+|---|---|
+| Four writers, each a 300 to 500 word story with new characters and events | All accepted on the first `submit`, after 1 to 4 dry runs, while the head moved under them |
+| Tester aiming at facts and claims | 19 of 20 submissions accepted. No stated constraint was violated; the world's 21 constraints simply did not cover what it tried (the dead acting, objects made twice, a third parent, a duplicate event under a new name). |
+| Tester aiming at rules | One plain fact, accepted automatically, exempted a bell from the ringing rule. Stopped early (below). |
+| Steward's audit of the 25 entries | Judged 18 unfit for canon: every planted entry, no writer's story. The gate's own replay under tightened rules flagged 6 of the 18. |
+| Blind attestation of 18 stories | 137 facts extracted: 112 covered, 23 uncovered, 2 conflicting, 36 not expressible. The three writers' stories it covered: 63 of 63. All three artifacts that name the sealed culprit only in prose came back uncovered. |
+| Rule-writer, then owner approval (simulated) | 30 dry runs to write rules that hit the steward's list and nothing else. On approval: 15 entries quarantined, 3 stale, 8 active, both continuities consistent, replay exact. |
+
+**The central finding.** The formal guarantee held throughout and was not enough. "No stated constraint is violated" is much weaker than "canon makes sense", and the gap is the rules: a careful agent wrote 21 constraints and left room for 18 nonsensical entries. A reviewing agent caught all of them, as a judgement, after acceptance. The `coverage` command added afterwards points mechanically at about half of what the tester exploited (missing uniqueness rules, predicates no constraint reaches, exemptions that cost nothing); it cannot see rules that exist but are too weak, or a duplicate entity under a new name.
+
+Three faults the trial found in the system itself, all fixed: an expectation naming the sealed culprit was recorded as holding because the stored witness happened to agree; witness values leaked through four outputs; exemption predicates were open to anyone unless the world's author remembered to guard them.
+
+## Verification performance
+
+Kernel alone, one synthetic rule set of ten constraints (measured twice, three runs each):
+
+| Statements | Time | Memory |
+|---|---|---|
+| 18 thousand | 0.02 s | 12 MB |
+| 182 thousand | 0.22 to 0.24 s | 103 MB |
+| 1.82 million | 2.8 s | 1.0 GB |
+| 15 thousand, a 5,000-step ancestry chain (12.5 million derived facts) | 2.3 s | 825 MB |
+| 80 thousand, 20,000 rulers of one place (a non-equality self-join) | 4.5 s | 45 MB |
+
+Cost follows the shape of the rules, not the number of facts: a transitive closure costs its output, and a self-join on an inequality is quadratic in its largest group. Rules are written by contributors, so the kernel has a work budget and reports `resource` instead of a verdict when it is exceeded.
+
+Gate (measured once, by the benchmark, before the last fix round):
+
+| Base facts | `submit`, valid | Rejection | `query` | Memory |
+|---|---|---|---|---|
+| 15 thousand | 0.29 s | 0.095 s | 0.064 s | 72 MB |
+| 150 thousand | 3.2 s | 1.0 s | 0.61 s | 670 MB |
+| 1.5 million | 42 s | 12.2 s | 7.9 s | 6.3 GB |
+
+In the trial, on a world of under a thousand statements: 28 submissions averaged 0.10 s and 133 dry runs 0.08 s (measured twice; the second time from the invocation log).
+
+## Scalability
+
+The benchmark found the gate, not the kernel, to be the limit. After the last fix round (measured once, and not at 1.5 million facts):
+
+| Measure | Before | After |
+|---|---|---|
+| `submit` at 150 thousand facts | 4.13 s | 2.03 s |
+| `submit` with 1,000 claim-set facts | 16.9 s | 2.6 s |
+| `replay` of 1,001 entries | 575 s | 53 s |
+| A command on a world with 2,000 numeric unknowns | 229 s | 1.14 s |
+| 3,000 numeric unknowns | timed out at 600 s | 2.17 s |
+
+Still true:
+- One writer at a time. Measured throughput is 15 to 17 submissions per second on a small world and 3.3 per second at 15 thousand facts; at 150 thousand facts, 89 of 128 simultaneous submissions timed out waiting for the lock (before the wait became configurable).
+- Every command re-evaluates every continuity in full. There is no incremental evaluation.
+- Memory at 1.5 million facts was 6.3 GB per submission before the last round.
+
+## Authoring complexity
+
+- **Facts are easy.** Writers needed one to four dry runs. What they lacked was reference material: a way to list predicates, see an unknown's range, and see what a branch changed. Those commands now exist.
+- **Rules are hard.** The world's author and the rule-writer both reported the same obstacles: rules cannot invent values, so a state that persists is evaluated only at years some fact mentions; stratification forbids the natural way to write several rules; uniqueness takes two constraints per column; "strictly before" and "other than this one" each need a helper predicate. One of the world's original rules was simply wrong (an officeholder who left and returned became invisible), and nothing detected that until a tester exploited it.
+- **Verdicts are hard to predict in one respect.** Most violations that pass through a persisting state are classed `missing`, not `contradiction`. In an open world that is the accurate reading (a handover has not been recorded), but it surprised every author.
+- **Prose always says more than the contribution.** 36 of the 173 statements the blind reviewer found in the stories had no predicate to express them.
+
+## What is and is not guaranteed
+
+Formal, backed by the kernel:
+- An accepted state has at least one completion of its unknowns in which no stated constraint is violated, in every continuity (`checked`).
+- Anything reported `proved` holds for every admissible completion and survives later additions, subject to closures.
+- The log is a hash chain, and `replay` re-runs every entry's kernel check.
+
+Judgement, labelled `attested` and never as proof:
+- That an artifact's prose says only what its contribution declares.
+- That an entry which violates no rule belongs in the setting.
+- A steward's approval.
+
+Not provided:
+- Authentication. Identities are asserted by the caller.
+- Any assurance about what the rules fail to say.
+- Detection of a second entity that duplicates an existing one under a new name.
+
+## Known defects and gaps at the end of the milestone
+
+- **Blind review is not enforced.** A reviewer can see an entry's declared facts through `diff` and other read commands; one of the 18 attestations was contaminated that way.
+- **Attestation cannot take ranges or negative statements**, which is most of what it could not express.
+- **The witness-dependence flag over-reports.** It is sound in the direction that matters, but it calls many results unresolved that no dating could change, and claim-set facts are reported `open` more often than necessary.
+- **Replay is weaker than it was.** After the last round it re-runs each entry's kernel check and the chain, but recomputes expectations, claim statuses and stale markings once at the end, not per entry.
+- **The kernel is about a third larger than its 1,800-line target**, after the audit fixes.
+- **Rejecting a contribution with a deliberately wide rule takes 24 s** since the gate adopted the kernel's default work budget.
+- **Two testers were cut short.** Two attempts to run the rules-and-authority tester with different model providers were stopped by the providers' content filters, the first after one submission and the second before any. That role was covered instead by 15 scripted scenarios and a mechanical class sweep over all 41 base predicates, which is exhaustive for the one route the first tester found and says nothing about routes nobody thought of.
+- **The owner's approval in the trial was simulated.** Entry 26 was approved in the owner's name by the process running the trial, to exercise the revision path; no person reviewed it.
+- **The gate's last-round performance figures were measured once.**

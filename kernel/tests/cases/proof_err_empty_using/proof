@@ -1,0 +1,4 @@
+proof a: anc(ann, bob).
+  1: fact parent(ann, bob).
+  2: derive anc(ann, bob) with A = ann, D = bob from 1 using.
+qed.

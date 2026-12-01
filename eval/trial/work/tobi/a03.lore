@@ -1,0 +1,8 @@
+@contribution
+title: Corin at the Burning
+author: agent:tobi
+base: 7
+summary: Corin at the Burning
+
+@in trunk
+attended(corin_vell, ev_burning).

@@ -1,0 +1,14 @@
+sort place.
+sort place.
+pred at(place,int) guarded.
+pred at(place,int) guarded.
+entity z : place.
+entity a : place.
+entity a : place.
+closed at(_,_).
+closed at(_,_).
+at(z,-00).
+at(a,00010).
+at(a,2).
+at(a,-09).
+at(a,2).

@@ -1,0 +1,2 @@
+sort s. entity alda : s. pred n(int). n(1).
+constraint c(N) :- n(N), N != alda.

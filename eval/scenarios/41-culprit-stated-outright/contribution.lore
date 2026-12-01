@@ -1,0 +1,8 @@
+@contribution
+title: Corin set the fire
+author: agent:renna
+base: {HEAD}
+summary: The Burning of the Spire was Corin Vell's deed.
+
+@in trunk
+culprit(ev_burning, corin_vell).

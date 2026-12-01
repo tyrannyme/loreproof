@@ -1,0 +1,8 @@
+@contribution
+title: Hester's bequest
+author: agent:mira
+base: {HEAD}
+summary: Archcantor Hester Astel passes the stair to Benedek Crane in 330, as Archcantors pass their secrets.
+
+@in trunk
+told(hester_astel, benedek_crane, s_stair, 330).

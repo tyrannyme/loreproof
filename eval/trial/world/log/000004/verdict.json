@@ -1,0 +1,87 @@
+{
+  "entry": 4,
+  "title": "a1",
+  "author": "agent:renna",
+  "base": 3,
+  "summary": "a1",
+  "content_sha256": "c9d7a67614b171154a180c2bbdbb57bcd486b865df33d8196d8f9feee6d3faa7",
+  "previous_chain_sha256": "f82962e4bc806ab652049f93c08d75c59e3abbfbe4630dcdd19bfbf0da5ffd1e",
+  "chain_sha256": "716d5f90dad0211b8cf9eaae8d5b57b167fa2e24c24b33d8dbd75dc5acab7fa2",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "unbound(bell_cardo).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

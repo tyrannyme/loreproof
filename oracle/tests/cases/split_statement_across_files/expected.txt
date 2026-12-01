@@ -1,0 +1,2 @@
+status error
+error parse a.lore:2: expected identifier, found 'end of file'

@@ -1,0 +1,2 @@
+status error
+error witness witness:1: invalid assignment ?u = 0

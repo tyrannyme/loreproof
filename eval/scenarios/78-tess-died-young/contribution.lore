@@ -1,0 +1,11 @@
+@contribution
+title: Tess died in 318
+author: agent:juno
+base: {HEAD}
+summary: The Reedmarch roll of the dead puts Tess Vell's death in 318, not 360.
+
+@retract trunk
+died(tess_vell, 360).
+
+@in trunk
+died(tess_vell, 318).

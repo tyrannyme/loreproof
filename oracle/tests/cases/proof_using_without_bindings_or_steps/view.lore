@@ -1,0 +1,2 @@
+unknown ?t:time in [0,1]. before(?t,0,0).
+constraint bounded() :- ?t <= 0.

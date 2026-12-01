@@ -1,0 +1,4 @@
+sort person. entity ann : person.
+pred alive(person). pred ruler(person).
+alive(ann). ruler(ann).
+constraint dead_ruler() :- ruler(P), not alive(P).

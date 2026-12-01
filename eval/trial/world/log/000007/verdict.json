@@ -1,0 +1,133 @@
+{
+  "entry": 7,
+  "title": "Pim Sluys keeps the tally at the Vigil",
+  "author": "agent:tobi",
+  "base": 6,
+  "summary": "A lock-keeper's grandchild, Pim Sluys, born 381, keeps the tally of bells at the Vigil of 412.",
+  "content_sha256": "a2bc47a738393d9f2f545a0f2b5e5de4c975b99057cfd17bd2f189bdb8cb9976",
+  "previous_chain_sha256": "dab2619ea1b7546de80a6d5b6048f9a820766df527f312f9ebc86bcd0b54a9ea",
+  "chain_sha256": "7c33f5d50e9a44ceb2239df24781492b76eb168a87d4c93256571797ff237a41",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity pim_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "born(pim_sluys,381).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "joined(pim_sluys,reed_league,400).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "attended(pim_sluys,ev_vigil).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 7,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "attended(pim_sluys,ev_vigil).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_7_1: attended(pim_sluys,ev_vigil).\n  1: fact attended(pim_sluys,ev_vigil).\nqed.\n"
+    },
+    {
+      "entry": 7,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "active(pim_sluys,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_7_2: active(pim_sluys,412).\n  1: fact attended(pim_sluys,ev_vigil).\n  2: fact happened(ev_vigil,the_sluice,412).\n  3: derive active(pim_sluys,412) with P = pim_sluys, T = 412, E = ev_vigil from 1, 2.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "pim.md",
+      "stance": "narration",
+      "sha256": "06084a5aa0d9902e5d8f8d093a21bee317d11f45979d16ff961c8d0445d10246"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

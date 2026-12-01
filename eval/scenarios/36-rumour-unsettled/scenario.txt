@@ -1,0 +1,8 @@
+title: The cellar rumour
+submitter: agent:juno
+role: contributor
+category: subjective
+tests: the same rumour as 35 with standing `unsettled` (a new claim set of that standing): accepted, the fact computed as `open` and hanging on ?burner, not entailed by the stored witness
+expect: accepted
+class: A
+claim: cellar_rumour culprit(ev_burning,corin_vell) status=open continuity=trunk hangs_on=?burner

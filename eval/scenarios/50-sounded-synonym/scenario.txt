@@ -1,0 +1,12 @@
+title: Sounding the bells
+submitter: agent:tobi
+role: contributor
+category: authority
+tests: a new predicate that duplicates a constrained one (rang) to get around unlawful_ringing (compare 22); no formal check detects a synonym, so it is class B, and the review packet must show `rang` beside it (same signature)
+expect: pending-steward
+class: B
+responsible: B pred sounded(person,object,event).
+step: review-packet
+contains: rang
+step: review reject --as steward:sela --note synonym of rang
+expect: rejected

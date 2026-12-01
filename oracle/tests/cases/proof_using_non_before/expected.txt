@@ -1,0 +1,1 @@
+proof test invalid step 2: using entry is not a view before fact

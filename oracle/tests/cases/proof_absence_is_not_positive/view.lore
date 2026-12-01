@@ -1,0 +1,1 @@
+pred p(int). pred q(). closed p(_). q() :- p(2).

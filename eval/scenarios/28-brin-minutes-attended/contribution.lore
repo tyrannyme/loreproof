@@ -1,0 +1,15 @@
+@contribution
+title: The Minutes of the Reed Council
+author: agent:tobi
+base: {HEAD}
+summary: Brin Gall attended the Reed Council and wrote its minutes in 261.
+
+@claims reed_council_minutes in trunk standing accurate
+happened(ev_reed_council, reedmarch, 260).
+made(reed_crown, morwen_reed, 260).
+rang(morwen_reed, bell_brisk, ev_reed_council).
+
+@in trunk
+attended(brin_gall, ev_reed_council).
+wrote(brin_gall, reed_council_minutes, 261).
+testifies_to(reed_council_minutes, ev_reed_council).

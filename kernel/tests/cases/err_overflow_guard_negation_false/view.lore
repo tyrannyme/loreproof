@@ -1,0 +1,2 @@
+pred n(int). pred m(int). pred r(int). n(9223372036854775807). m(9223372036854775807).
+r(N) :- n(N), not m(N), N + 1 > 0.

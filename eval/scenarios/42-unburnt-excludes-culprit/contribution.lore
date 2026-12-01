@@ -1,0 +1,10 @@
+@contribution
+title: No culprit where nothing burned
+author: agent:tobi
+base: {HEAD}
+summary: The Unburnt Spire leaves out the trunk's statement of who burned the Spire.
+
+@in unburnt
+entity ev_quiet_year : event.
+@exclude
+culprit(ev_burning, corin_vell).

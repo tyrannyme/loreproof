@@ -1,0 +1,48 @@
+{
+  "artifact": "corin.md",
+  "artifact_sha256": "32866ba9f217a7af895bd56cf69f01d79a46dbbd3261cad3402226ebe964a242",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 8,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "culprit(ev_burning,corin_vell).",
+      "note": "may hold or not depending on values canon leaves open",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "attended(corin_vell,ev_burning).",
+      "note": "adding it violates exile_breach(corin_vell,ev_burning)",
+      "result": "conflicting",
+      "status_in_canon": "refuted"
+    },
+    {
+      "fact": "passed(clapper_of_ommer,anselm_crane,corin_vell,301).",
+      "note": "may hold or not depending on values canon leaves open",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(clapper_of_ommer,corin_vell,303).",
+      "note": "holder(clapper_of_ommer,corin_vell,303). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "died(anselm_crane,301).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "knew(corin_vell,s_stair,301).",
+      "note": "knew(corin_vell,s_stair,301). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

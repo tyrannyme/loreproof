@@ -1,0 +1,96 @@
+{
+  "entry": 10,
+  "title": "Sabeth's second term",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Sabeth's second term",
+  "content_sha256": "c315a4f199e673e73f4b199f48b55997987de3c33f96b614f16c30103bf242d0",
+  "previous_chain_sha256": "3a111a0d790a7763b97bc5ab76c52e6c07badd3f6625bec245f861a505885e5a",
+  "chain_sha256": "3bddc72aba70291d42c99fac69307bec30bbb6ca1394efce4397f2989839cff9",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "took(harbor_reeve,sabeth_morrow,310).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "sabeth.md",
+      "stance": "narration",
+      "sha256": "031f6fb30cdd2e15988ac841f48524e194006cbf57082f0f02ceb1a174ed2183"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

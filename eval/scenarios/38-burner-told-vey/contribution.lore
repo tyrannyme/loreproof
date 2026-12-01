@@ -1,0 +1,8 @@
+@contribution
+title: The burner and the novice
+author: agent:oskar
+base: {HEAD}
+summary: In 290 the future burner of the Spire tells the stair to young Vey Hythe.
+
+@in trunk
+told(?burner, vey_hythe, s_stair, 290).

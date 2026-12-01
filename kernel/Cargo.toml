@@ -1,0 +1,17 @@
+[package]
+name = "loreproof-kernel"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Loreproof kernel: checks world views against constraints and verifies proof certificates"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "lpk"
+path = "src/main.rs"
+
+[dependencies]

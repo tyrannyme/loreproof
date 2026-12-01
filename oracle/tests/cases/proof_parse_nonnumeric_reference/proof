@@ -1,0 +1,3 @@
+proof test: p().
+1: derive p() from earlier.
+qed.

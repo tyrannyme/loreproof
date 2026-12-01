@@ -1,0 +1,9 @@
+title: The survey of 100
+submitter: agent:quill
+role: contributor
+category: incomplete-knowledge
+tests: section 8: an expectation must not hang on the value of an unknown the contribution does not declare. happened(ev_survey,the_sluice,100) holds exactly when genesis's ?t_survey (in [100, 118]) is 100; whether the stored witness says so or not, canon leaves the year open, so the contribution is rejected and the report names ?t_survey
+note: after 13 and 71 the snapshot's deterministic search stores ?t_survey = 100, so a gate that judged the expectation under the stored witness alone would accept it; that is what makes the decision discriminating
+note: added after the section 8 rule appeared in the specification during this run (it is newer than the build)
+expect: rejected
+contains: ?t_survey

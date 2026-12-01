@@ -1,0 +1,5 @@
+proof test: r(?a).
+1: fact q(?a).
+2: absent p(?a).
+3: derive r(?a) with X=?a from 1,2.
+qed.

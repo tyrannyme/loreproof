@@ -1,0 +1,2 @@
+status error
+error parse proof:2: expected step number, found 'earlier'

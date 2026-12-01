@@ -1,0 +1,5 @@
+status consistent
+fact at(a,-9)
+fact at(a,10)
+fact at(a,2)
+fact at(z,0)

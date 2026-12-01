@@ -1,0 +1,42 @@
+{
+  "artifact": "chordbook.md",
+  "artifact_sha256": "5c28ed9ec995cf29702e446377329d58ae5d15a6b9e2b0dd66b1cb248f6c4c9a",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 21,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "made(chord_book,aurel_astel,408).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "records(chord_book,s_deep_chord).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "passed(chord_book,aurel_astel,rook_sluys,408).",
+      "note": "conflicts only with something canon has not recorded (missing)",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "read(rook_sluys,chord_book,408).",
+      "note": "conflicts only with something canon has not recorded (missing)",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "knew(rook_sluys,s_deep_chord,408).",
+      "note": "knew(rook_sluys,s_deep_chord,408). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

@@ -1,0 +1,5 @@
+sort s. entity a : s. entity b : s.
+unknown ?v : int in [01, 2]. unknown ?v : int in [1, 0002].
+unknown ?w : time in [-0, 3]. unknown ?w : time in [0, 3].
+unknown ?e : s in {a, b}. unknown ?e : s in { a , b }.
+pred p(int, s) guarded. pred p( int,s ) guarded.

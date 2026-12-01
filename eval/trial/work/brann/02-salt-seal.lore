@@ -1,0 +1,23 @@
+% entry 2, the-salt-seal.md
+took(harbor_reeve, conrad_morrow, 330).
+left(harbor_reeve, conrad_morrow, 342).
+took(harbor_reeve, bastian_morrow, 342).
+happened(ev_salt_handover, saltgate, 342).
+attended(conrad_morrow, ev_salt_handover).
+attended(bastian_morrow, ev_salt_handover).
+attended(nan_sluys, ev_salt_handover).
+attended(edric_vane, ev_salt_handover).
+rang(nan_sluys, bell_brisk, ev_salt_handover).
+made(salt_seal, conrad_morrow, 330).
+passed(salt_seal, conrad_morrow, bastian_morrow, 342).
+joined(nan_sluys, salt_compact, 322).
+parent(conrad_morrow, bastian_morrow).
+of_house(bastian_morrow, house_morrow).
+born(bastian_morrow, 316).
+joined(bastian_morrow, salt_compact, 336).
+in_office(sluicewarden, edric_vane, 342).
+holder(sluice_key, edric_vane, 342).
+holder(tide_ledger, conrad_morrow, 342).
+passed(tide_ledger, conrad_morrow, talia_morrow, 365).
+died(conrad_morrow, 365).
+unbound(bell_brisk).

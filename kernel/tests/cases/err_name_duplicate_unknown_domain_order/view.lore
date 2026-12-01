@@ -1,0 +1,2 @@
+sort s. entity a : s. entity b : s.
+unknown ?e : s in {a, b}. unknown ?e : s in {b, a}.

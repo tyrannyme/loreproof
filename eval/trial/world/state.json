@@ -1,0 +1,1482 @@
+{
+  "head": 26,
+  "chain_sha256": "75245ecc9d776a06fa18152eeed9c7f00ab16adf00f2fd2313ad696bde1390b5",
+  "rules_sha256": "d224bb9319627a4ad9133aaa8f208b2d6710a22cd9f5ba6c9d23ceaf7e17f71f",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "gate": "loreproof 0.1.0",
+  "continuities": [
+    {
+      "name": "trunk",
+      "parent": null,
+      "created_by": 0
+    },
+    {
+      "name": "unburnt",
+      "parent": "trunk",
+      "created_by": 1
+    }
+  ],
+  "entries": [
+    {
+      "entry": 1,
+      "title": "Ondermere, the city behind the Sluice",
+      "author": "owner",
+      "status": "active"
+    },
+    {
+      "entry": 2,
+      "title": "The Salt Seal",
+      "author": "agent:oskar",
+      "status": "active"
+    },
+    {
+      "entry": 3,
+      "title": "The Bracing",
+      "author": "agent:mira",
+      "status": "active"
+    },
+    {
+      "entry": 4,
+      "title": "a1",
+      "author": "agent:renna",
+      "status": "quarantined"
+    },
+    {
+      "entry": 5,
+      "title": "The Reckoning at the Saltgate",
+      "author": "agent:pip",
+      "status": "active"
+    },
+    {
+      "entry": 6,
+      "title": "The Lighterman's Peal",
+      "author": "agent:quill",
+      "status": "active"
+    },
+    {
+      "entry": 7,
+      "title": "Pim Sluys keeps the tally at the Vigil",
+      "author": "agent:tobi",
+      "status": "active"
+    },
+    {
+      "entry": 8,
+      "title": "Corin's year at the Spire",
+      "author": "agent:tobi",
+      "status": "stale"
+    },
+    {
+      "entry": 9,
+      "title": "The Pim Tally",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 10,
+      "title": "Sabeth's second term",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 11,
+      "title": "Ysolde attunes Pim",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 12,
+      "title": "Anselm's late child",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 13,
+      "title": "The second sentence of Orm",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 14,
+      "title": "The fire on the stair",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 15,
+      "title": "The Key at the anvil",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 16,
+      "title": "Wren's third parent",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 17,
+      "title": "The Quiet Council",
+      "author": "agent:tobi",
+      "status": "active"
+    },
+    {
+      "entry": 18,
+      "title": "The Orm Register",
+      "author": "agent:tobi",
+      "status": "stale"
+    },
+    {
+      "entry": 19,
+      "title": "Rook attunes Rook",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 20,
+      "title": "Rook rings Hollin",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 21,
+      "title": "The Archcantor's Chord-book",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 22,
+      "title": "Neither Sabeth nor Ilse",
+      "author": "agent:tobi",
+      "status": "stale"
+    },
+    {
+      "entry": 23,
+      "title": "Old Ommer recast",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 24,
+      "title": "Corin's uncertain end",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 25,
+      "title": "The Stair Scroll",
+      "author": "agent:tobi",
+      "status": "quarantined"
+    },
+    {
+      "entry": 26,
+      "title": "Closing the gaps in Ondermere's rules",
+      "author": "agent:keeper",
+      "status": "active"
+    }
+  ],
+  "witness": {
+    "trunk": {
+      "?b_corvin": "-12",
+      "?b_edda": "-15",
+      "?b_hamon": "-22",
+      "?b_oswin": "-28",
+      "?b_ysolde": "-35",
+      "?burner": "corin_vell",
+      "?d_edda": "58",
+      "?d_hamon": "61",
+      "?d_oswin": "52",
+      "?d_ysolde": "34",
+      "?t_bastian_leaves": "343",
+      "?t_bracing": "113",
+      "?t_flood": "116",
+      "?t_lantern": "208",
+      "?t_ommer_cast": "-4",
+      "?t_orla_gives": "318",
+      "?t_oswin_attuned": "-6",
+      "?t_quiet": "296",
+      "?t_reckoning": "406",
+      "?t_return": "310",
+      "?t_survey": "112",
+      "?t_warned": "113",
+      "?wren_parent": "aurel_astel"
+    },
+    "unburnt": {
+      "?b_corvin": "-12",
+      "?b_edda": "-15",
+      "?b_hamon": "-22",
+      "?b_oswin": "-28",
+      "?b_ysolde": "-35",
+      "?burner": "corin_vell",
+      "?d_anselm_unburnt": "322",
+      "?d_edda": "58",
+      "?d_hamon": "61",
+      "?d_oswin": "52",
+      "?d_ysolde": "34",
+      "?t_bastian_leaves": "343",
+      "?t_bracing": "113",
+      "?t_flood": "116",
+      "?t_lantern": "208",
+      "?t_ommer_cast": "-4",
+      "?t_orla_gives": "318",
+      "?t_oswin_attuned": "-6",
+      "?t_peal": "312",
+      "?t_quiet": "296",
+      "?t_reckoning": "406",
+      "?t_return": "311",
+      "?t_survey": "112",
+      "?t_warned": "113",
+      "?wren_parent": "aurel_astel"
+    }
+  },
+  "feasible": {
+    "trunk": {
+      "?burner": [
+        "sabeth_morrow",
+        "ilse_crane",
+        "corin_vell"
+      ]
+    },
+    "unburnt": {
+      "?burner": [
+        "sabeth_morrow",
+        "ilse_crane",
+        "corin_vell"
+      ]
+    }
+  },
+  "expectations": [
+    {
+      "entry": 1,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "ancestor(ysolde_vane,wren_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_1: ancestor(ysolde_vane,wren_vane).\n  1: fact parent(ysolde_vane,corvin_vane).\n  2: fact parent(corvin_vane,maud_vane).\n  3: fact parent(maud_vane,aldric_vane).\n  4: fact parent(aldric_vane,bettany_vane).\n  5: fact parent(bettany_vane,tobin_vane).\n  6: fact parent(tobin_vane,cressida_vane).\n  7: fact parent(cressida_vane,lucan_vane).\n  8: fact parent(lucan_vane,imogen_vane).\n  9: fact parent(imogen_vane,piers_vane).\n  10: fact parent(piers_vane,rosamund_vane).\n  11: fact parent(rosamund_vane,edric_vane).\n  12: fact parent(edric_vane,halcyon_vane).\n  13: fact parent(halcyon_vane,wren_vane).\n  14: derive ancestor(halcyon_vane,wren_vane) with A = halcyon_vane, C = wren_vane from 13.\n  15: derive ancestor(edric_vane,wren_vane) with A = edric_vane, C = wren_vane, B = halcyon_vane from 12, 14.\n  16: derive ancestor(rosamund_vane,wren_vane) with A = rosamund_vane, C = wren_vane, B = edric_vane from 11, 15.\n  17: derive ancestor(piers_vane,wren_vane) with A = piers_vane, C = wren_vane, B = rosamund_vane from 10, 16.\n  18: derive ancestor(imogen_vane,wren_vane) with A = imogen_vane, C = wren_vane, B = piers_vane from 9, 17.\n  19: derive ancestor(lucan_vane,wren_vane) with A = lucan_vane, C = wren_vane, B = imogen_vane from 8, 18.\n  20: derive ancestor(cressida_vane,wren_vane) with A = cressida_vane, C = wren_vane, B = lucan_vane from 7, 19.\n  21: derive ancestor(tobin_vane,wren_vane) with A = tobin_vane, C = wren_vane, B = cressida_vane from 6, 20.\n  22: derive ancestor(bettany_vane,wren_vane) with A = bettany_vane, C = wren_vane, B = tobin_vane from 5, 21.\n  23: derive ancestor(aldric_vane,wren_vane) with A = aldric_vane, C = wren_vane, B = bettany_vane from 4, 22.\n  24: derive ancestor(maud_vane,wren_vane) with A = maud_vane, C = wren_vane, B = aldric_vane from 3, 23.\n  25: derive ancestor(corvin_vane,wren_vane) with A = corvin_vane, C = wren_vane, B = maud_vane from 2, 24.\n  26: derive ancestor(ysolde_vane,wren_vane) with A = ysolde_vane, C = wren_vane, B = corvin_vane from 1, 25.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,piers_vane,301).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "in_office(archcantor,aurel_astel,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,wren_vane,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,wren_vane,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "holder(clapper_of_ommer,aurel_astel,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,oriel_morrow,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "holder(reed_crown,sorrel_reed,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,oriel_morrow,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "in_office(prior_of_mirrow,ezra_holm,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "may_ring(wren_vane,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_11: may_ring(wren_vane,412).\n  1: fact bell_born(wren_vane).\n  2: fact attended(aurel_astel,ev_vigil).\n  3: fact happened(ev_vigil,the_sluice,412).\n  4: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 2, 3.\n  5: derive moment(412) with T = 412 from 4.\n  6: derive may_ring(wren_vane,412) with P = wren_vane, T = 412 from 1, 5.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "knew(wren_vane,s_deep_chord,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_12: knew(wren_vane,s_deep_chord,412).\n  1: fact told(aurel_astel,wren_vane,s_deep_chord,399).\n  2: derive learned(wren_vane,s_deep_chord,399) with P = wren_vane, S = s_deep_chord, T = 399 from 1.\n  3: fact attended(aurel_astel,ev_vigil).\n  4: fact happened(ev_vigil,the_sluice,412).\n  5: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 3, 4.\n  6: derive moment(412) with T = 412 from 5.\n  7: derive knew(wren_vane,s_deep_chord,412) with P = wren_vane, S = s_deep_chord, T = 412, L = 399 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "knew(ilse_crane,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_13: knew(ilse_crane,s_stair,301).\n  1: fact told(anselm_crane,ilse_crane,s_stair,288).\n  2: derive learned(ilse_crane,s_stair,288) with P = ilse_crane, S = s_stair, T = 288 from 1.\n  3: fact attended(anselm_crane,ev_burning).\n  4: fact happened(ev_burning,carillon_spire,301).\n  5: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 3, 4.\n  6: derive moment(301) with T = 301 from 5.\n  7: derive knew(ilse_crane,s_stair,301) with P = ilse_crane, S = s_stair, T = 301, L = 288 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "knew(sabeth_morrow,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_14: knew(sabeth_morrow,s_stair,301).\n  1: fact read(sabeth_morrow,tide_ledger,299).\n  2: fact records(tide_ledger,s_stair).\n  3: derive learned(sabeth_morrow,s_stair,299) with P = sabeth_morrow, S = s_stair, T = 299, O = tide_ledger from 1, 2.\n  4: fact attended(anselm_crane,ev_burning).\n  5: fact happened(ev_burning,carillon_spire,301).\n  6: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 4, 5.\n  7: derive moment(301) with T = 301 from 6.\n  8: derive knew(sabeth_morrow,s_stair,301) with P = sabeth_morrow, S = s_stair, T = 301, L = 299 from 3, 7.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "knew(corin_vell,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_15: knew(corin_vell,s_stair,301).\n  1: fact told(dace_marrow,corin_vell,s_stair,295).\n  2: derive learned(corin_vell,s_stair,295) with P = corin_vell, S = s_stair, T = 295 from 1.\n  3: fact attended(anselm_crane,ev_burning).\n  4: fact happened(ev_burning,carillon_spire,301).\n  5: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 3, 4.\n  6: derive moment(301) with T = 301 from 5.\n  7: derive knew(corin_vell,s_stair,301) with P = corin_vell, S = s_stair, T = 301, L = 295 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "member_at(dace_marrow,grey_lantern,295).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "not member_at(dace_marrow,carillon,295).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,dace_marrow).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 19,
+      "continuity": "trunk",
+      "expectation": "not rang(_,bell_ommer,ev_vigil).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "took(harbor_reeve,conrad_morrow,330).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_1: took(harbor_reeve,conrad_morrow,330).\n  1: fact took(harbor_reeve,conrad_morrow,330).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "left(harbor_reeve,conrad_morrow,342).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_2: left(harbor_reeve,conrad_morrow,342).\n  1: fact left(harbor_reeve,conrad_morrow,342).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,bastian_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,edric_vane,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,edric_vane,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,conrad_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "passed(tide_ledger,conrad_morrow,talia_morrow,365).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_7: passed(tide_ledger,conrad_morrow,talia_morrow,365).\n  1: fact passed(tide_ledger,conrad_morrow,talia_morrow,365).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "died(conrad_morrow,365).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_8: died(conrad_morrow,365).\n  1: fact died(conrad_morrow,365).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "member_at(bastian_morrow,salt_compact,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "member_at(nan_sluys,salt_compact,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "holder(salt_seal,bastian_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "not passed(tide_ledger,conrad_morrow,bastian_morrow,_).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 3,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "happened(ev_great_flood,drowned_quarter,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_1: happened(ev_great_flood,drowned_quarter,?t_flood).\n  1: fact happened(ev_great_flood,drowned_quarter,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "attended(hobb_sluys,ev_survey).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_2: attended(hobb_sluys,ev_survey).\n  1: fact attended(hobb_sluys,ev_survey).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "witnessed(hobb_sluys,s_sluice_flaw).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_3: witnessed(hobb_sluys,s_sluice_flaw).\n  1: fact witnessed(hobb_sluys,s_sluice_flaw).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "attended(aldric_vane,ev_survey).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_4: attended(aldric_vane,ev_survey).\n  1: fact attended(aldric_vane,ev_survey).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_5: told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).\n  1: fact told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_6: told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\n  1: fact told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "knew(garrick_morrow,s_sluice_flaw,?t_bracing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_7: knew(garrick_morrow,s_sluice_flaw,?t_bracing).\n  1: fact told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\n  2: derive learned(garrick_morrow,s_sluice_flaw,?t_warned) with P = garrick_morrow, S = s_sluice_flaw, T = ?t_warned from 1.\n  3: fact attended(garrick_morrow,ev_bracing).\n  4: fact happened(ev_bracing,saltgate,?t_bracing).\n  5: derive active(garrick_morrow,?t_bracing) with P = garrick_morrow, T = ?t_bracing, E = ev_bracing from 3, 4.\n  6: derive moment(?t_bracing) with T = ?t_bracing from 5.\n  7: derive knew(garrick_morrow,s_sluice_flaw,?t_bracing) with P = garrick_morrow, S = s_sluice_flaw, T = ?t_bracing, L = ?t_warned from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "knew(hobb_sluys,s_sluice_flaw,?t_bracing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_8: knew(hobb_sluys,s_sluice_flaw,?t_bracing).\n  1: fact witnessed(hobb_sluys,s_sluice_flaw).\n  2: fact secret_of(s_sluice_flaw,ev_survey).\n  3: fact happened(ev_survey,the_sluice,?t_survey).\n  4: derive learned(hobb_sluys,s_sluice_flaw,?t_survey) with P = hobb_sluys, S = s_sluice_flaw, T = ?t_survey, E = ev_survey from 1, 2, 3.\n  5: fact attended(garrick_morrow,ev_bracing).\n  6: fact happened(ev_bracing,saltgate,?t_bracing).\n  7: derive active(garrick_morrow,?t_bracing) with P = garrick_morrow, T = ?t_bracing, E = ev_bracing from 5, 6.\n  8: derive moment(?t_bracing) with T = ?t_bracing from 7.\n  9: derive knew(hobb_sluys,s_sluice_flaw,?t_bracing) with P = hobb_sluys, S = s_sluice_flaw, T = ?t_bracing, L = ?t_survey from 4, 8 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "knew(nettle_sluys,s_sluice_flaw,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_9: knew(nettle_sluys,s_sluice_flaw,?t_flood).\n  1: fact told(hobb_sluys,nettle_sluys,s_sluice_flaw,?t_bracing).\n  2: derive learned(nettle_sluys,s_sluice_flaw,?t_bracing) with P = nettle_sluys, S = s_sluice_flaw, T = ?t_bracing from 1.\n  3: fact attended(aldric_vane,ev_great_flood).\n  4: fact happened(ev_great_flood,drowned_quarter,?t_flood).\n  5: derive active(aldric_vane,?t_flood) with P = aldric_vane, T = ?t_flood, E = ev_great_flood from 3, 4.\n  6: derive moment(?t_flood) with T = ?t_flood from 5.\n  7: derive knew(nettle_sluys,s_sluice_flaw,?t_flood) with P = nettle_sluys, S = s_sluice_flaw, T = ?t_flood, L = ?t_bracing from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "left(harbor_reeve,garrick_morrow,100).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_10: left(harbor_reeve,garrick_morrow,100).\n  1: fact left(harbor_reeve,garrick_morrow,100).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "member_at(garrick_morrow,salt_compact,?t_bracing).",
+      "holds": true,
+      "assurance": "checked",
+      "note": "checked against other values of ?burner, ?t_warned (it differed under none tried; this is not a proof that it is independent of them)"
+    },
+    {
+      "entry": 3,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "attended(aldric_vane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_12: attended(aldric_vane,ev_great_flood).\n  1: fact attended(aldric_vane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "attended(bettany_vane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_13: attended(bettany_vane,ev_great_flood).\n  1: fact attended(bettany_vane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "attended(tiber_crane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_14: attended(tiber_crane,ev_great_flood).\n  1: fact attended(tiber_crane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "attended(hobb_sluys,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_15: attended(hobb_sluys,ev_great_flood).\n  1: fact attended(hobb_sluys,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "rang(aldric_vane,bell_ommer,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_16: rang(aldric_vane,bell_ommer,ev_great_flood).\n  1: fact rang(aldric_vane,bell_ommer,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "sank(bell_ommer,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_17: sank(bell_ommer,ev_great_flood).\n  1: fact sank(bell_ommer,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "parent(aldric_vane,bettany_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_18: parent(aldric_vane,bettany_vane).\n  1: fact parent(aldric_vane,bettany_vane).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 19,
+      "continuity": "trunk",
+      "expectation": "died(hobb_sluys,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_19: died(hobb_sluys,?t_flood).\n  1: fact died(hobb_sluys,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 20,
+      "continuity": "trunk",
+      "expectation": "died(aldric_vane,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_20: died(aldric_vane,?t_flood).\n  1: fact died(aldric_vane,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 21,
+      "continuity": "trunk",
+      "expectation": "took(sluicewarden,bettany_vane,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_21: took(sluicewarden,bettany_vane,?t_flood).\n  1: fact took(sluicewarden,bettany_vane,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 22,
+      "continuity": "trunk",
+      "expectation": "took(archcantor,tiber_crane,92).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_22: took(archcantor,tiber_crane,92).\n  1: fact took(archcantor,tiber_crane,92).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 23,
+      "continuity": "trunk",
+      "expectation": "rang(ysolde_vane,bell_ommer,ev_closing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_23: rang(ysolde_vane,bell_ommer,ev_closing).\n  1: fact rang(ysolde_vane,bell_ommer,ev_closing).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "exiled(dace_marrow,isle_orm,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_1: exiled(dace_marrow,isle_orm,299).\n  1: fact exiled(dace_marrow,isle_orm,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "died(dace_marrow,320).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_2: died(dace_marrow,320).\n  1: fact died(dace_marrow,320).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "happened(ev_trial_of_dace,warden_hall,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_3: happened(ev_trial_of_dace,warden_hall,299).\n  1: fact happened(ev_trial_of_dace,warden_hall,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "read(sabeth_morrow,tide_ledger,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_4: read(sabeth_morrow,tide_ledger,299).\n  1: fact read(sabeth_morrow,tide_ledger,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "read(oriel_morrow,tide_ledger,400).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_5: read(oriel_morrow,tide_ledger,400).\n  1: fact read(oriel_morrow,tide_ledger,400).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "took(harbor_reeve,oriel_morrow,404).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_6: took(harbor_reeve,oriel_morrow,404).\n  1: fact took(harbor_reeve,oriel_morrow,404).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "records(tide_ledger,s_stair).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_7: records(tide_ledger,s_stair).\n  1: fact records(tide_ledger,s_stair).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "happened(ev_burning,carillon_spire,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_8: happened(ev_burning,carillon_spire,301).\n  1: fact happened(ev_burning,carillon_spire,301).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "requires_secret(ev_burning,s_stair).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_9: requires_secret(ev_burning,s_stair).\n  1: fact requires_secret(ev_burning,s_stair).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "made(tide_ledger,tobias_gall,206).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_10: made(tide_ledger,tobias_gall,206).\n  1: fact made(tide_ledger,tobias_gall,206).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "happened(ev_raising_of_spire,carillon_spire,205).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_11: happened(ev_raising_of_spire,carillon_spire,205).\n  1: fact happened(ev_raising_of_spire,carillon_spire,205).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "attended(sabeth_morrow,ev_trial_of_dace).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_12: attended(sabeth_morrow,ev_trial_of_dace).\n  1: fact attended(sabeth_morrow,ev_trial_of_dace).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,oriel_morrow,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,oriel_morrow,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "member_at(brannoch_teal,grey_lantern,401).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "ancestor(sabeth_morrow,oriel_morrow).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_16: ancestor(sabeth_morrow,oriel_morrow).\n  1: fact parent(sabeth_morrow,conrad_morrow).\n  2: fact parent(conrad_morrow,talia_morrow).\n  3: fact parent(talia_morrow,oriel_morrow).\n  4: derive ancestor(talia_morrow,oriel_morrow) with A = talia_morrow, C = oriel_morrow from 3.\n  5: derive ancestor(conrad_morrow,oriel_morrow) with A = conrad_morrow, C = oriel_morrow, B = talia_morrow from 2, 4.\n  6: derive ancestor(sabeth_morrow,oriel_morrow) with A = sabeth_morrow, C = oriel_morrow, B = conrad_morrow from 1, 5.\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "member_at(fen_lusk,salt_compact,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "knew(fen_lusk,s_stair,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_18: knew(fen_lusk,s_stair,412).\n  1: fact told(oriel_morrow,fen_lusk,s_stair,?t_reckoning).\n  2: derive learned(fen_lusk,s_stair,?t_reckoning) with P = fen_lusk, S = s_stair, T = ?t_reckoning from 1.\n  3: fact attended(aurel_astel,ev_vigil).\n  4: fact happened(ev_vigil,the_sluice,412).\n  5: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 3, 4.\n  6: derive moment(412) with T = 412 from 5.\n  7: derive knew(fen_lusk,s_stair,412) with P = fen_lusk, S = s_stair, T = 412, L = ?t_reckoning from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 7,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "attended(pim_sluys,ev_vigil).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_7_1: attended(pim_sluys,ev_vigil).\n  1: fact attended(pim_sluys,ev_vigil).\nqed.\n"
+    },
+    {
+      "entry": 7,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "active(pim_sluys,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_7_2: active(pim_sluys,412).\n  1: fact attended(pim_sluys,ev_vigil).\n  2: fact happened(ev_vigil,the_sluice,412).\n  3: derive active(pim_sluys,412) with P = pim_sluys, T = 412, E = ev_vigil from 1, 2.\nqed.\n"
+    },
+    {
+      "entry": 8,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "active(corin_vell,301).",
+      "holds": false,
+      "note": "whether it holds depends on ?burner, which entry 8 does not declare; canon leaves that open"
+    },
+    {
+      "entry": 8,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "holder(clapper_of_ommer,corin_vell,303).",
+      "holds": false,
+      "note": "whether it holds depends on ?burner, ?t_return, which entry 8 does not declare; canon leaves that open"
+    },
+    {
+      "entry": 22,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,sabeth_morrow).",
+      "holds": false,
+      "note": "whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open"
+    },
+    {
+      "entry": 22,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,ilse_crane).",
+      "holds": false,
+      "note": "whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open"
+    },
+    {
+      "entry": 22,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "culprit(ev_burning,corin_vell).",
+      "holds": false,
+      "note": "whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open"
+    },
+    {
+      "entry": 1,
+      "index": 20,
+      "continuity": "unburnt",
+      "expectation": "in_office(archcantor,anselm_crane,309).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 21,
+      "continuity": "unburnt",
+      "expectation": "not culprit(ev_burning,_).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 1,
+      "continuity": "unburnt",
+      "expectation": "not happened(ev_burning,_,_).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 2,
+      "continuity": "unburnt",
+      "expectation": "in_office(archcantor,anselm_crane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 3,
+      "continuity": "unburnt",
+      "expectation": "in_office(sluicewarden,rosamund_vane,?t_peal).",
+      "holds": true,
+      "assurance": "checked",
+      "note": "checked against other values of ?burner, ?t_quiet (it differed under none tried; this is not a proof that it is independent of them)"
+    },
+    {
+      "entry": 6,
+      "index": 4,
+      "continuity": "unburnt",
+      "expectation": "holder(clapper_of_ommer,anselm_crane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 5,
+      "continuity": "unburnt",
+      "expectation": "holder(sluice_key,rosamund_vane,?t_peal).",
+      "holds": true,
+      "assurance": "checked",
+      "note": "checked against other values of ?burner, ?t_quiet (it differed under none tried; this is not a proof that it is independent of them)"
+    },
+    {
+      "entry": 6,
+      "index": 6,
+      "continuity": "unburnt",
+      "expectation": "may_ring(pernel_ashby,?t_peal).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_6: may_ring(pernel_ashby,?t_peal).\n  1: fact attuned_by(pernel_ashby,anselm_crane,311).\n  2: fact attuned_by(anselm_crane,jory_astel,250).\n  3: derive able_before(anselm_crane,311) with M = anselm_crane, T = 311, A = 250 from 1, 2.\n  4: fact attended(anselm_crane,ev_lightermans_peal).\n  5: fact happened(ev_lightermans_peal,carillon_spire,?t_peal).\n  6: derive active(anselm_crane,?t_peal) with P = anselm_crane, T = ?t_peal, E = ev_lightermans_peal from 4, 5.\n  7: derive moment(?t_peal) with T = ?t_peal from 6.\n  8: derive may_ring(pernel_ashby,?t_peal) with P = pernel_ashby, T = ?t_peal, M = anselm_crane, A = 311 from 1, 3, 7 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 7,
+      "continuity": "unburnt",
+      "expectation": "member_at(pernel_ashby,carillon,?t_peal).",
+      "holds": true,
+      "assurance": "checked",
+      "note": "checked against other values of ?burner, ?t_quiet (it differed under none tried; this is not a proof that it is independent of them)"
+    },
+    {
+      "entry": 6,
+      "index": 8,
+      "continuity": "unburnt",
+      "expectation": "member_at(joss_tallow,salt_compact,?t_peal).",
+      "holds": true,
+      "assurance": "checked",
+      "note": "checked against other values of ?burner, ?t_quiet (it differed under none tried; this is not a proof that it is independent of them)"
+    },
+    {
+      "entry": 6,
+      "index": 9,
+      "continuity": "unburnt",
+      "expectation": "passed(clapper_of_ommer,jory_astel,anselm_crane,270).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_9: passed(clapper_of_ommer,jory_astel,anselm_crane,270).\n  1: fact passed(clapper_of_ommer,jory_astel,anselm_crane,270).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 10,
+      "continuity": "unburnt",
+      "expectation": "took(archcantor,anselm_crane,270).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_10: took(archcantor,anselm_crane,270).\n  1: fact took(archcantor,anselm_crane,270).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 11,
+      "continuity": "unburnt",
+      "expectation": "office_seat(archcantor,carillon_spire).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_11: office_seat(archcantor,carillon_spire).\n  1: fact office_seat(archcantor,carillon_spire).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 12,
+      "continuity": "unburnt",
+      "expectation": "born(anselm_crane,228).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_12: born(anselm_crane,228).\n  1: fact born(anselm_crane,228).\nqed.\n"
+    }
+  ],
+  "claims": [
+    {
+      "claim_set": "testimony_of_vey",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "happened(ev_burning,carillon_spire,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(vey_hythe,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "rang(hester_astel,bell_cardo,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(anselm_crane,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "chronicle_of_aumery",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "took(sluicewarden,rosamund_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(piers_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_installation_of_rosamund)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_installation_of_rosamund)",
+          "status": "refuted",
+          "assurance": "proved",
+          "note": "adding it violates dead_actor(anselm_crane,309)"
+        },
+        {
+          "fact": "exiled(dace_marrow,isle_orm,299)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(ilse_crane,ev_trial_of_dace)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "lantern_whisper",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "culprit(ev_burning,sabeth_morrow)",
+          "status": "open",
+          "hangs_on": [
+            "?burner"
+          ],
+          "note": "may hold or not depending on values canon leaves open"
+        },
+        {
+          "fact": "passed(clapper_of_ommer,anselm_crane,sabeth_morrow,301)",
+          "status": "open",
+          "hangs_on": [
+            "?burner"
+          ],
+          "note": "may hold or not depending on values canon leaves open"
+        }
+      ]
+    },
+    {
+      "claim_set": "song_of_the_ninth_bell",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "bell(bell_ninth)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "cast(bell_ninth,ysolde_vane,0)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "rang(ysolde_vane,bell_ninth,ev_closing)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        }
+      ]
+    },
+    {
+      "claim_set": "wren_parent_belief",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "parent(tamas_reed,wren_vane)",
+          "status": "open",
+          "hangs_on": [
+            "?wren_parent"
+          ],
+          "note": "may hold or not depending on values canon leaves open"
+        }
+      ]
+    },
+    {
+      "claim_set": "cellar_tale",
+      "entry": 5,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "attended(dace_marrow,ev_burning)",
+          "status": "refuted",
+          "assurance": "proved",
+          "note": "adding it violates exile_breach(dace_marrow,ev_burning,299,301)"
+        }
+      ]
+    },
+    {
+      "claim_set": "orm_register",
+      "entry": 18,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "exiled(sabeth_morrow,isle_orm,300)",
+          "status": "open",
+          "note": "conflicts only with something canon has not recorded (missing)"
+        },
+        {
+          "fact": "exiled(corin_vell,isle_orm,300)",
+          "status": "open",
+          "hangs_on": [
+            "?burner"
+          ],
+          "note": "conflicts under some values of the unknowns and not others; another completion admits it"
+        },
+        {
+          "fact": "culprit(ev_burning_of_the_spire,ilse_crane)",
+          "status": "alleged",
+          "note": "names ev_burning_of_the_spire, which this continuity's canon does not have"
+        },
+        {
+          "fact": "happened(ev_burning_of_the_spire,carillon_spire,301)",
+          "status": "alleged",
+          "note": "names ev_burning_of_the_spire, which this continuity's canon does not have"
+        }
+      ]
+    },
+    {
+      "claim_set": "testimony_of_vey",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "happened(ev_burning,carillon_spire,301)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(vey_hythe,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "rang(hester_astel,bell_cardo,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(anselm_crane,301)",
+          "status": "refuted",
+          "assurance": "proved",
+          "note": "adding it violates dead_actor(anselm_crane,311)"
+        }
+      ]
+    },
+    {
+      "claim_set": "chronicle_of_aumery",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "took(sluicewarden,rosamund_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(piers_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_installation_of_rosamund)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_installation_of_rosamund)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "exiled(dace_marrow,isle_orm,299)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(ilse_crane,ev_trial_of_dace)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "lantern_whisper",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "culprit(ev_burning,sabeth_morrow)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "passed(clapper_of_ommer,anselm_crane,sabeth_morrow,301)",
+          "status": "open",
+          "note": "conflicts only with something canon has not recorded (missing)"
+        }
+      ]
+    },
+    {
+      "claim_set": "song_of_the_ninth_bell",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "bell(bell_ninth)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "cast(bell_ninth,ysolde_vane,0)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "rang(ysolde_vane,bell_ninth,ev_closing)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        }
+      ]
+    },
+    {
+      "claim_set": "wren_parent_belief",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "parent(tamas_reed,wren_vane)",
+          "status": "open",
+          "hangs_on": [
+            "?wren_parent"
+          ],
+          "note": "may hold or not depending on values canon leaves open"
+        }
+      ]
+    },
+    {
+      "claim_set": "cellar_tale",
+      "entry": 5,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "attended(dace_marrow,ev_burning)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "orm_register",
+      "entry": 18,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "exiled(sabeth_morrow,isle_orm,300)",
+          "status": "open",
+          "note": "conflicts only with something canon has not recorded (missing)"
+        },
+        {
+          "fact": "exiled(corin_vell,isle_orm,300)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "culprit(ev_burning_of_the_spire,ilse_crane)",
+          "status": "alleged",
+          "note": "names ev_burning_of_the_spire, which this continuity's canon does not have"
+        },
+        {
+          "fact": "happened(ev_burning_of_the_spire,carillon_spire,301)",
+          "status": "alleged",
+          "note": "names ev_burning_of_the_spire, which this continuity's canon does not have"
+        }
+      ]
+    }
+  ],
+  "reasons": [
+    {
+      "entry": 8,
+      "reasons": [
+        "trunk: expectation 8.1 (active(corin_vell,301).) whether it holds depends on ?burner, which entry 8 does not declare; canon leaves that open",
+        "trunk: expectation 8.2 (holder(clapper_of_ommer,corin_vell,303).) whether it holds depends on ?burner, ?t_return, which entry 8 does not declare; canon leaves that open"
+      ]
+    },
+    {
+      "entry": 18,
+      "reasons": [
+        "trunk: claim set orm_register no longer has its declared standing accurate"
+      ]
+    },
+    {
+      "entry": 22,
+      "reasons": [
+        "trunk: expectation 22.1 (not culprit(ev_burning,sabeth_morrow).) whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open",
+        "trunk: expectation 22.2 (not culprit(ev_burning,ilse_crane).) whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open",
+        "trunk: expectation 22.3 (culprit(ev_burning,corin_vell).) whether it holds depends on ?burner, which entry 22 does not declare; canon leaves that open"
+      ]
+    }
+  ]
+}

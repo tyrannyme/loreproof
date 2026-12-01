@@ -1,0 +1,2 @@
+status error
+error unstratified view.lore:1: negative dependency cycle involving p

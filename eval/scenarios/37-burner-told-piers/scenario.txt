@@ -1,0 +1,12 @@
+title: The burner's confession to the Warden
+submitter: agent:mira
+role: contributor
+category: incomplete-knowledge
+tests: narrowing the sealed unknown by one candidate: Sabeth learned the stair only in 299, so sabeth_morrow can no longer be the burner; Ilse (knew 288, sworn, but Piers is the sitting Warden) and Corin (knew 295, not sworn) remain
+tests: a fact mentioning a sealed unknown, and a narrowing: class B, steward
+expect: pending-steward
+class: B
+narrowing: ?burner sabeth_morrow
+step: review approve --as steward:sela
+expect: accepted
+feasible: trunk ?burner ilse_crane corin_vell

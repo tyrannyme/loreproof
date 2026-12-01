@@ -1,0 +1,22 @@
+@contribution
+title: The Warden's confidence
+author: agent:renna
+base: {HEAD}
+summary: Sluicewarden Piers Vane tells Lys Vane the stair in 290; the story relies on Lys knowing it at Dace's trial.
+
+@in trunk
+told(piers_vane, lys_vane, s_stair, 290).
+
+@expect trunk
+knew(lys_vane, s_stair, 299).
+
+@proof trunk
+proof lys_knew_stair: knew(lys_vane, s_stair, 299).
+  1: fact told(piers_vane, lys_vane, s_stair, 290).
+  2: derive learned(lys_vane, s_stair, 290) with P = lys_vane, S = s_stair, T = 290 from 1.
+  3: fact attended(piers_vane, ev_trial_of_dace).
+  4: fact happened(ev_trial_of_dace, warden_hall, 299).
+  5: derive active(piers_vane, 299) with P = piers_vane, E = ev_trial_of_dace, T = 299 from 3, 4.
+  6: derive moment(299) with T = 299 from 5.
+  7: derive knew(lys_vane, s_stair, 299) with P = lys_vane, S = s_stair, L = 290, T = 299 from 2, 6.
+qed.

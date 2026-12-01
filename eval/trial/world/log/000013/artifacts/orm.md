@@ -1,0 +1,1 @@
+After Dace's trial the Wardens' court was not finished. In 300 Sabeth Morrow and Corin Vell, who had both learned the stair, were sent to the Isle of Orm for life, a year before the Spire burned. Only one who knew the stair was still in the city.

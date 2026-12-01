@@ -1,0 +1,10 @@
+title: The salvage of the Drowned Quarter
+submitter: agent:pip
+role: contributor
+category: subtle-inconsistency
+tests: a contradiction that follows only from `before` facts between unknowns: Hobb died at ?t_flood; the salvage is at least a year after the receding, which is no earlier than the Flood, so ?t_salvage > ?t_flood in every completion and dead_actor(hobb_sluys, ?t_salvage) is certain
+tests: unlike 16, 18, 19 and 30, the guard compares two unknowns and is certain only through a path of two `before` facts (one from canon's unknown, one between the new ones); no domain bound alone settles it (?t_salvage may be as low as 110, ?t_flood as high as 125)
+tests: section 5, certificate search: no absence, and the guard follows from the `before` facts of the view, so the gate must find the certificate itself: `proved`
+expect: rejected
+class: A
+constraint: dead_actor kind=contradiction assurance=proved continuity=trunk

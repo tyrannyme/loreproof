@@ -1,0 +1,9 @@
+title: Ilka, the founder's elder child
+submitter: agent:oskar
+role: contributor
+category: subtle-inconsistency
+tests: lineage against a bounded date: Oswin's birth ?b_oswin is in [-35,-20], so Oswin was at most 13 when Ilka was born in -22, for every completion
+tests: no negation is involved, and the guard ?b_oswin + 15 > -22 is certain from the domain alone, so the contradiction is provable
+expect: rejected
+class: A
+violation: parent_too_young(oswin_astel,ilka_astel) kind=contradiction assurance=proved continuity=trunk

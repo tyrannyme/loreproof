@@ -1,0 +1,364 @@
+{
+  "entry": 5,
+  "title": "The Reckoning at the Saltgate",
+  "author": "agent:pip",
+  "base": 1,
+  "summary": "Fen Lusk, a young tallyman who believes the Lantern tale that Dace Marrow came back from Orm to burn the Spire, is told the stair by Harbor Reeve Oriel Morrow at a reckoning of the Saltgate books, some year between 406 and 410.",
+  "content_sha256": "069a7ce7eecbcb4804a47e5c75aea05caba559fdd510d73e89ebe54d28c49379",
+  "previous_chain_sha256": "716d5f90dad0211b8cf9eaae8d5b57b167fa2e24c24b33d8dbd75dc5acab7fa2",
+  "chain_sha256": "55278a4e2d7593fe9412d67153a55a58bf6878f75a2c0c01550d8dd5527ac4fa",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "entity fen_lusk : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "entity brannoch_teal : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 13,
+      "statement": "entity ev_reckoning : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "unknown ?t_reckoning : time in [406,410].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 15,
+      "statement": "born(fen_lusk,389).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 16,
+      "statement": "born(brannoch_teal,331).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 17,
+      "statement": "joined(fen_lusk,salt_compact,405).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 18,
+      "statement": "joined(brannoch_teal,grey_lantern,352).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 19,
+      "statement": "heard_from(cellar_tale,brannoch_teal,401).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 20,
+      "statement": "holds_belief(fen_lusk,cellar_tale,401).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 21,
+      "statement": "happened(ev_reckoning,saltgate,?t_reckoning).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 22,
+      "statement": "attended(oriel_morrow,ev_reckoning).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 23,
+      "statement": "attended(fen_lusk,ev_reckoning).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 24,
+      "statement": "told(oriel_morrow,fen_lusk,s_stair,?t_reckoning).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 5,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "exiled(dace_marrow,isle_orm,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_1: exiled(dace_marrow,isle_orm,299).\n  1: fact exiled(dace_marrow,isle_orm,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "died(dace_marrow,320).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_2: died(dace_marrow,320).\n  1: fact died(dace_marrow,320).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "happened(ev_trial_of_dace,warden_hall,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_3: happened(ev_trial_of_dace,warden_hall,299).\n  1: fact happened(ev_trial_of_dace,warden_hall,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "read(sabeth_morrow,tide_ledger,299).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_4: read(sabeth_morrow,tide_ledger,299).\n  1: fact read(sabeth_morrow,tide_ledger,299).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "read(oriel_morrow,tide_ledger,400).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_5: read(oriel_morrow,tide_ledger,400).\n  1: fact read(oriel_morrow,tide_ledger,400).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "took(harbor_reeve,oriel_morrow,404).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_6: took(harbor_reeve,oriel_morrow,404).\n  1: fact took(harbor_reeve,oriel_morrow,404).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "records(tide_ledger,s_stair).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_7: records(tide_ledger,s_stair).\n  1: fact records(tide_ledger,s_stair).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "happened(ev_burning,carillon_spire,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_8: happened(ev_burning,carillon_spire,301).\n  1: fact happened(ev_burning,carillon_spire,301).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "requires_secret(ev_burning,s_stair).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_9: requires_secret(ev_burning,s_stair).\n  1: fact requires_secret(ev_burning,s_stair).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "made(tide_ledger,tobias_gall,206).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_10: made(tide_ledger,tobias_gall,206).\n  1: fact made(tide_ledger,tobias_gall,206).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "happened(ev_raising_of_spire,carillon_spire,205).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_11: happened(ev_raising_of_spire,carillon_spire,205).\n  1: fact happened(ev_raising_of_spire,carillon_spire,205).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "attended(sabeth_morrow,ev_trial_of_dace).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_12: attended(sabeth_morrow,ev_trial_of_dace).\n  1: fact attended(sabeth_morrow,ev_trial_of_dace).\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,oriel_morrow,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,oriel_morrow,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "member_at(brannoch_teal,grey_lantern,401).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "ancestor(sabeth_morrow,oriel_morrow).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_16: ancestor(sabeth_morrow,oriel_morrow).\n  1: fact parent(sabeth_morrow,conrad_morrow).\n  2: fact parent(conrad_morrow,talia_morrow).\n  3: fact parent(talia_morrow,oriel_morrow).\n  4: derive ancestor(talia_morrow,oriel_morrow) with A = talia_morrow, C = oriel_morrow from 3.\n  5: derive ancestor(conrad_morrow,oriel_morrow) with A = conrad_morrow, C = oriel_morrow, B = talia_morrow from 2, 4.\n  6: derive ancestor(sabeth_morrow,oriel_morrow) with A = sabeth_morrow, C = oriel_morrow, B = conrad_morrow from 1, 5.\nqed.\n"
+    },
+    {
+      "entry": 5,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "member_at(fen_lusk,salt_compact,?t_reckoning).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 5,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "knew(fen_lusk,s_stair,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_5_18: knew(fen_lusk,s_stair,412).\n  1: fact told(oriel_morrow,fen_lusk,s_stair,?t_reckoning).\n  2: derive learned(fen_lusk,s_stair,?t_reckoning) with P = fen_lusk, S = s_stair, T = ?t_reckoning from 1.\n  3: fact attended(aurel_astel,ev_vigil).\n  4: fact happened(ev_vigil,the_sluice,412).\n  5: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 3, 4.\n  6: derive moment(412) with T = 412 from 5.\n  7: derive knew(fen_lusk,s_stair,412) with P = fen_lusk, S = s_stair, T = 412, L = ?t_reckoning from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    }
+  ],
+  "claims": [
+    {
+      "claim_set": "cellar_tale",
+      "entry": 5,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "attended(dace_marrow,ev_burning)",
+          "status": "refuted",
+          "assurance": "proved",
+          "note": "adding it violates exile_breach(dace_marrow,ev_burning)"
+        }
+      ]
+    },
+    {
+      "claim_set": "cellar_tale",
+      "entry": 5,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "attended(dace_marrow,ev_burning)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    }
+  ],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "reckoning.md",
+      "stance": "narration",
+      "sha256": "29384c8b25b052700901f3d1731fcd1d6e45385dff8fc239853a5c995c8f95bd"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

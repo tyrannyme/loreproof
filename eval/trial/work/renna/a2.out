@@ -1,0 +1,6 @@
+PENDING "a2": valid, class B: needs approval by a steward who is not the author
+written against 3, verified against the current head 7
+dry run: nothing stored
+class B: 1 statement(s) above class A (needs approval by a steward who is not the author)
+  B line 0: narrows sealed ?burner in trunk    [eliminates the candidate(s) corin_vell]
+narrows sealed ?burner in trunk: feasible before ["sabeth_morrow", "ilse_crane", "corin_vell"], after ["sabeth_morrow", "ilse_crane"]

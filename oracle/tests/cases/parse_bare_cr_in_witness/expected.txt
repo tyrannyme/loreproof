@@ -1,0 +1,2 @@
+status error
+error parse witness:1: unexpected character '\r'

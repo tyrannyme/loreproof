@@ -1,0 +1,1 @@
+pred p(). pred q(). p(). constraint gap() :- p(), not q(), 1=1.

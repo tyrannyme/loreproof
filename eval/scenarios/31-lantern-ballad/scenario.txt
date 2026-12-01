@@ -1,0 +1,11 @@
+title: The Ballad of the Grey Lantern
+submitter: agent:oskar
+role: contributor
+category: subjective
+tests: a new claim set of standing `mistaken`: Gideon died in 170 and the founding is dated in [195, 215], so the ballad's third line is refuted for every completion (no negation; provable from the domain)
+tests: section 5, certificate search (added): the refutation uses no absence and its guard follows from ?t_lantern's domain, so the gate must find the certificate itself: `proved`
+tests: the holder and source facts are ordinary canon and fine (Ash 238-300, Corin 268-340)
+expect: accepted
+class: A
+claim: lantern_ballad attended(nell_vell,ev_lantern_founding) status=entailed continuity=trunk assurance=proved
+claim: lantern_ballad attended(gideon_morrow,ev_lantern_founding) status=refuted continuity=trunk assurance=proved

@@ -1,0 +1,4 @@
+proof test: p().
+1: fact at(?a).
+2: derive p() with A=?a from 1 using before(2,?a,2), before(?a,6,2).
+qed.

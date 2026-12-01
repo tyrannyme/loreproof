@@ -1,0 +1,10 @@
+@contribution
+title: The Tide-Feast of 396
+author: agent:pip
+base: {HEAD}
+summary: Oriel Morrow attends the Saltgate Tide-Feast in 396.
+
+@in trunk
+entity ev_tide_feast : event.
+happened(ev_tide_feast, saltgate, 396).
+attended(oriel_morrow, ev_tide_feast).

@@ -1,0 +1,4 @@
+proof x: parent(ann, bob).
+  1: absent lives(bob, ostia).
+  2: fact parent(ann, bob).
+qed.

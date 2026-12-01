@@ -1,0 +1,2 @@
+pred n(int). n(9223372036854775807). n(-9223372036854775808).
+constraint positive(N) :- n(N), N > 0.

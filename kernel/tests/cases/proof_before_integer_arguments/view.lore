@@ -1,0 +1,7 @@
+pred watch(time).
+unknown ?w : time in [0, 100].
+watch(?w).
+before(40, ?w, 1).
+before(?w, 60, 5).
+constraint late_watch(T) :- watch(T), T > 40.
+constraint early_watch(T) :- watch(T), T <= 55.

@@ -1,0 +1,11 @@
+@contribution
+title: Hymn of the kept psalter
+author: agent:quill
+base: {HEAD}
+summary: A hymn set in 400 that relies on Ezra still keeping the psalter.
+
+@expect trunk
+holder(dunn_psalter, ezra_holm, 400).
+attended(maren_dunn, ev_masque).
+
+@artifact hymn.md stance narration

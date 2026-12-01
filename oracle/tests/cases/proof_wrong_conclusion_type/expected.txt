@@ -1,0 +1,1 @@
+proof test invalid step 1: instantiated head differs from conclusion

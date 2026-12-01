@@ -1,0 +1,2 @@
+proof a: anc(ann, bob).
+qed.

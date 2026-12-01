@@ -1,0 +1,10 @@
+title: Aldric's first warning
+submitter: agent:tobi
+role: contributor
+category: incomplete-knowledge
+tests: consistent only under another witness, where the dependence runs through an absence: under the stored ?t_survey = 112, knew(aldric_vane,s_sluice_flaw,109) is absent; any ?t_survey <= 109 is a completion with no violation
+tests: kernel 1.2 section 3.4: the absent pattern is of `knew`, which depends on `happened`, which has facts with unknowns, so the violation is witness_dependent and must not be final
+note: when this was written, section 5's search said how to use a responsible guard or entity-valued unknown, not an absence, and the expectation followed only the definition of consistency (it was known difference b). Section 5 step 3 now says to vary the unknowns in the facts the absence depends on, so the specification requires this result directly.
+expect: accepted
+class: A
+witness: trunk ?t_survey <= 109

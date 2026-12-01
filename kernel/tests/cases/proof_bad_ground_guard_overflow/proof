@@ -1,0 +1,4 @@
+proof a: violation big(9223372036854775807).
+  1: fact n(9223372036854775807).
+  2: derive violation big(9223372036854775807) with N = 9223372036854775807 from 1.
+qed.

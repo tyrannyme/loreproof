@@ -1,0 +1,5 @@
+proof o: violation heir_not_outcast(?who, cy).
+  1: fact heir(?who).
+  2: fact outcast(cy).
+  3: derive violation heir_not_outcast(?who, cy) with P = ?who, Q = cy from 1, 2.
+qed.

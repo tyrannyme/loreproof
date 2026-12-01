@@ -1,0 +1,6 @@
+% entry 19, rook.md
+attuned_by(rook_sluys, rook_sluys, 410).
+attended(rook_sluys, ev_vigil).
+rang(rook_sluys, bell_cardo, ev_vigil).
+attended(aurel_astel, ev_vigil).
+in_office(archcantor, aurel_astel, 412).

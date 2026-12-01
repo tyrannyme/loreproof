@@ -1,0 +1,18 @@
+{
+  "artifact": "odo.md",
+  "artifact_sha256": "5159e7dc3690c04476b9b91253007619bf213f08d1972f8abbc600dd0a2ec587",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 16,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "parent(odo_fenn,wren_vane).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

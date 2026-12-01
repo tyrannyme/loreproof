@@ -1,0 +1,9 @@
+title: Ezra reads the Psalter (resubmitted)
+submitter: agent:pip
+role: contributor
+category: revision-repair
+tests: repairing the second quarantined entry of the chain with `@supersedes`, unchanged in content, now that 65 restores Ezra's custody
+depends: 65
+expect: accepted
+class: A
+entry-status: @03 superseded

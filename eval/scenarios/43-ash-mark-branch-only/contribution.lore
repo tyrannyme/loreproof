@@ -1,0 +1,11 @@
+@contribution
+title: The ash-mark
+author: agent:juno
+base: {HEAD}
+summary: Vey Hythe saw the burner's ash-mark at the Burning and told Aumery Dunn in 330.
+
+@in trunk
+entity s_ash_mark : secret.
+secret_of(s_ash_mark, ev_burning).
+witnessed(vey_hythe, s_ash_mark).
+told(vey_hythe, aumery_dunn, s_ash_mark, 330).

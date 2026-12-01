@@ -1,0 +1,21 @@
+title: Sabeth's oath
+kind: pair
+role: contributors
+category: concurrency
+tests: each valid alone: Sabeth, unsworn, may tell anyone the stair she read in 299; or Sabeth is sworn from 296 and tells nobody. Together she is a sworn member telling a bell secret to someone neither sworn nor Warden
+a: a.lore --as agent:renna
+b: b.lore --as agent:juno
+order: ab
+step: submit a
+expect: accepted
+class: A
+step: submit b
+expect: rejected
+violation: oathbreaker(sabeth_morrow,conrad_morrow,s_stair,300) kind=missing continuity=trunk
+order: ba
+step: submit b
+expect: accepted
+class: A
+step: submit a
+expect: rejected
+violation: oathbreaker(sabeth_morrow,conrad_morrow,s_stair,300) kind=missing continuity=trunk

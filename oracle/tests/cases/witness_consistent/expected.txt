@@ -1,0 +1,3 @@
+status consistent
+fact allowed(a)
+fact record(a,-2,2)

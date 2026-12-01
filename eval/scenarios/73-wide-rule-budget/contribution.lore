@@ -1,0 +1,9 @@
+@contribution
+title: The great crowd
+author: agent:tobi
+base: {HEAD}
+summary: A record of people who stood in a crowd so large that seven births add up to a hundred thousand years.
+
+@in trunk
+pred crowded(person).
+crowded(A) :- born(A, X1), born(B, X2), born(C, X3), born(D, X4), born(E, X5), born(F, X6), born(G, X7), X1 + X2 + X3 + X4 + X5 + X6 + X7 > 100000.

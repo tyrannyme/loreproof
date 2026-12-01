@@ -1,0 +1,33 @@
+{
+  "status": "violations",
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "a", "args": ["0"], "atom": "a(0)",
+      "witness_dependent": true, "open_absences": ["open(0)"],
+      "why": {
+        "kind": "constraint", "atom": "a(0)", "binding": {"X": "0"},
+        "body": [
+          {
+            "kind": "rule", "atom": "safe(0)", "binding": {"X": "0"},
+            "body": [
+              {"kind": "fact", "atom": "anchor(0)", "sources": ["anchor(0)"]},
+              {"kind": "absent", "pattern": "denied(0)", "closed": true},
+              {"kind": "absent", "pattern": "open(0)", "closed": false}
+            ]
+          },
+          {"kind": "seen", "atom": "safe(0)"}
+        ]
+      }
+    },
+    {
+      "constraint": "z", "args": ["0"], "atom": "z(0)",
+      "witness_dependent": true, "open_absences": ["open(0)"],
+      "why": {
+        "kind": "constraint", "atom": "z(0)", "binding": {"X": "0"},
+        "body": [{"kind": "seen", "atom": "safe(0)"}]
+      }
+    }
+  ],
+  "facts": ["anchor(0)", "denied(1)", "safe(0)"]
+}

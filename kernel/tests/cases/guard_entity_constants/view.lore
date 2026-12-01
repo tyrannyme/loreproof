@@ -1,0 +1,9 @@
+sort s. entity alda : s. entity a0 : s. entity bo : s.
+pred p(s).
+p(alda). p(a0). p(bo).
+% Bytewise, a0 < alda < bo.
+constraint not_alda(X) :- p(X), X != alda.
+constraint below_alda(X) :- p(X), X < alda.
+constraint alda_first(X) :- p(X), alda = X.
+constraint const_only() :- p(bo), a0 < alda.
+constraint const_false() :- p(bo), bo < alda.

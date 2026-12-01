@@ -1,0 +1,4 @@
+status violations
+violation missing()
+fact t(-1)
+fact unrelated(-2)

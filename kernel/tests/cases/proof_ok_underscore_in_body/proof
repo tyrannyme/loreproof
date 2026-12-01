@@ -1,0 +1,4 @@
+proof c: violation has_child(ann).
+  1: fact parent(ann, bob).
+  2: derive violation has_child(ann) with P = ann from 1.
+qed.

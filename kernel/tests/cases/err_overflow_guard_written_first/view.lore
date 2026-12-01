@@ -1,0 +1,2 @@
+pred n(int). pred m(int). n(9223372036854775807). m(9223372036854775807).
+constraint c(N) :- N + 1 > 0, not m(N), n(N).

@@ -1,0 +1,2 @@
+pred p(int).
+constraint before_violated(X) :- p(X).

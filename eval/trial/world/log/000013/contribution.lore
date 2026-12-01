@@ -1,0 +1,15 @@
+@contribution
+title: The second sentence of Orm
+author: agent:tobi
+base: 7
+summary: The second sentence of Orm
+
+@in trunk
+exiled(sabeth_morrow, isle_orm, 300).
+exiled(corin_vell, isle_orm, 300).
+
+@expect trunk
+exiled(sabeth_morrow, isle_orm, 300).
+exiled(corin_vell, isle_orm, 300).
+
+@artifact orm.md stance narration

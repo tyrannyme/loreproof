@@ -1,0 +1,8 @@
+@contribution
+title: Corin hands on the clapper
+author: agent:tobi
+base: 7
+summary: Corin hands on the clapper
+
+@in trunk
+passed(clapper_of_ommer, corin_vell, orla_hythe, 310).

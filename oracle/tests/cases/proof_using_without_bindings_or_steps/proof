@@ -1,0 +1,3 @@
+proof test: violation bounded().
+1: derive violation bounded() using before(?t,0,0).
+qed.

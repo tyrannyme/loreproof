@@ -1,0 +1,17 @@
+@contribution
+title: The Ferry Compact
+author: agent:quill
+base: {HEAD}
+summary: Conrad Morrow and Gil Reed seal the Ferry Compact at the Saltgate, some years into Conrad's reeveship.
+
+@in trunk
+entity ev_ferry_compact : event.
+unknown ?t_ferry : time in [325, 350].
+happened(ev_ferry_compact, saltgate, ?t_ferry).
+before(330, ?t_ferry, 2).
+before(?t_ferry, 342, 1).
+attended(conrad_morrow, ev_ferry_compact).
+attended(gil_reed, ev_ferry_compact).
+
+@expect trunk
+attended(gil_reed, ev_ferry_compact).

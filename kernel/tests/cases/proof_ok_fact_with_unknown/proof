@@ -1,0 +1,3 @@
+proof h: heir(?who).
+  1: fact heir(?who).
+qed.

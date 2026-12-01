@@ -1,0 +1,8 @@
+title: The Lantern's bell-master
+submitter: agent:juno
+role: contributor
+category: valid-extension
+tests: the bell rule: an attuner must be attuned or bell-born, not sworn; Dace was attuned in 281 and quitting the Carillon in 290 does not undo it
+expect: accepted
+class: A
+expectation: may_ring(corin_vell,300) holds=true assurance=proved

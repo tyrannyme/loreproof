@@ -1,0 +1,13 @@
+@contribution
+title: probe p10-mutual-attune
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+entity aa_one : person.
+entity aa_two : person.
+born(aa_one, 380).
+born(aa_two, 380).
+attuned_by(aa_one, aa_two, 400).
+attuned_by(aa_two, aa_one, 400).

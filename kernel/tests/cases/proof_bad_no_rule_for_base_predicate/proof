@@ -1,0 +1,3 @@
+proof n: parent(ann, bob).
+  1: derive parent(ann, bob) with A = ann.
+qed.

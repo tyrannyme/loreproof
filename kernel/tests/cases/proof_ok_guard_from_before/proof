@@ -1,0 +1,5 @@
+proof young: violation crowned_young(cy).
+  1: fact born(cy, ?cb).
+  2: fact crowned(cy, 135).
+  3: derive violation crowned_young(cy) with P = cy, B = ?cb, C = 135 from 1, 2 using before(?bb, ?cb, 25).
+qed.

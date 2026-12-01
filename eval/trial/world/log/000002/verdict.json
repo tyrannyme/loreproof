@@ -1,0 +1,306 @@
+{
+  "entry": 2,
+  "title": "The Salt Seal",
+  "author": "agent:oskar",
+  "base": 1,
+  "summary": "In 342 Conrad Morrow hands the office of Harbor Reeve and its salt-iron seal to Bastian Morrow at the Saltgate, before clerk Nan Sluys and Sluicewarden Edric Vane.",
+  "content_sha256": "ba45dba3ff586d7d8978d39bd422bd6704dc076498c3baf4f4a0355f8df10283",
+  "previous_chain_sha256": "58e0b2e49d2b6a59da1d27442edca4625618332150053785efc3bb87955e6974",
+  "chain_sha256": "ff39e0055f695ac2fb8391c85b4cdf25c49b097eca14b7ace4d57c66141591d8",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity bastian_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "born(bastian_morrow,316).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "parent(conrad_morrow,bastian_morrow).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "of_house(bastian_morrow,house_morrow).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "joined(bastian_morrow,salt_compact,336).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "entity nan_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 15,
+      "statement": "joined(nan_sluys,salt_compact,322).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 17,
+      "statement": "entity salt_seal : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 18,
+      "statement": "made(salt_seal,conrad_morrow,330).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 19,
+      "statement": "passed(salt_seal,conrad_morrow,bastian_morrow,342).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 21,
+      "statement": "took(harbor_reeve,bastian_morrow,342).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 22,
+      "statement": "unknown ?t_bastian_leaves : time in [343,354].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 23,
+      "statement": "left(harbor_reeve,bastian_morrow,?t_bastian_leaves).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 25,
+      "statement": "entity ev_salt_handover : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 26,
+      "statement": "happened(ev_salt_handover,saltgate,342).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 27,
+      "statement": "attended(conrad_morrow,ev_salt_handover).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 28,
+      "statement": "attended(bastian_morrow,ev_salt_handover).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 29,
+      "statement": "attended(nan_sluys,ev_salt_handover).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 30,
+      "statement": "attended(edric_vane,ev_salt_handover).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 31,
+      "statement": "rang(nan_sluys,bell_brisk,ev_salt_handover).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 2,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "took(harbor_reeve,conrad_morrow,330).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_1: took(harbor_reeve,conrad_morrow,330).\n  1: fact took(harbor_reeve,conrad_morrow,330).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "left(harbor_reeve,conrad_morrow,342).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_2: left(harbor_reeve,conrad_morrow,342).\n  1: fact left(harbor_reeve,conrad_morrow,342).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,bastian_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,edric_vane,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,edric_vane,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,conrad_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "passed(tide_ledger,conrad_morrow,talia_morrow,365).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_7: passed(tide_ledger,conrad_morrow,talia_morrow,365).\n  1: fact passed(tide_ledger,conrad_morrow,talia_morrow,365).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "died(conrad_morrow,365).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_2_8: died(conrad_morrow,365).\n  1: fact died(conrad_morrow,365).\nqed.\n"
+    },
+    {
+      "entry": 2,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "member_at(bastian_morrow,salt_compact,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "member_at(nan_sluys,salt_compact,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "holder(salt_seal,bastian_morrow,342).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 2,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "not passed(tide_ledger,conrad_morrow,bastian_morrow,_).",
+      "holds": true,
+      "assurance": "checked"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "the-salt-seal.md",
+      "stance": "narration",
+      "sha256": "d6ccd52ba2bb164099d7931fcb93d44bee736ee23b80e50f50c976cfb3127701"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

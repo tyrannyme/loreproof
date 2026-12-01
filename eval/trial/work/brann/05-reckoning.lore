@@ -1,0 +1,21 @@
+% entry 5, reckoning.md
+born(fen_lusk, 389).
+born(brannoch_teal, 331).
+joined(brannoch_teal, grey_lantern, 352).
+holds_belief(fen_lusk, cellar_tale, 401).
+heard_from(cellar_tale, brannoch_teal, 401).
+joined(fen_lusk, salt_compact, 405).
+attended(fen_lusk, ev_reckoning).
+attended(oriel_morrow, ev_reckoning).
+took(harbor_reeve, oriel_morrow, 404).
+attended(dace_marrow, ev_trial_of_dace).
+happened(ev_trial_of_dace, warden_hall, 299).
+exiled(dace_marrow, isle_orm, 299).
+died(dace_marrow, 320).
+made(tide_ledger, tobias_gall, 206).
+records(tide_ledger, s_stair).
+read(oriel_morrow, tide_ledger, 400).
+read(sabeth_morrow, tide_ledger, 299).
+attended(sabeth_morrow, ev_trial_of_dace).
+ancestor(sabeth_morrow, oriel_morrow).
+knew(fen_lusk, s_stair, 412).

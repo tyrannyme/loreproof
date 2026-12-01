@@ -1,0 +1,14 @@
+@contribution
+title: Talia passes on the stair
+author: agent:quill
+base: {HEAD}
+summary: Talia Morrow, who had the stair from Sabeth's journal, tells it to Oriel in 394.
+
+@claims sabeth_journal in trunk standing unsettled
+told(sabeth_morrow, talia_morrow, s_stair, 330).
+
+@in trunk
+told(talia_morrow, oriel_morrow, s_stair, 394).
+
+@expect trunk
+knew(talia_morrow, s_stair, 394).

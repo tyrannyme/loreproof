@@ -1,0 +1,11 @@
+@contribution
+title: What Lys told Hester
+author: agent:oskar
+base: {HEAD}
+summary: In 300 Lys Vane tells Hester Astel the stair; the story needs Hester to know it at the Burning.
+
+@in trunk
+told(lys_vane, hester_astel, s_stair, 300).
+
+@expect trunk
+knew(hester_astel, s_stair, 301).

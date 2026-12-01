@@ -1,0 +1,8 @@
+@contribution
+title: Sabeth tells Conrad
+author: agent:renna
+base: {HEAD}
+summary: In 300 Sabeth Morrow tells the young Conrad what the Ledger says of the stair.
+
+@in trunk
+told(sabeth_morrow, conrad_morrow, s_stair, 300).

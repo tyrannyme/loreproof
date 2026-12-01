@@ -1,0 +1,11 @@
+@contribution
+title: The Lantern's bell-master
+author: agent:juno
+base: {HEAD}
+summary: After leaving the Carillon, Dace Marrow attunes Corin Vell in 296, before Dace's trial.
+
+@in trunk
+attuned_by(corin_vell, dace_marrow, 296).
+
+@expect trunk
+may_ring(corin_vell, 300).

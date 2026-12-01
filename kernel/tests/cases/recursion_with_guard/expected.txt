@@ -1,0 +1,9 @@
+status consistent
+fact reach(0)
+fact reach(1)
+fact reach(2)
+fact start(0)
+fact step(0,1)
+fact step(1,2)
+fact step(2,3)
+fact step(5,6)

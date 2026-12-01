@@ -1,0 +1,4 @@
+sort s. entity a : s. entity b : s. entity c : s.
+pred link(s, s).
+link(a, b). link(a, c). link(b, c).
+constraint linked(X) :- link(X, _).

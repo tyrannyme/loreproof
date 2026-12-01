@@ -1,0 +1,2 @@
+status error
+error resource view.lore:3: work budget exceeded

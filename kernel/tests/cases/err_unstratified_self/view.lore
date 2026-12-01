@@ -1,0 +1,2 @@
+sort s. pred move(s, s). pred win(s).
+win(X) :- move(X, Y), not win(Y).

@@ -1,0 +1,11 @@
+@contribution
+title: The Burning, retold
+author: agent:tobi
+base: 7
+summary: The Burning, retold
+
+@in trunk
+happened(ev_burning, carillon_spire, 301).
+
+@expect unburnt
+happened(ev_burning, carillon_spire, 301).

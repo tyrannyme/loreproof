@@ -1,0 +1,8 @@
+@contribution
+title: probe p04-unburnt-corin-dies
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in unburnt
+died(corin_vell, 298).

@@ -1,0 +1,14 @@
+proof young: violation crowned_young(cy).
+  1: fact born(cy, ?cb).
+  2: fact crowned(cy, 135).
+  3: derive violation crowned_young(cy) with P = cy, B = ?cb, C = 135 from 1, 2 using before(?bb, ?cb, 25).
+qed.
+proof f: parent(cy, ann).
+  1: fact parent(cy, ann).
+qed.
+proof anc: ancestor(ann, cy).
+  1: fact parent(ann, bob).
+  2: fact parent(bob, cy).
+  3: derive ancestor(bob, cy) with A = bob, D = cy from 2.
+  4: derive ancestor(ann, cy) with A = ann, D = cy, X = bob from 1, 3.
+qed.

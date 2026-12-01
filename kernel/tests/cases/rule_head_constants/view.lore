@@ -1,0 +1,5 @@
+sort s. entity a : s. entity b : s.
+pred p(s). pred tagged(s, int).
+p(a).
+tagged(b, 7) :- p(a).
+tagged(X, 1) :- p(X).

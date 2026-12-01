@@ -1,0 +1,4 @@
+pred army(int).
+unknown ?cap : int in [1000, 5000].
+army(3000).
+constraint over_capacity(N) :- army(N), N > ?cap.

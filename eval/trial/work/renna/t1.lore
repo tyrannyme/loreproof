@@ -1,0 +1,10 @@
+@contribution
+title: probe
+author: agent:renna
+base: 3
+summary: probe
+
+@in trunk
+rang(sabeth_morrow, bell_cardo, ev_vigil).
+took(sluicewarden, sabeth_morrow, 400).
+attended(anselm_crane, ev_vigil).

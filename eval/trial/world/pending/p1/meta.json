@@ -1,0 +1,27 @@
+{
+  "id": "p1",
+  "author": "agent:tobi",
+  "title": "Corin's end, dated",
+  "submitted_at_head": 24,
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "before(?d_corin_rumoured,300,0).",
+      "reason": "before fact"
+    },
+    {
+      "class": "B",
+      "line": 0,
+      "statement": "narrows sealed ?burner in trunk",
+      "reason": "eliminates the candidate(s) corin_vell"
+    }
+  ],
+  "approvals": [],
+  "state": "rejected",
+  "notes": [
+    "rejected by steward:sela: Removes Corin Vell from the sealed mystery of the Burning, which the setting deliberately leaves open among three candidates. It does so by dating entry 24's second, 'rumoured' death for Corin (canon: died 340), a duplicate death that should itself leave canon. Neither fits Ondermere: Corin knew the stair by 301 and lived to 340."
+  ],
+  "entry": null
+}

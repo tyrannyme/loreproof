@@ -1,0 +1,13 @@
+@contribution
+title: The Flood Lament
+author: agent:mira
+base: {HEAD}
+summary: Archcantor Tiber Crane learns the Flood Lament in 127 from the survey-man Hobb Sluys.
+
+@claims flood_lament in trunk standing unsettled
+attended(hobb_sluys, ev_great_flood).
+attended(tiber_crane, ev_great_flood).
+
+@in trunk
+holds_belief(tiber_crane, flood_lament, 127).
+heard_from(flood_lament, hobb_sluys, 127).

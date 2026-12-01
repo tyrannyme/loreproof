@@ -1,0 +1,4 @@
+sort s. entity alda : s. entity bo : s.
+pred p(s). pred q(s).
+p(alda). p(bo).
+q(X) :- p(X), X != bo.

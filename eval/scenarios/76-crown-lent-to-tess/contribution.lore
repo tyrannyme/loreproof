@@ -1,0 +1,9 @@
+@contribution
+title: The Crown in Tess's keeping
+author: agent:pip
+base: {HEAD}
+summary: Gil Reed leaves the Reed Crown in Tess Vell's keeping in 310 and takes it back in 325.
+
+@in trunk
+passed(reed_crown, gil_reed, tess_vell, 310).
+passed(reed_crown, tess_vell, gil_reed, 325).

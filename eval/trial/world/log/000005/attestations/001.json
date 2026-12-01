@@ -1,0 +1,132 @@
+{
+  "artifact": "reckoning.md",
+  "artifact_sha256": "29384c8b25b052700901f3d1731fcd1d6e45385dff8fc239853a5c995c8f95bd",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 5,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "born(fen_lusk,389).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "born(brannoch_teal,331).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(brannoch_teal,grey_lantern,352).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "holds_belief(fen_lusk,cellar_tale,401).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "heard_from(cellar_tale,brannoch_teal,401).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(fen_lusk,salt_compact,405).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(fen_lusk,ev_reckoning).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(oriel_morrow,ev_reckoning).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "took(harbor_reeve,oriel_morrow,404).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(dace_marrow,ev_trial_of_dace).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "happened(ev_trial_of_dace,warden_hall,299).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "exiled(dace_marrow,isle_orm,299).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "died(dace_marrow,320).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "made(tide_ledger,tobias_gall,206).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "records(tide_ledger,s_stair).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "read(oriel_morrow,tide_ledger,400).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "read(sabeth_morrow,tide_ledger,299).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(sabeth_morrow,ev_trial_of_dace).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "ancestor(sabeth_morrow,oriel_morrow).",
+      "note": "ancestor(sabeth_morrow,oriel_morrow). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "knew(fen_lusk,s_stair,412).",
+      "note": "knew(fen_lusk,s_stair,412). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

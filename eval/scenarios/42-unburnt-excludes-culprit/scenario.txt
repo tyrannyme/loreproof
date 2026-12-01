@@ -1,0 +1,18 @@
+title: No culprit where nothing burned
+submitter: agent:tobi
+role: contributor
+category: revision-repair
+tests: a further contribution that restores a stale owner: excluding the inherited culprit fact from `unburnt` makes genesis's expectation hold again (section 8: stale returns to active)
+tests: exclusions are class B
+tests: after the exclusion the inherited cellar rumour is no longer entailed in `unburnt` (section 6: status is computed per continuity); adding the fact there breaks only genesis's expectation, which is not a world violation, so it is `open`, not `refuted`
+depends: 41b
+note: originally it followed 41, when 41 was accepted automatically. 41 is now rejected by the owner (section 7 change), and the owner's approval moved to 41b; this scenario is unchanged apart from the dependency and the claim check
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted
+restored: @genesis
+entry-status: @genesis active
+step: status
+claim: cellar_rumour culprit(ev_burning,corin_vell) status=open continuity=unburnt
+claim: cellar_rumour culprit(ev_burning,corin_vell) status=entailed continuity=trunk

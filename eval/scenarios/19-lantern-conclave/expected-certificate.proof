@@ -1,0 +1,12 @@
+% A certificate for the expected violation, verified with runs/bin/lpk-snap verify-proof
+% against the flat trunk view plus this contribution's statements. Not read by the runner.
+proof c19: violation exile_breach(dace_marrow, ev_lantern_conclave).
+  1: fact attended(dace_marrow, ev_lantern_conclave).
+  2: fact happened(ev_lantern_conclave, lantern_cellars, ?t_conclave).
+  3: fact within(lantern_cellars, ondermere).
+  4: fact exiled(dace_marrow, isle_orm, 299).
+  5: derive active(dace_marrow, ?t_conclave) with P = dace_marrow, E = ev_lantern_conclave, T = ?t_conclave from 1, 2.
+  6: derive moment(?t_conclave) with T = ?t_conclave from 5.
+  7: derive in_exile(dace_marrow, ?t_conclave) with P = dace_marrow, X = 299, T = ?t_conclave from 4, 6 using before(299, ?t_conclave, 1).
+  8: derive violation exile_breach(dace_marrow, ev_lantern_conclave) with P = dace_marrow, E = ev_lantern_conclave, L = lantern_cellars, T = ?t_conclave from 1, 2, 3, 7.
+qed.

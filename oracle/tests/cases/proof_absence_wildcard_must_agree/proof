@@ -1,0 +1,5 @@
+proof test: r(1).
+1: fact p(1).
+2: absent q(1,2).
+3: derive r(1) with X=1 from 1,2.
+qed.

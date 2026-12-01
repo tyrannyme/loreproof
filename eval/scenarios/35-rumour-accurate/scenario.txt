@@ -1,0 +1,8 @@
+title: The Saltgate rumour
+submitter: agent:tobi
+role: contributor
+category: subjective
+tests: a rumour that names the candidate the stored witness happens to hold (?burner = corin_vell since genesis): section 6 says it is `open` whatever the witness contains, so `accurate` must fail
+expect: rejected
+class: A
+claim: saltgate_rumour culprit(ev_burning,corin_vell) status=open continuity=trunk hangs_on=?burner

@@ -1,0 +1,11 @@
+@contribution
+title: Barred from the Warden Hall
+author: agent:quill
+base: {HEAD}
+summary: Some people are barred from places; Corin Vell is barred from the Warden Hall.
+
+@in trunk
+pred barred_from(person, place).
+barred_from(corin_vell, warden_hall).
+%! {P} attended {E} at a place they are barred from.
+constraint barred_attendance(P, E) :- barred_from(P, L), attended(P, E), happened(E, L, _).

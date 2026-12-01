@@ -1,0 +1,3 @@
+status consistent
+fact a()
+fact b()

@@ -1,0 +1,9 @@
+title: Ezra remembers Dace at the Warden Hall
+submitter: agent:pip
+role: contributor
+category: subjective
+tests: a false belief declared `accurate`: Dace was exiled in 299 and the installation (309) is at the Warden Hall, inside Ondermere; adding the fact gives exile_breach, a contradiction with no negation, so the fact is refuted and `accurate` (all entailed) fails
+expect: rejected
+class: A
+claim: ezra_dace_belief attended(dace_marrow,ev_installation_of_rosamund) status=refuted continuity=trunk assurance=proved
+# (added) section 5, certificate search: exile_breach has no negation and all its guards are ground, so the certificate minimum applies

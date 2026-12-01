@@ -1,0 +1,17 @@
+@contribution
+title: Corin knew
+author: agent:tobi
+base: {HEAD}
+summary: A story that relies on Corin knowing the stair at Dace's trial, with a proof.
+
+@expect trunk
+knew(corin_vell, s_stair, 299).
+
+@proof trunk
+proof corin_knew: knew(corin_vell, s_stair, 299).
+  1: fact told(dace_marrow, corin_vell, s_stair, 295).
+  2: derive learned(corin_vell, s_stair, 295) with P = corin_vell, S = s_stair, T = 295 from 1.
+  3: fact attended(dace_marrow, ev_trial_of_dace).
+  4: derive moment(299) with T = 299 from 3.
+  5: derive knew(corin_vell, s_stair, 299) with P = corin_vell, S = s_stair, L = 295, T = 299 from 2, 4.
+qed.

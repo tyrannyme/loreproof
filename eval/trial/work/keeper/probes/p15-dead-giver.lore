@@ -1,0 +1,8 @@
+@contribution
+title: probe p15-dead-giver
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+passed(reed_crown, morwen_reed, gil_reed, 310).

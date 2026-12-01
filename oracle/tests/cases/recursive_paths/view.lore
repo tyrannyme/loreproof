@@ -1,0 +1,6 @@
+pred edge(int,int).
+pred path(int,int).
+edge(1,2). edge(2,3). edge(3,1).
+path(X,Y) :- edge(X,Y).
+path(X,Z) :- path(X,Y), edge(Y,Z).
+constraint loop(X) :- path(X,X).

@@ -1,0 +1,5 @@
+status consistent
+fact n(-2)
+fact n(-3)
+fact r(-1)
+fact s(-3)

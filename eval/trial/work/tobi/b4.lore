@@ -1,0 +1,13 @@
+@contribution
+title: The Quiet Council, redated
+author: agent:tobi
+base: 17
+summary: Redates the Quiet Council.
+
+@supersedes 17
+
+@in trunk
+entity ev_quiet_council : event.
+unknown ?t_quiet : time in [305, 320].
+happened(ev_quiet_council, warden_hall, ?t_quiet).
+attended(anselm_crane, ev_quiet_council).

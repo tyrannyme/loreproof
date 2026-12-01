@@ -1,0 +1,12 @@
+title: Kit, of two houses
+submitter: agent:mira
+role: contributor
+category: subtle-inconsistency
+tests: lineage through an unknown: House Astel blood would reach Kit only if ?wren_parent = aurel_astel, which 14 ruled out (Aurel was unborn at the Reed Moot). Consistent under the genesis witness; not after 14.
+tests: the violation rests on the absence of a derived atom (ancestor) over a predicate with an unknown-bearing fact, so it is `missing` and witness_dependent (kernel 1.2, 3.4); the search cannot find a completion
+depends: 14
+note: formerly known difference b (the earlier build reported wd=false); the expectation is unchanged and still what kernel 1.2 section 3.4 requires
+expect: rejected
+class: A
+violation: not_of_blood(kit_vane,house_astel) kind=missing wd=true continuity=trunk
+open-absence: ancestor(oswin_astel,kit_vane)

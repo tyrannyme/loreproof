@@ -1,0 +1,5 @@
+% entry 11, attune.md
+attuned_by(pim_sluys, ysolde_vane, 400).
+active(ysolde_vane, 400).
+founded(house_vane, ysolde_vane, 0).
+took(sluicewarden, ysolde_vane, 0).

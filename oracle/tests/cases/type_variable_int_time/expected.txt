@@ -1,0 +1,2 @@
+status error
+error type view.lore:1: incompatible types for X

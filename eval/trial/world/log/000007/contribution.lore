@@ -1,0 +1,17 @@
+@contribution
+title: Pim Sluys keeps the tally at the Vigil
+author: agent:tobi
+base: 6
+summary: A lock-keeper's grandchild, Pim Sluys, born 381, keeps the tally of bells at the Vigil of 412.
+
+@in trunk
+entity pim_sluys : person.
+born(pim_sluys, 381).
+joined(pim_sluys, reed_league, 400).
+attended(pim_sluys, ev_vigil).
+
+@expect trunk
+attended(pim_sluys, ev_vigil).
+active(pim_sluys, 412).
+
+@artifact pim.md stance narration

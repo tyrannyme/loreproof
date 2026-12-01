@@ -1,0 +1,17 @@
+{
+  "status": "violations",
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "c", "args": ["a"], "atom": "c(a)",
+      "witness_dependent": true, "open_absences": [],
+      "why": {
+        "kind": "constraint", "atom": "c(a)", "binding": {"X": "a"},
+        "body": [
+          {"kind": "fact", "atom": "p(a)", "sources": ["p(a)"]},
+          {"kind": "absent", "pattern": "q(a)", "closed": true}
+        ]
+      }
+    }
+  ]
+}

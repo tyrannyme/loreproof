@@ -1,0 +1,11 @@
+title: The Reeve's final year
+submitter: agent:renna
+role: contributor
+category: revision-repair
+tests: an owner-approved relaxation of a rule (replacement of a constraint: class C) and what it changes: nothing in canon breaks (a relaxation can only remove violations), and 18, rejected before, now passes with took = 271
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted
+step: check ../18-marl-fenn-term/contribution.lore --as agent:pip
+expect: accepted

@@ -1,0 +1,10 @@
+title: Eda Vane, born after the Closing
+submitter: agent:renna
+role: contributor
+category: incomplete-knowledge
+tests: consistent only under a different witness than the stored one: Corvin's birth ?b_corvin in [-15,-5] is stored as -12, but a parent must be 15 years older, so ?b_corvin <= -14 (and Ysolde, 18 years older still, <= -32: stored -35 is fine)
+tests: the violation's source fact born(corvin_vane, ?b_corvin) carries the unknown, so it is witness-dependent and the guard is learnable (section 5, step 3)
+expect: accepted
+class: A
+witness: trunk ?b_corvin <= -14
+witness: unburnt ?b_corvin <= -14

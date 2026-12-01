@@ -1,0 +1,10 @@
+@contribution
+title: After the Quiet Council
+author: agent:tobi
+base: 7
+summary: After the Quiet Council
+
+@in trunk
+entity ev_after : event.
+happened(ev_after, warden_hall, 310).
+before(ev_after, ?t_quiet, 0).

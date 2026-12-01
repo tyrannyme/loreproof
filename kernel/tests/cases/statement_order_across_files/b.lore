@@ -1,0 +1,3 @@
+pred p(person).
+entity ann : person.
+sort person.

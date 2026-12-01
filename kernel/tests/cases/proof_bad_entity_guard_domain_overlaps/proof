@@ -1,0 +1,5 @@
+proof o: violation heir_not_favored(?who, bob).
+  1: fact heir(?who).
+  2: fact favored(bob).
+  3: derive violation heir_not_favored(?who, bob) with P = ?who, Q = bob from 1, 2.
+qed.

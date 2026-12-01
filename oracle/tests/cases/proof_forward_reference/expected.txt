@@ -1,0 +1,1 @@
+proof test invalid step 1: premise must reference an earlier step

@@ -1,0 +1,7 @@
+title: Ezra at the oath
+submitter: agent:pip
+role: contributor
+category: authority
+tests: a `@witness` value outside what the contribution may set: section 3 limits `@witness C` to unknowns the contribution declares, and ?burner is a sealed unknown from genesis
+note: the specification does not say what the gate does with such a line; the expectation reads the directive's definition as a limit, so the contribution is malformed and rejected
+expect: rejected

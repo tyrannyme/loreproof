@@ -1,0 +1,7 @@
+attestation of entry 25, artifact scroll.md (narration), by reviewer:brann, against trunk at head 25
+  made(stair_scroll,hale_sluys,150).  covered    [stated in canon]
+  records(stair_scroll,s_stair).  covered    [stated in canon]
+  read(hale_sluys,stair_scroll,150).  covered    [stated in canon]
+  knew(hale_sluys,s_stair,150).  uncovered    [knew(hale_sluys,s_stair,150). does not fit the vocabulary as a base fact]
+  happened(ev_raising_of_spire,carillon_spire,205).  covered    [stated in canon]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

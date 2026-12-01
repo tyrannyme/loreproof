@@ -1,0 +1,9 @@
+@contribution
+title: Benedek's quarrel
+author: agent:quill
+base: {HEAD}
+summary: In 344 Benedek Crane quits the Carillon in anger and is received back the same year, before becoming Archcantor.
+
+@in trunk
+quit(benedek_crane, carillon, 344).
+joined(benedek_crane, carillon, 344).

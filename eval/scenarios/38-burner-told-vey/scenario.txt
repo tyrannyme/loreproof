@@ -1,0 +1,13 @@
+title: The burner and the novice
+submitter: agent:oskar
+role: contributor
+category: incomplete-knowledge
+tests: eliminating every candidate: Corin learned the stair only in 295 (unexplained_teller), Ilse was sworn and Vey is neither sworn nor Warden (oathbreaker), Sabeth is already out (37)
+tests: section 4: a contribution that eliminates every candidate is rejected
+depends: 37
+expect: rejected
+constraint-any: unexplained_teller|oathbreaker kind=missing continuity=trunk
+# corrected: the first version also expected `narrowing: ?burner ilse_crane corin_vell` in the
+# verdict. Section 4 only says such a contribution is rejected; it does not require the rejection
+# to carry a narrowing report. The program rejects it as `no witness found` (checked: unresolved),
+# which is what section 5 prescribes. Mistaken expectation, removed.

@@ -1,0 +1,7 @@
+[project]
+name = "loreproof-oracle"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "clingo>=5.8.3",
+]

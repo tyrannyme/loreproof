@@ -1,0 +1,10 @@
+@contribution
+title: probe p07-honest-record
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+entity fen_book : object.
+records(fen_book, s_stair).
+made(fen_book, fen_lusk, 411).

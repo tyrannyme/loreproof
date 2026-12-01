@@ -1,0 +1,9 @@
+title: The Lantern Conclave
+submitter: agent:renna
+role: contributor
+category: subtle-inconsistency
+tests: exile through a bound and a `before` fact: the conclave is at or after 300; Dace was sentenced in 299, and exile takes hold the next year; the Lantern Cellars are inside Ondermere
+tests: no negation; the guard 299 < ?t_conclave is certain using before(299, ?t_conclave, 1), so a certificate exists
+expect: rejected
+class: A
+violation: exile_breach(dace_marrow,ev_lantern_conclave) kind=contradiction assurance=proved continuity=trunk

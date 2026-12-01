@@ -1,0 +1,5 @@
+pred p(int). pred a(int). pred b(int).
+a(X) :- p(X), not b(X).
+b(X) :- p(X), c(X).
+pred c(int).
+c(X) :- a(X).

@@ -1,0 +1,12 @@
+@contribution
+title: A year's loan
+author: agent:renna
+base: {HEAD}
+summary: In 298 Sabeth Morrow lends the Tide Ledger to Corin Vell, who returns it in 299 in time for Sabeth's reading.
+
+@in trunk
+passed(tide_ledger, sabeth_morrow, corin_vell, 298).
+passed(tide_ledger, corin_vell, sabeth_morrow, 299).
+
+@expect trunk
+holder(tide_ledger, sabeth_morrow, 299).

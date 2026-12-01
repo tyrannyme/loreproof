@@ -1,0 +1,414 @@
+{
+  "entry": 3,
+  "title": "The Bracing",
+  "author": "agent:mira",
+  "base": 1,
+  "summary": "Hobb Sluys and Hobb's child Nettle brace the Saltgate before the Great Flood; Hobb tells Nettle the Sluice's flaw and, at the Flood, passes Nettle the surveyor's rod.",
+  "content_sha256": "68c017563603026558eaea186642098f22924e0094cded6a1ae1a9efa494150d",
+  "previous_chain_sha256": "ff39e0055f695ac2fb8391c85b4cdf25c49b097eca14b7ace4d57c66141591d8",
+  "chain_sha256": "f82962e4bc806ab652049f93c08d75c59e3abbfbe4630dcdd19bfbf0da5ffd1e",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity nettle_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "entity wenna_pike : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "entity ev_bracing : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "entity sluys_rod : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "unknown ?t_bracing : time in [100,119].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 13,
+      "statement": "born(nettle_sluys,96).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "parent(hobb_sluys,nettle_sluys).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 15,
+      "statement": "joined(wenna_pike,reed_league,100).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 16,
+      "statement": "made(sluys_rod,hobb_sluys,90).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 17,
+      "statement": "happened(ev_bracing,saltgate,?t_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 18,
+      "statement": "before(?t_warned,?t_bracing,0).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 19,
+      "statement": "before(?t_bracing,?t_flood,1).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 20,
+      "statement": "attended(hobb_sluys,ev_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 21,
+      "statement": "attended(nettle_sluys,ev_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 22,
+      "statement": "attended(garrick_morrow,ev_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 23,
+      "statement": "attended(wenna_pike,ev_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 24,
+      "statement": "told(hobb_sluys,nettle_sluys,s_sluice_flaw,?t_bracing).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 25,
+      "statement": "attended(nettle_sluys,ev_great_flood).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 26,
+      "statement": "attended(wenna_pike,ev_great_flood).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 27,
+      "statement": "passed(sluys_rod,hobb_sluys,nettle_sluys,?t_flood).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 3,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "happened(ev_great_flood,drowned_quarter,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_1: happened(ev_great_flood,drowned_quarter,?t_flood).\n  1: fact happened(ev_great_flood,drowned_quarter,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "attended(hobb_sluys,ev_survey).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_2: attended(hobb_sluys,ev_survey).\n  1: fact attended(hobb_sluys,ev_survey).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "witnessed(hobb_sluys,s_sluice_flaw).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_3: witnessed(hobb_sluys,s_sluice_flaw).\n  1: fact witnessed(hobb_sluys,s_sluice_flaw).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "attended(aldric_vane,ev_survey).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_4: attended(aldric_vane,ev_survey).\n  1: fact attended(aldric_vane,ev_survey).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_5: told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).\n  1: fact told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_6: told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\n  1: fact told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "knew(garrick_morrow,s_sluice_flaw,?t_bracing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_7: knew(garrick_morrow,s_sluice_flaw,?t_bracing).\n  1: fact told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).\n  2: derive learned(garrick_morrow,s_sluice_flaw,?t_warned) with P = garrick_morrow, S = s_sluice_flaw, T = ?t_warned from 1.\n  3: fact attended(garrick_morrow,ev_bracing).\n  4: fact happened(ev_bracing,saltgate,?t_bracing).\n  5: derive active(garrick_morrow,?t_bracing) with P = garrick_morrow, T = ?t_bracing, E = ev_bracing from 3, 4.\n  6: derive moment(?t_bracing) with T = ?t_bracing from 5.\n  7: derive knew(garrick_morrow,s_sluice_flaw,?t_bracing) with P = garrick_morrow, S = s_sluice_flaw, T = ?t_bracing, L = ?t_warned from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "knew(hobb_sluys,s_sluice_flaw,?t_bracing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_8: knew(hobb_sluys,s_sluice_flaw,?t_bracing).\n  1: fact witnessed(hobb_sluys,s_sluice_flaw).\n  2: fact secret_of(s_sluice_flaw,ev_survey).\n  3: fact happened(ev_survey,the_sluice,?t_survey).\n  4: derive learned(hobb_sluys,s_sluice_flaw,?t_survey) with P = hobb_sluys, S = s_sluice_flaw, T = ?t_survey, E = ev_survey from 1, 2, 3.\n  5: fact attended(garrick_morrow,ev_bracing).\n  6: fact happened(ev_bracing,saltgate,?t_bracing).\n  7: derive active(garrick_morrow,?t_bracing) with P = garrick_morrow, T = ?t_bracing, E = ev_bracing from 5, 6.\n  8: derive moment(?t_bracing) with T = ?t_bracing from 7.\n  9: derive knew(hobb_sluys,s_sluice_flaw,?t_bracing) with P = hobb_sluys, S = s_sluice_flaw, T = ?t_bracing, L = ?t_survey from 4, 8 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "knew(nettle_sluys,s_sluice_flaw,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_9: knew(nettle_sluys,s_sluice_flaw,?t_flood).\n  1: fact told(hobb_sluys,nettle_sluys,s_sluice_flaw,?t_bracing).\n  2: derive learned(nettle_sluys,s_sluice_flaw,?t_bracing) with P = nettle_sluys, S = s_sluice_flaw, T = ?t_bracing from 1.\n  3: fact attended(aldric_vane,ev_great_flood).\n  4: fact happened(ev_great_flood,drowned_quarter,?t_flood).\n  5: derive active(aldric_vane,?t_flood) with P = aldric_vane, T = ?t_flood, E = ev_great_flood from 3, 4.\n  6: derive moment(?t_flood) with T = ?t_flood from 5.\n  7: derive knew(nettle_sluys,s_sluice_flaw,?t_flood) with P = nettle_sluys, S = s_sluice_flaw, T = ?t_flood, L = ?t_bracing from 2, 6 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "left(harbor_reeve,garrick_morrow,100).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_10: left(harbor_reeve,garrick_morrow,100).\n  1: fact left(harbor_reeve,garrick_morrow,100).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "member_at(garrick_morrow,salt_compact,?t_bracing).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 3,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "attended(aldric_vane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_12: attended(aldric_vane,ev_great_flood).\n  1: fact attended(aldric_vane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "attended(bettany_vane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_13: attended(bettany_vane,ev_great_flood).\n  1: fact attended(bettany_vane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "attended(tiber_crane,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_14: attended(tiber_crane,ev_great_flood).\n  1: fact attended(tiber_crane,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "attended(hobb_sluys,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_15: attended(hobb_sluys,ev_great_flood).\n  1: fact attended(hobb_sluys,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "rang(aldric_vane,bell_ommer,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_16: rang(aldric_vane,bell_ommer,ev_great_flood).\n  1: fact rang(aldric_vane,bell_ommer,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "sank(bell_ommer,ev_great_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_17: sank(bell_ommer,ev_great_flood).\n  1: fact sank(bell_ommer,ev_great_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "parent(aldric_vane,bettany_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_18: parent(aldric_vane,bettany_vane).\n  1: fact parent(aldric_vane,bettany_vane).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 19,
+      "continuity": "trunk",
+      "expectation": "died(hobb_sluys,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_19: died(hobb_sluys,?t_flood).\n  1: fact died(hobb_sluys,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 20,
+      "continuity": "trunk",
+      "expectation": "died(aldric_vane,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_20: died(aldric_vane,?t_flood).\n  1: fact died(aldric_vane,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 21,
+      "continuity": "trunk",
+      "expectation": "took(sluicewarden,bettany_vane,?t_flood).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_21: took(sluicewarden,bettany_vane,?t_flood).\n  1: fact took(sluicewarden,bettany_vane,?t_flood).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 22,
+      "continuity": "trunk",
+      "expectation": "took(archcantor,tiber_crane,92).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_22: took(archcantor,tiber_crane,92).\n  1: fact took(archcantor,tiber_crane,92).\nqed.\n"
+    },
+    {
+      "entry": 3,
+      "index": 23,
+      "continuity": "trunk",
+      "expectation": "rang(ysolde_vane,bell_ommer,ev_closing).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_3_23: rang(ysolde_vane,bell_ommer,ev_closing).\n  1: fact rang(ysolde_vane,bell_ommer,ev_closing).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "the-bracing.md",
+      "stance": "narration",
+      "sha256": "5e210ad4e4422322c1802f044cf0e352937d981a41eaf6de085a5d5ccd06961e"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

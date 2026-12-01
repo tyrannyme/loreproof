@@ -1,0 +1,4 @@
+unknown ?a:time in [0,10]. unknown ?b:time in [0,10].
+pred at(time,time). pred done().
+at(?a,?b). before(?a,?b,2).
+done() :- at(A,B), A + 2 <= B.

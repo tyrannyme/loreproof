@@ -1,0 +1,106 @@
+{
+  "entry": 11,
+  "title": "Ysolde attunes Pim",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Ysolde attunes Pim",
+  "content_sha256": "7110eef38305390967cea613fd15bb51268263debb3ba018d0cbcb210bbcc148",
+  "previous_chain_sha256": "3bddc72aba70291d42c99fac69307bec30bbb6ca1394efce4397f2989839cff9",
+  "chain_sha256": "e122d4a589becc6e1a384dd6f3c9edff197760b8587105675ca204f4cf9cd2c6",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "attuned_by(pim_sluys,ysolde_vane,400).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 11,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "may_ring(pim_sluys,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_11_1: may_ring(pim_sluys,412).\n  1: fact attuned_by(pim_sluys,ysolde_vane,400).\n  2: fact attended(aurel_astel,ev_vigil).\n  3: fact happened(ev_vigil,the_sluice,412).\n  4: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 2, 3.\n  5: derive moment(412) with T = 412 from 4.\n  6: derive may_ring(pim_sluys,412) with P = pim_sluys, T = 412, A = 400 from 1, 5.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "attune.md",
+      "stance": "narration",
+      "sha256": "5ea954fd514c2e192af84e6fde2ccf0d817ce276bc321827a29cd663d639c8f2"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

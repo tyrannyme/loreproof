@@ -1,0 +1,43 @@
+{
+  "status": "violations",
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "dependent", "args": ["-2"], "atom": "dependent(-2)",
+      "witness_dependent": true, "open_absences": [],
+      "why": {
+        "kind": "constraint", "atom": "dependent(-2)", "binding": {"N": "-2"},
+        "body": [{"kind": "fact", "atom": "q(-2)", "sources": ["q(?t)"]}]
+      }
+    },
+    {
+      "constraint": "explicit", "args": [], "atom": "explicit()",
+      "witness_dependent": true, "open_absences": [],
+      "why": {
+        "kind": "constraint", "atom": "explicit()", "binding": {},
+        "body": [{"kind": "absent", "pattern": "denied(-2,_)", "closed": true}]
+      }
+    },
+    {
+      "constraint": "stable", "args": ["-2"], "atom": "stable(-2)",
+      "witness_dependent": false, "open_absences": ["open(-2)"],
+      "why": {
+        "kind": "constraint", "atom": "stable(-2)", "binding": {"N": "-2"},
+        "body": [
+          {
+            "kind": "rule", "atom": "ok(-2)", "binding": {"N": "-2"},
+            "body": [
+              {"kind": "fact", "atom": "p(-2)", "sources": ["p(-2)", "p(?t)"]},
+              {"kind": "absent", "pattern": "denied(-2,_)", "closed": true},
+              {"kind": "guard", "text": "-3 - -2 < -2 + 2"}
+            ]
+          },
+          {"kind": "seen", "atom": "ok(-2)"},
+          {"kind": "absent", "pattern": "open(-2)", "closed": false},
+          {"kind": "absent", "pattern": "open(-2)", "closed": false}
+        ]
+      }
+    }
+  ],
+  "facts": ["ok(-2)", "p(-2)", "q(-2)"]
+}

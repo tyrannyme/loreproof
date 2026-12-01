@@ -1,0 +1,3 @@
+sort s. entity alda : s. entity bo : s.
+pred p(s). pred q(s, s). p(bo). closed q(alda, _).
+constraint c(X) :- p(X), X != alda, not q(X, _), not q(alda, X).

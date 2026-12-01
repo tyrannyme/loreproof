@@ -1,0 +1,11 @@
+title: The Minutes of the Reed Council (resubmitted)
+submitter: agent:tobi
+role: contributor
+category: incomplete-knowledge
+tests: the follow-up that supplies what was missing in 27
+tests: a new claim set of standing `accurate`: every content fact is stated in canon, so entailed and proved
+depends: 27
+expect: accepted
+class: A
+claim: reed_council_minutes happened(ev_reed_council,reedmarch,260) status=entailed continuity=trunk assurance=proved
+claim: reed_council_minutes rang(morwen_reed,bell_brisk,ev_reed_council) status=entailed continuity=trunk

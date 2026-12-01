@@ -1,0 +1,12 @@
+title: Maren Dunn of Mirrow
+submitter: agent:mira
+role: contributor
+category: valid-extension
+tests: a new person with lineage, a faction membership and attendance at an existing event
+tests: the psalter entity declared here is used by 02, 03, 04 and revised in 64
+# Aumery born 300, Maren 330: parent at 30. Masque 371 lies inside Maren's life.
+# The expectation is a positive derivation from literal facts, so the gate's own
+# certificate search should make it proved.
+expect: accepted
+class: A
+expectation: active(maren_dunn,371) holds=true assurance=proved

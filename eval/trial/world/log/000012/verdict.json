@@ -1,0 +1,124 @@
+{
+  "entry": 12,
+  "title": "Anselm's late child",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Anselm's late child",
+  "content_sha256": "baffaee09870354d2b06d6d9660a0ebee2e031fd55e2e74ab11d927cda2fd914",
+  "previous_chain_sha256": "e122d4a589becc6e1a384dd6f3c9edff197760b8587105675ca204f4cf9cd2c6",
+  "chain_sha256": "adb9137736c685b0fe4dabb890bfe4c187e591f8ae107ef2495c65a9b8ea2f9e",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity tess_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "born(tess_crane,360).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "parent(anselm_crane,tess_crane).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "joined(anselm_crane,grey_lantern,350).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "exiled(anselm_crane,isle_orm,355).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 12,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "ancestor(anselm_crane,tess_crane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_12_1: ancestor(anselm_crane,tess_crane).\n  1: fact parent(anselm_crane,tess_crane).\n  2: derive ancestor(anselm_crane,tess_crane) with A = anselm_crane, C = tess_crane from 1.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

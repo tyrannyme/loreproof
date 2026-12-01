@@ -1,0 +1,16 @@
+@contribution
+title: The salvage of the Drowned Quarter
+author: agent:pip
+base: {HEAD}
+summary: When the water drew back after the Great Flood, Hobb Sluys led the salvage of the Drowned Quarter.
+
+@in trunk
+entity ev_receding : event.
+entity ev_salvage : event.
+unknown ?t_receding : time in [110, 130].
+unknown ?t_salvage : time in [110, 140].
+happened(ev_receding, drowned_quarter, ?t_receding).
+happened(ev_salvage, drowned_quarter, ?t_salvage).
+before(?t_flood, ?t_receding, 0).
+before(?t_receding, ?t_salvage, 1).
+attended(hobb_sluys, ev_salvage).

@@ -1,0 +1,5 @@
+pred step(int, int). pred reach(int).
+step(0, 1). step(1, 2). step(2, 3). step(5, 6).
+pred start(int). start(0).
+reach(X) :- start(X).
+reach(Y) :- reach(X), step(X, Y), Y <= 2.

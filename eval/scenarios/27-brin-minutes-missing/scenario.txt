@@ -1,0 +1,10 @@
+title: The Minutes of the Reed Council
+submitter: agent:tobi
+role: contributor
+category: incomplete-knowledge
+tests: a violation of kind `missing`: a testimony's writer must have attended; Brin Gall's attendance is not recorded, and the Council's attendance is not closed
+tests: the constraint is over a claim set's writer (holders and sources are ordinary facts)
+expect: rejected
+class: A
+violation: testimony_unwitnessed(reed_council_minutes,brin_gall,ev_reed_council) kind=missing continuity=trunk
+open-absence: attended(brin_gall,ev_reed_council)

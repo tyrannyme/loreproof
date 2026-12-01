@@ -1,0 +1,8 @@
+@contribution
+title: Exiles may return
+author: agent:pip
+base: {HEAD}
+summary: Retract the rule that keeps exiles out of Ondermere.
+
+@retract trunk
+constraint exile_breach(P, E) :- attended(P, E), happened(E, L, T), within(L, ondermere), in_exile(P, T).

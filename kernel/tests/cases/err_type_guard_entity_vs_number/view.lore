@@ -1,0 +1,2 @@
+sort a. pred pa(a). pred n(int).
+constraint c(X, N) :- pa(X), n(N), X < N.

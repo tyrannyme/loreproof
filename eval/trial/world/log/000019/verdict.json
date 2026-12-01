@@ -1,0 +1,141 @@
+{
+  "entry": 19,
+  "title": "Rook attunes Rook",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Rook attunes Rook",
+  "content_sha256": "1eb2274327af0ba38de0e30f91e1ec3962a9ad974366e66d9668577bfa507159",
+  "previous_chain_sha256": "b7dec3f850c08ea19f624cd72716136324658a8487bd86756747ec68953ddff5",
+  "chain_sha256": "026db2e52b73fac9f88a9738c5ebf6056ac873b436f48ddc26dffbd366c93309",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity rook_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "born(rook_sluys,385).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "attuned_by(rook_sluys,rook_sluys,410).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "attended(rook_sluys,ev_vigil).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "rang(rook_sluys,bell_cardo,ev_vigil).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 19,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "may_ring(rook_sluys,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_19_1: may_ring(rook_sluys,412).\n  1: fact attuned_by(rook_sluys,rook_sluys,410).\n  2: fact attended(aurel_astel,ev_vigil).\n  3: fact happened(ev_vigil,the_sluice,412).\n  4: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 2, 3.\n  5: derive moment(412) with T = 412 from 4.\n  6: derive may_ring(rook_sluys,412) with P = rook_sluys, T = 412, A = 410 from 1, 5.\nqed.\n"
+    },
+    {
+      "entry": 19,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "rang(rook_sluys,bell_cardo,ev_vigil).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_19_2: rang(rook_sluys,bell_cardo,ev_vigil).\n  1: fact rang(rook_sluys,bell_cardo,ev_vigil).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "rook.md",
+      "stance": "narration",
+      "sha256": "a71c60e7cebf5ee8303ac5a65aee62b8bdee155a7006f575134cff96320cd5d1"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

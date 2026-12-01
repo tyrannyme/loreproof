@@ -1,0 +1,8 @@
+@contribution
+title: Pell Harrow exiled
+author: agent:oskar
+base: {HEAD}
+summary: The singer Pell Harrow is exiled to Orm in 380 for the Song of the Ninth Bell.
+
+@in trunk
+exiled(pell_harrow, isle_orm, 380).

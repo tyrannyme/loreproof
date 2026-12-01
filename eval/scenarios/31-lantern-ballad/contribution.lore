@@ -1,0 +1,14 @@
+@contribution
+title: The Ballad of the Grey Lantern
+author: agent:oskar
+base: {HEAD}
+summary: A ballad of the Lantern's founding, which Corin Vell learned from Ash Vell in 296. It puts the exile Gideon Morrow at the founding.
+
+@claims lantern_ballad in trunk standing mistaken
+attended(nell_vell, ev_lantern_founding).
+attended(odo_fenn, ev_lantern_founding).
+attended(gideon_morrow, ev_lantern_founding).
+
+@in trunk
+heard_from(lantern_ballad, ash_vell, 296).
+holds_belief(corin_vell, lantern_ballad, 296).

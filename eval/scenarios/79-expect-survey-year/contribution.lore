@@ -1,0 +1,10 @@
+@contribution
+title: The survey of 100
+author: agent:quill
+base: {HEAD}
+summary: A survey-house ledger that dates the survey of the Sluice to year 100 and relies on it.
+
+@expect trunk
+happened(ev_survey, the_sluice, 100).
+
+@artifact survey-ledger.md stance narration

@@ -1,0 +1,3 @@
+% entry 23, ommer.md
+cast(bell_ommer, rook_sluys, 405).
+holder(bell_ommer, rook_sluys, 412).

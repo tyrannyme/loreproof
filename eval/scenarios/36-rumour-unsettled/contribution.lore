@@ -1,0 +1,12 @@
+@contribution
+title: The cellar rumour
+author: agent:juno
+base: {HEAD}
+summary: Sorrel Reed hears from Oriel Morrow in 408 that Corin Vell set the fire; nobody vouches for it.
+
+@claims cellar_rumour in trunk standing unsettled
+culprit(ev_burning, corin_vell).
+
+@in trunk
+heard_from(cellar_rumour, oriel_morrow, 408).
+holds_belief(sorrel_reed, cellar_rumour, 408).

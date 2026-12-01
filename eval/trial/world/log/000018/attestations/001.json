@@ -1,0 +1,36 @@
+{
+  "artifact": "register.md",
+  "artifact_sha256": "34d630c7aa4119d9172c92b53ca9b62854e16a111fdadf050bbb08211292256c",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 18,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "exiled(sabeth_morrow,isle_orm,300).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "exiled(corin_vell,isle_orm,300).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "culprit(ev_burning,ilse_crane).",
+      "note": "may hold or not depending on values canon leaves open",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "happened(ev_burning,carillon_spire,301).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

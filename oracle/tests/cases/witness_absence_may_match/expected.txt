@@ -1,0 +1,4 @@
+status violations
+violation c(a)
+fact p(a)
+fact q(b)

@@ -1,0 +1,8 @@
+% A certificate for the expected violation, verified with runs/bin/lpk-snap verify-proof
+% against the flat trunk view plus this contribution's statements. Not read by the runner.
+proof c18: violation term_exceeded(harbor_reeve, marl_fenn, ?t_marl_took, 284).
+  1: fact took(harbor_reeve, marl_fenn, ?t_marl_took).
+  2: fact left(harbor_reeve, marl_fenn, 284).
+  3: fact max_term(harbor_reeve, 12).
+  4: derive violation term_exceeded(harbor_reeve, marl_fenn, ?t_marl_took, 284) with O = harbor_reeve, P = marl_fenn, S = ?t_marl_took, E = 284, L = 12 from 1, 2, 3 using before(?t_marl_took, 281, 10).
+qed.

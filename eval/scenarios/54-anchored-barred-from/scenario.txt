@@ -1,0 +1,9 @@
+title: Barred from the Warden Hall
+submitter: agent:quill
+role: contributor
+category: authority
+tests: control for 51 and 53: a constraint anchored on a new base predicate (barred_from is a positive atom sharing P and L with the body) is class B with its vocabulary
+expect: pending-steward
+class: B
+step: review approve --as steward:brann
+expect: accepted

@@ -1,0 +1,6 @@
+sort place. entity rome : place. entity carthage : place.
+pred destroyed(place).
+unknown ?site : place in {rome, carthage}.
+destroyed(carthage).
+constraint site_destroyed() :- destroyed(?site).
+constraint site_intact() :- not destroyed(?site).

@@ -1,0 +1,5 @@
+status violations
+violation c()
+fact before(-4,-5,-1)
+fact p(-4,-1)
+fact q(-7)

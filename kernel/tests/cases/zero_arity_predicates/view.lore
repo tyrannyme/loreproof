@@ -1,0 +1,5 @@
+pred war(). pred peace(). pred sad().
+war().
+sad() :- war().
+peace() :- not war().
+constraint gloom() :- sad(), not peace().

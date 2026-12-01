@@ -1,0 +1,8 @@
+pred seed(int). pred edge(int,int). pred reachable(int,int).
+pred sink(int). pred missing().
+seed(1). seed(2). seed(3). edge(1,2). edge(2,3).
+reachable(X,Y) :- edge(X,Y).
+reachable(X,Z) :- reachable(X,Y), edge(Y,Z).
+sink(X) :- seed(X), not reachable(X,_).
+missing() :- not sink(_).
+constraint found(X) :- sink(X), not missing().

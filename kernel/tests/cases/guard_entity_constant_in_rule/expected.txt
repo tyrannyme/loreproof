@@ -1,0 +1,4 @@
+status consistent
+fact p(alda)
+fact p(bo)
+fact q(alda)

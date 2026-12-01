@@ -1,0 +1,8 @@
+@contribution
+title: probe p01-gideon-dies-twice
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+died(gideon_morrow, 155).

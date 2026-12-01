@@ -1,0 +1,2 @@
+status consistent
+fact n(9223372036854775807)

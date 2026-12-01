@@ -1,0 +1,10 @@
+title: Halcyon at the Masque
+submitter: agent:mira
+role: contributor
+category: subtle-inconsistency
+tests: the bell rule and an exception that does not apply: Halcyon is a Vane and a Warden but is neither attuned nor recorded bell-born; Hollin is bound
+tests: both negated atoms are open (may_ring is derived; unbound has no closure), so `missing`
+expect: rejected
+class: A
+violation: unlawful_ringing(halcyon_vane,bell_hollin,ev_masque) kind=missing continuity=trunk
+open-absence: may_ring(halcyon_vane,371)

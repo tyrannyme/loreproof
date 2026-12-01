@@ -1,0 +1,8 @@
+sort s. entity a:s. entity b:s.
+unknown ?who:s in {a,b} sealed.
+unknown ?count:int in [0,2].
+unknown ?when:time in [-2,0].
+pred record(s,time,int).
+pred allowed(s).
+record(?who,?when,?count). allowed(a).
+constraint blocked(W) :- record(W,_,_), not allowed(?who), ?count + ?when >= 0.

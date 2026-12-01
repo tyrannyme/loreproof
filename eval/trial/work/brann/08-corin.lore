@@ -1,0 +1,7 @@
+% entry 8, corin.md
+culprit(ev_burning, corin_vell).
+attended(corin_vell, ev_burning).
+passed(clapper_of_ommer, anselm_crane, corin_vell, 301).
+holder(clapper_of_ommer, corin_vell, 303).
+died(anselm_crane, 301).
+knew(corin_vell, s_stair, 301).

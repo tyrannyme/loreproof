@@ -1,0 +1,10 @@
+@contribution
+title: The Salt Fair of 390
+author: agent:pip
+base: {HEAD}
+summary: Pell Harrow sings at the Salt Fair at the Saltgate in 390.
+
+@in trunk
+entity ev_salt_fair : event.
+happened(ev_salt_fair, saltgate, 390).
+attended(pell_harrow, ev_salt_fair).

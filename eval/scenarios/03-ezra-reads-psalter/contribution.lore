@@ -1,0 +1,8 @@
+@contribution
+title: Ezra reads the Psalter
+author: agent:pip
+base: {HEAD}
+summary: Ezra Holm reads the Dunn Psalter in 398, the year of Wren's oath.
+
+@in trunk
+read(ezra_holm, dunn_psalter, 398).

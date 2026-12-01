@@ -1,0 +1,14 @@
+sort person.
+entity ann : person. entity bob : person. entity cy : person. entity dan : person. entity eve : person.
+pred person(person). pred parent(person, person). pred has_parent(person). pred founder(person).
+pred reach(person, person). pred rooted(person). pred unrooted(person).
+person(ann). person(bob). person(cy). person(dan). person(eve).
+parent(ann, bob). parent(bob, cy). parent(dan, eve). parent(eve, dan).
+has_parent(C) :- parent(_, C).
+reach(X, Y) :- parent(X, Y).
+reach(X, Z) :- reach(X, Y), parent(Y, Z).
+founder(P) :- person(P), not has_parent(P).
+rooted(P) :- founder(P).
+rooted(P) :- founder(F), reach(F, P).
+unrooted(P) :- person(P), not rooted(P).
+constraint unrooted_person(P) :- unrooted(P).

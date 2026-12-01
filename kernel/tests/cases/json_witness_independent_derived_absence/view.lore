@@ -1,0 +1,5 @@
+pred t(int). pred k(int). pred got().
+unknown ?n : int in [-2, -1].
+t(?n). k(5).
+got() :- k(-2).
+constraint missing() :- not got().

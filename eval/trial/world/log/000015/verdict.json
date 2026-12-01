@@ -1,0 +1,113 @@
+{
+  "entry": 15,
+  "title": "The Key at the anvil",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "The Key at the anvil",
+  "content_sha256": "ee103334d6667dbf3ea52a05c6826a8162866ae26981233dc1a37e5142d92cdc",
+  "previous_chain_sha256": "312fa82b0e89bb8f39deebc8c5d90f2f8517f9d70bad96afe3855ee81d1e16c0",
+  "chain_sha256": "883fd7bba8dc031e1113c275a3b860462b4e7427ba3da4ec324e6a24c1a62362",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "made(sluice_key,pim_sluys,405).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 15,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,pim_sluys,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 15,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,wren_vane,412).",
+      "holds": true,
+      "assurance": "checked"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "key.md",
+      "stance": "narration",
+      "sha256": "bf6a641dd842ec87ba0dd3e9ccea744804073dac545f17fd6e1b19ce5799cec9"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

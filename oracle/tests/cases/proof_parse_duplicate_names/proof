@@ -1,0 +1,2 @@
+proof test: p(2,3). 1: fact p(2,3). qed.
+proof test: p(2,3). 1: fact p(2,3). qed.

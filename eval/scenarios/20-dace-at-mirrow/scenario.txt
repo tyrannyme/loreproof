@@ -1,0 +1,7 @@
+title: Dace at Mirrow
+submitter: agent:tobi
+role: contributor
+category: valid-extension
+tests: exile is from Ondermere: Mirrow Abbey is within the Reedmarch, not Ondermere (within is one level), so an exile may attend there; Dace died 320, the return is at ?t_return <= 318
+expect: accepted
+class: A

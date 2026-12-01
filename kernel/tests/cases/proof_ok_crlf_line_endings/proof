@@ -1,0 +1,3 @@
+proof x: p(a).
+  1: fact p(a). % given
+qed.

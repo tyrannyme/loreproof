@@ -1,0 +1,1 @@
+sort s. entity a:s. entity b:s. pred p(). p() :- a < b.

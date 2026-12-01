@@ -1,0 +1,4 @@
+attestation of entry 9, artifact tally.md (narration), by reviewer:brann, against trunk at head 25
+  records(pim_tally,s_deep_chord).  covered    [stated in canon]
+  knew(pim_sluys,s_deep_chord,412).  covered    [knew(pim_sluys,s_deep_chord,412). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

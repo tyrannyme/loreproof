@@ -1,0 +1,11 @@
+@contribution
+title: The Reed Moot of 340
+author: agent:juno
+base: {HEAD}
+summary: Whoever Wren's other parent is, they were at the Reed Moot of 340 in the Reedmarch.
+
+@in trunk
+entity ev_reed_moot : event.
+happened(ev_reed_moot, reedmarch, 340).
+attended(?wren_parent, ev_reed_moot).
+attended(gil_reed, ev_reed_moot).

@@ -1,0 +1,47 @@
+@contribution
+title: The Salt Seal
+author: agent:oskar
+base: 1
+summary: In 342 Conrad Morrow hands the office of Harbor Reeve and its salt-iron seal to Bastian Morrow at the Saltgate, before clerk Nan Sluys and Sluicewarden Edric Vane.
+
+@in trunk
+entity bastian_morrow : person.
+born(bastian_morrow, 316).
+parent(conrad_morrow, bastian_morrow).
+of_house(bastian_morrow, house_morrow).
+joined(bastian_morrow, salt_compact, 336).
+
+entity nan_sluys : person.
+joined(nan_sluys, salt_compact, 322).
+
+entity salt_seal : object.
+made(salt_seal, conrad_morrow, 330).
+passed(salt_seal, conrad_morrow, bastian_morrow, 342).
+
+took(harbor_reeve, bastian_morrow, 342).
+unknown ?t_bastian_leaves : time in [343, 354].
+left(harbor_reeve, bastian_morrow, ?t_bastian_leaves).
+
+entity ev_salt_handover : event.
+happened(ev_salt_handover, saltgate, 342).
+attended(conrad_morrow, ev_salt_handover).
+attended(bastian_morrow, ev_salt_handover).
+attended(nan_sluys, ev_salt_handover).
+attended(edric_vane, ev_salt_handover).
+rang(nan_sluys, bell_brisk, ev_salt_handover).
+
+@expect trunk
+took(harbor_reeve, conrad_morrow, 330).
+left(harbor_reeve, conrad_morrow, 342).
+in_office(harbor_reeve, bastian_morrow, 342).
+in_office(sluicewarden, edric_vane, 342).
+holder(sluice_key, edric_vane, 342).
+holder(tide_ledger, conrad_morrow, 342).
+passed(tide_ledger, conrad_morrow, talia_morrow, 365).
+died(conrad_morrow, 365).
+member_at(bastian_morrow, salt_compact, 342).
+member_at(nan_sluys, salt_compact, 342).
+holder(salt_seal, bastian_morrow, 342).
+not passed(tide_ledger, conrad_morrow, bastian_morrow, _).
+
+@artifact the-salt-seal.md stance narration

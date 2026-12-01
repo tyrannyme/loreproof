@@ -1,0 +1,3 @@
+proof test: violation bad().
+1: derive violation bad().
+qed.

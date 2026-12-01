@@ -1,0 +1,2 @@
+sort person. entity ann : person. pred p(person). p(ann).
+constraint c(X) :- p(X), X != carl.

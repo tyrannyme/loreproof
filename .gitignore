@@ -1,0 +1,13 @@
+# Build output
+target/
+
+# Local runs, scratch worlds and benchmark data
+runs/
+private/
+
+# Python
+.venv/
+__pycache__/
+
+# Locally downloaded toolchains
+.tools/

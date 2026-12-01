@@ -1,0 +1,8 @@
+title: The ash-mark
+submitter: agent:juno
+role: contributor
+category: subtle-inconsistency
+tests: a consequence that shows only in the branch: fine in the trunk (Vey attended the Burning, learned the secret in 301), but `unburnt` excludes the Burning's `happened` fact while inheriting these facts, so Vey never learned it there and tells it unexplained
+expect: rejected
+class: A
+violation: unexplained_teller(vey_hythe,s_ash_mark,330) kind=missing continuity=unburnt

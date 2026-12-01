@@ -1,0 +1,8 @@
+@contribution
+title: Lys, bell-born
+author: agent:pip
+base: {HEAD}
+summary: Lys Vane was bell-born, like Ysolde and Aldric.
+
+@in trunk
+bell_born(lys_vane).

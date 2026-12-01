@@ -1,0 +1,2 @@
+sort person. sort place. entity ann : person. entity rome : place. pred p(person). p(ann).
+constraint c(X) :- p(X), X != rome.

@@ -1,0 +1,2 @@
+sort a. sort b. pred pa(a). pred pb(b).
+constraint c(X, Y) :- pa(X), pb(Y), X = Y.

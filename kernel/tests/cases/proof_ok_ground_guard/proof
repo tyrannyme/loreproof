@@ -1,0 +1,4 @@
+proof a: adult(bob).
+  1: fact age(bob, 20).
+  2: derive adult(bob) with P = bob, N = 20 from 1.
+qed.

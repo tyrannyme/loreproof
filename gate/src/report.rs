@@ -1,0 +1,553 @@
+//! Diagnostics (system spec 10): everything an author needs to fix a contribution, in text and JSON.
+//! Every term is shown as written: unknowns by name, never their witness values. A justification that could reveal a
+//! witness value (it joins an unknown to a constant, or relies on a guard or an absence that holds only under the
+//! witness) is withheld: the report names the unknowns it hangs on and shows only what does not depend on them
+//! (system spec 5, item 3).
+//!
+//! A justification is output as a flat list of nodes linked by id, so its size is linear in the justification, which
+//! shares repeated sub-derivations as `seen` nodes; text output indents up to a fixed depth and shares derivations
+//! across the whole output, as the kernel does (kernel spec 3.4).
+use crate::canon::{Built, Canon, Origin};
+use crate::just::{justify, subst, Just, Sym};
+use crate::prover::Certifier;
+use loreproof_kernel::check::{RAtom, RLit, View, T};
+use loreproof_kernel::syntax::Op;
+use loreproof_kernel::{Model, Node, Violation};
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::collections::{HashMap, HashSet};
+
+/// Nodes of a justification shown by default in diagnostics and `explain`.
+pub const NODE_LIMIT: usize = 200;
+/// Indentation levels shown in text before lines carry their depth instead.
+const MAX_INDENT: usize = 24;
+
+/// A source fact and where it was stated.
+#[derive(Clone, Debug, Serialize)]
+pub struct FactRef {
+    pub fact: String,
+    /// `entry N line L`, `this contribution, line L`, `system prelude`, ...
+    pub stated: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct VDiag {
+    pub continuity: String,
+    pub constraint: String,
+    pub violation: String,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expectation: Option<String>,
+    /// `contradiction` or `missing`.
+    pub kind: String,
+    /// `proved` or `checked`.
+    pub assurance: String,
+    /// No witness was found within the search budget and no certificate either: `checked: unresolved`.
+    pub unresolved: bool,
+    pub witness_dependent: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hangs_on: Vec<String>,
+    /// The justification is withheld because it would reveal a witness value; `hangs_on` names the unknowns.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub withheld: bool,
+    pub justification: Value,
+    #[serde(skip)]
+    pub tree: Vec<String>,
+    pub yours: Vec<FactRef>,
+    pub canon: Vec<FactRef>,
+    pub open_absences: Vec<String>,
+    pub bounds: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub certificate: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hints: Vec<String>,
+}
+
+/// Where a kernel position (a generated file and line) came from, in contribution terms.
+pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> String {
+    match built.locate(file, line) {
+        Some(Origin::Stmt(i)) => {
+            let s = &canon.stmts[i];
+            if s.owner == me {
+                format!("this contribution, line {}", s.src.line)
+            } else {
+                format!("entry {} line {}", s.owner, s.src.line)
+            }
+        }
+        Some(Origin::Claim(i)) => format!("claim set {} (entry {})", canon.claimsets[i].name, canon.claimsets[i].owner),
+        Some(Origin::Expect(i)) => {
+            let e = &canon.expects[i];
+            format!("expectation {}.{} (entry {} line {})", e.owner, e.index, e.owner, e.item.line)
+        }
+        Some(Origin::Extra(_)) => "the fact being tested".into(),
+        Some(Origin::System) => "system prelude".into(),
+        None => "built-in".into(),
+    }
+}
+
+/// Where a fact (canonical atom as written) was stated, and whether by entry `me`.
+pub fn stated(canon: &Canon, built: &Built, atom: &str, me: u32) -> (Vec<String>, bool) {
+    let mut out = vec![];
+    let mut mine = false;
+    for o in built.facts.get(atom).into_iter().flatten() {
+        out.push(match o {
+            Origin::Stmt(i) => {
+                let s = &canon.stmts[*i];
+                mine |= s.owner == me;
+                if s.owner == me {
+                    format!("this contribution, line {}", s.src.line)
+                } else {
+                    format!("entry {} line {}", s.owner, s.src.line)
+                }
+            }
+            Origin::Claim(i) => {
+                mine |= canon.claimsets[*i].owner == me;
+                format!("claim set {} (entry {})", canon.claimsets[*i].name, canon.claimsets[*i].owner)
+            }
+            Origin::Extra(_) => {
+                mine = true;
+                "the fact being tested".into()
+            }
+            _ => "system".into(),
+        });
+    }
+    (out, mine)
+}
+
+/// What a justification reveals about the witness: for each node, whether it was selected only through the witness
+/// (a join of an unknown with a constant in it or above it); for each variable of each rule node, whether its value
+/// comes from such a node; and whether anything in it holds only under the witness (`revealing`).
+pub struct Taint {
+    pub revealing: bool,
+    selected: Vec<bool>,
+    vars: Vec<Vec<bool>>,
+}
+
+impl Taint {
+    pub fn of(cert: &Certifier, j: &Just) -> Taint {
+        let view = cert.view;
+        let nodes = &j.tree.nodes;
+        let n = nodes.len();
+        let mut t = Taint { revealing: false, selected: vec![false; n], vars: vec![vec![]; n] };
+        if !j.flags.witness_dependent {
+            return t;
+        }
+        let unknown_facts: Vec<&RAtom> = view.facts.iter().filter(|f| crate::just::has_unknown(f)).collect();
+        // Children have larger indices than their parent, so a forward pass sees every parent first.
+        for i in 0..n {
+            match (&nodes[i], &j.sym[i]) {
+                (Node::Rule { rule, body, .. }, _) => {
+                    let r = &view.rules[*rule];
+                    let env = &j.env[i];
+                    let mut vars = vec![false; r.vars.len()];
+                    for (lit, &c) in r.body.iter().zip(body) {
+                        let (RLit::Pos(a), Sym::Atom(got)) = (lit, &j.sym[c]) else { continue };
+                        let want = subst(a, env);
+                        let mismatch = want.args.iter().zip(&got.args).any(|(w, g)| *w != T::Any && w != g);
+                        t.revealing |= mismatch;
+                        t.selected[c] |= t.selected[i] || mismatch;
+                        if t.selected[c] {
+                            for x in a.args.iter().filter_map(|x| if let T::Var(v) = x { Some(*v) } else { None }) {
+                                vars[x] |= !matches!(env[x], T::Unk(_));
+                            }
+                        }
+                    }
+                    t.vars[i] = vars;
+                }
+                (Node::Guard { .. }, Sym::Guard(g)) => {
+                    if g.0.iter().chain(&g.2).any(|x| matches!(x.1, T::Unk(_))) && !cert.certain(g) {
+                        t.revealing = true;
+                    }
+                }
+                (Node::Absent { pattern, .. }, Sym::Absent(p))
+                    if !view.preds[pattern.pred].derived && unknown_facts.iter().any(|f| view.may_match(f, p)) =>
+                {
+                    t.revealing = true;
+                }
+                _ => {}
+            }
+            if let Node::Rule { body, .. } = &nodes[i] {
+                for &c in body {
+                    t.selected[c] |= t.selected[i];
+                }
+            }
+        }
+        // A variable bound through a selected child taints the rule's head column, and so the parent's variable.
+        for i in (0..n).rev() {
+            let Node::Rule { rule, body, .. } = &nodes[i] else { continue };
+            let r = &view.rules[*rule];
+            for (lit, &c) in r.body.iter().zip(body) {
+                let (RLit::Pos(a), Node::Rule { rule: cr, .. }) = (lit, &nodes[c]) else { continue };
+                let head = &view.rules[*cr].head;
+                for (k, x) in a.args.iter().enumerate() {
+                    if let (T::Var(v), T::Var(hv)) = (x, head.args[k]) {
+                        if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Unk(_)) {
+                            t.vars[i][*v] = true;
+                        }
+                    }
+                }
+            }
+        }
+        t
+    }
+    /// Whether variable `x` of rule node `i` must not be shown.
+    fn hidden(&self, i: usize, x: usize) -> bool {
+        self.vars.get(i).and_then(|v| v.get(x)).copied().unwrap_or(false)
+    }
+}
+
+/// The root of a justification as written, with every argument that would reveal a witness value shown as `_`.
+pub fn shown_root(view: &View, j: &Just, t: &Taint) -> String {
+    let Node::Rule { rule, .. } = &j.tree.nodes[0] else { return j.root(view) };
+    if !t.revealing {
+        return j.root(view);
+    }
+    let r = &view.rules[*rule];
+    let args: Vec<String> = r
+        .head
+        .args
+        .iter()
+        .zip(&view.preds[r.head.pred].cols)
+        .map(|(h, ty)| match h {
+            T::Var(x) if t.hidden(0, *x) => "_".to_string(),
+            T::Var(x) => view.term(*ty, j.env[0][*x]),
+            other => view.term(*ty, *other),
+        })
+        .collect();
+    format!("{}({})", view.preds[r.head.pred].name, args.join(","))
+}
+
+/// A justification as a flat list of nodes, at most `limit` of them (0: no limit), with where each rule and fact
+/// comes from: `{"root": 0, "nodes": [...], "truncated": N}`. Seen nodes name the node that expands their atom.
+pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit: usize, plain: &dyn Fn(String) -> String) -> Value {
+    let nodes = &j.tree.nodes;
+    let mut id: Vec<Option<usize>> = vec![None; nodes.len()];
+    let mut order = vec![];
+    let mut stack = vec![0usize];
+    while let Some(i) = stack.pop() {
+        if id[i].is_some() || (limit > 0 && order.len() >= limit) {
+            continue;
+        }
+        id[i] = Some(order.len());
+        order.push(i);
+        if let Node::Rule { body, .. } = &nodes[i] {
+            stack.extend(body.iter().rev());
+        }
+    }
+    let expanded: HashMap<&RAtom, usize> =
+        nodes.iter().enumerate().filter_map(|(i, x)| if let Node::Rule { atom, .. } = x { Some((atom, i)) } else { None }).collect();
+    let mut out = vec![];
+    for (k, &i) in order.iter().enumerate() {
+        let text = plain(j.text(view, i));
+        out.push(match &nodes[i] {
+            Node::Rule { rule, body, .. } => {
+                let r = &view.rules[*rule];
+                let b: serde_json::Map<String, Value> = j.binding(view, i).into_iter().map(|(k, v)| (k, Value::String(plain(v)))).collect();
+                let kids: Vec<Value> = body.iter().map(|&c| id[c].map_or(Value::Null, |x| json!(x))).collect();
+                let kind = if view.preds[r.head.pred].constraint { "constraint" } else { "rule" };
+                json!({"id": k, "kind": kind, "atom": text, "binding": b, "body": kids, "at": place(canon, built, &r.at.file, r.at.line, me)})
+            }
+            // Only the source the justification uses (a literal one when there is one): listing a literal source
+            // beside one with unknowns that the witness maps to the same fact would reveal the witness.
+            Node::Fact { sources, .. } => {
+                json!({"id": k, "kind": "fact", "atom": text, "sources": [text.clone()], "stated": stated(canon, built, &text, me).0, "witness_dependent": sources.iter().all(crate::just::has_unknown)})
+            }
+            Node::Absent { closed, .. } => json!({"id": k, "kind": "absent", "pattern": text, "closed": closed}),
+            Node::Guard { .. } => json!({"id": k, "kind": "guard", "text": text}),
+            Node::Seen { atom } => json!({"id": k, "kind": "seen", "atom": text, "of": expanded.get(atom).and_then(|&t| id[t])}),
+        });
+    }
+    let mut v = json!({"root": 0, "nodes": out});
+    if order.len() < nodes.len() {
+        v["truncated"] = json!(nodes.len() - order.len());
+    }
+    v
+}
+
+/// Text lines of a flat justification, indented, with where each rule and fact comes from. A rule whose atom was
+/// already expanded earlier in the same output (`shared`) is not expanded again.
+pub fn lines(flat: &Value, shared: &mut HashSet<String>) -> Vec<String> {
+    let Some(nodes) = flat["nodes"].as_array() else {
+        return flat["text"].as_str().map(|t| vec![format!("  {t}")]).unwrap_or_default();
+    };
+    let mut out = vec![];
+    let mut stack = vec![(0usize, 0usize)];
+    let s = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+    while let Some((i, d)) = stack.pop() {
+        let Some(n) = nodes.get(i) else { continue };
+        let pad = "  ".repeat(d.min(MAX_INDENT) + 1);
+        let pad = if d > MAX_INDENT { format!("{pad}[depth {d}] ") } else { pad };
+        out.push(match n["kind"].as_str().unwrap_or("") {
+            kind @ ("rule" | "constraint") => {
+                let atom = s(n, "atom");
+                if !shared.insert(atom.clone()) && kind == "rule" {
+                    format!("{pad}{atom}    [derived above]")
+                } else {
+                    let kids: Vec<usize> =
+                        n["body"].as_array().into_iter().flatten().filter_map(|x| x.as_u64()).map(|x| x as usize).collect();
+                    stack.extend(kids.iter().rev().map(|&c| (c, d + 1)));
+                    format!("{pad}{atom}    [{kind} at {}]", s(n, "at"))
+                }
+            }
+            "fact" => {
+                let stated: Vec<&str> = n["stated"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).collect();
+                let dep = if n["witness_dependent"] == true { "; witness-dependent" } else { "" };
+                format!("{pad}{}    [fact: {}{dep}]", s(n, "atom"), stated.join("; "))
+            }
+            "absent" => format!(
+                "{pad}not {}    [{}]",
+                s(n, "pattern"),
+                if n["closed"] == true { "absent; closed: absence is knowledge" } else { "absent; open: nothing recorded" }
+            ),
+            "guard" => format!("{pad}{}    [guard]", s(n, "text")),
+            _ => format!("{pad}{}    [derived above]", s(n, "atom")),
+        });
+    }
+    if let Some(k) = flat["truncated"].as_u64() {
+        out.push(format!("  ... truncated, {k} more node(s) (raise or lift the limit with --limit N; --limit 0 shows all)"));
+    }
+    out
+}
+
+/// The fact and column a node's argument was read from, following rule heads and seen nodes.
+fn origin(view: &View, j: &Just, mut i: usize, mut col: usize) -> Option<(RAtom, usize)> {
+    loop {
+        match &j.tree.nodes[i] {
+            Node::Fact { .. } => return if let Sym::Atom(a) = &j.sym[i] { Some((a.clone(), col)) } else { None },
+            Node::Seen { atom } => i = j.tree.nodes.iter().position(|x| matches!(x, Node::Rule { atom: a, .. } if a == atom))?,
+            Node::Rule { rule, body, .. } => {
+                let r = &view.rules[*rule];
+                let T::Var(x) = r.head.args[col] else { return None };
+                (i, col) = var_origin(r, body, x)?;
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// The body child and column that bind variable `x` of a rule instance.
+fn var_origin(r: &loreproof_kernel::check::Rule, body: &[usize], x: usize) -> Option<(usize, usize)> {
+    r.body.iter().zip(body).find_map(|(l, &c)| match l {
+        RLit::Pos(a) => a.args.iter().position(|t| *t == T::Var(x)).map(|k| (c, k)),
+        _ => None,
+    })
+}
+
+fn negate(op: Op) -> &'static str {
+    match op {
+        Op::Lt => ">=",
+        Op::Le => ">",
+        Op::Gt => "<=",
+        Op::Ge => "<",
+        Op::Eq => "!=",
+        Op::Ne => "=",
+    }
+}
+
+fn flip(op: &str) -> &'static str {
+    match op {
+        ">=" => "<=",
+        ">" => "<",
+        "<=" => ">=",
+        "<" => ">",
+        "!=" => "!=",
+        _ => "=",
+    }
+}
+
+/// For each guard of the violated constraint whose terms are all constants and exactly one of them was read from the
+/// contribution's own fact, the bound that value would need to satisfy.
+fn bounds(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32) -> Vec<String> {
+    let mut out = vec![];
+    let Node::Rule { rule, body, .. } = &j.tree.nodes[0] else { return out };
+    let r = &view.rules[*rule];
+    for (lit, &c) in r.body.iter().zip(body) {
+        let (RLit::Guard(wl, op, wr, false), Sym::Guard((l, _, rr, _))) = (lit, &j.sym[c]) else { continue };
+        let written: Vec<T> = wl.iter().chain(wr).map(|x| x.1).collect();
+        let terms: Vec<(i128, T)> = l.iter().map(|x| (x.0 as i128, x.1)).chain(rr.iter().map(|x| (-(x.0 as i128), x.1))).collect();
+        if terms.iter().any(|t| !matches!(t.1, T::Const(_))) {
+            continue;
+        }
+        for (k, &(sk, vk)) in terms.iter().enumerate() {
+            let T::Var(x) = written[k] else { continue };
+            let Some((src, col)) = var_origin(r, body, x).and_then(|(c, k)| origin(view, j, c, k)) else { continue };
+            let src = view.atom(&src);
+            let (where_, mine) = stated(canon, built, &src, me);
+            if !mine {
+                continue;
+            }
+            let rest: i128 =
+                terms.iter().enumerate().filter(|e| e.0 != k).map(|(_, (s, t))| if let T::Const(v) = t { s * *v as i128 } else { 0 }).sum();
+            // The guard holds: sk * v + rest  op  0. It must fail.
+            let (rel, bound) = if sk > 0 { (negate(*op), -rest) } else { (flip(negate(*op)), rest) };
+            let T::Const(v) = vk else { continue };
+            out.push(format!("the value {v} (argument {} of {src}, {}) would need to be {rel} {bound}", col + 1, where_.join("; ")));
+        }
+    }
+    out
+}
+
+/// A full diagnostic for one violation in continuity `cont`, whose loaded view and model are given; `cert` is the
+/// certifier of that view.
+pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &Certifier, v: &Violation, me: u32) -> VDiag {
+    let view = model.view;
+    let j = justify(model, v.pred, v.row);
+    let Sym::Atom(goal) = &j.sym[0] else { unreachable!("a violation's root is its constraint") };
+    let certificate = cert.for_just(&j, goal, true, "contradiction").or_else(|| cert.search(goal, true, "contradiction"));
+    let taint = Taint::of(cert, &j);
+    // The kernel's justification is built under the stored witness; if it would reveal it, it is withheld. With a
+    // certificate the violation itself holds in every completion, so its atom is shown, and the certificate with it.
+    let withheld = taint.revealing;
+    let proved = certificate.is_some();
+    let (mut yours, mut theirs) = (vec![], vec![]);
+    for (i, n) in j.tree.nodes.iter().enumerate() {
+        let (Node::Fact { .. }, Sym::Atom(f)) = (n, &j.sym[i]) else { continue };
+        if withheld && taint.selected[i] {
+            continue;
+        }
+        let f = view.atom(f);
+        let (s, mine) = stated(canon, built, &f, me);
+        let list = if mine { &mut yours } else { &mut theirs };
+        if !list.iter().any(|x: &FactRef| x.fact == f) {
+            list.push(FactRef { fact: f, stated: s });
+        }
+    }
+    let all_open = j.open_absences(view);
+    let open: Vec<String> = if withheld {
+        // Only the absences whose pattern takes nothing from a node selected through the witness.
+        let mut o = vec![];
+        for (i, n) in j.tree.nodes.iter().enumerate() {
+            if let (Node::Absent { closed: false, .. }, false) = (n, taint.selected[i]) {
+                let t = j.text(view, i);
+                let parent = j.tree.nodes.iter().position(|x| matches!(x, Node::Rule { body, .. } if body.contains(&i)));
+                let clean = parent.is_none_or(|p| {
+                    let Node::Rule { rule, body, .. } = &j.tree.nodes[p] else { return true };
+                    let k = body.iter().position(|&c| c == i).unwrap_or(0);
+                    let RLit::Neg(a) = &view.rules[*rule].body[k] else { return true };
+                    !a.args.iter().any(|x| matches!(x, T::Var(v) if taint.hidden(p, *v)))
+                });
+                if clean && !o.contains(&t) {
+                    o.push(t);
+                }
+            }
+        }
+        o
+    } else {
+        all_open.clone()
+    };
+    let expectation = canon.expects.iter().find(|e| e.name() == v.constraint);
+    let message = match expectation {
+        Some(e) => format!(
+            "expectation {}.{} ({}, line {}) does not hold in {}: {}",
+            e.owner,
+            e.index,
+            if e.owner == me { "this contribution".to_string() } else { format!("entry {}", e.owner) },
+            e.item.line,
+            e.cont,
+            e.item.text
+        ),
+        None => {
+            let msg = canon.entries.iter().rev().find_map(|en| en.contrib.messages.get(&v.constraint).filter(|_| en.status.in_view()));
+            let binding: Vec<(String, String)> = match &j.tree.nodes[0] {
+                Node::Rule { rule, .. } if withheld && !proved => {
+                    let vars = &view.rules[*rule].vars;
+                    let mut b: Vec<(String, String)> = vars
+                        .iter()
+                        .enumerate()
+                        .map(|(x, (n, ty))| (n.clone(), if taint.hidden(0, x) { "_".into() } else { view.term(*ty, j.env[0][x]) }))
+                        .collect();
+                    b.sort();
+                    b
+                }
+                _ => j.binding(view, 0),
+            };
+            match msg {
+                Some(m) => binding.iter().fold(m.clone(), |s, (k, x)| s.replace(&format!("{{{k}}}"), x)),
+                None => format!("constraint {} is violated", v.constraint),
+            }
+        }
+    };
+    let wd = j.flags.witness_dependent;
+    let hangs_on = if wd { j.hangs_on(view) } else { vec![] };
+    let mut hints = vec![];
+    if !all_open.is_empty() {
+        hints.push("missing: recording one of the open absences, or a fact that derives it, may resolve this".into());
+    }
+    let justification = if withheld {
+        let unknowns = if hangs_on.is_empty() { "the unknowns".to_string() } else { hangs_on.join(", ") };
+        let text = if proved {
+            format!("justification withheld: the one found under the stored witness would reveal the values it gives {unknowns}; the certificate proves the violation for every value")
+        } else {
+            format!("justification withheld: it holds only under the values the stored witness gives {unknowns}, and its facts would reveal them")
+        };
+        json!({"withheld": true, "hangs_on": hangs_on, "text": text})
+    } else {
+        flat(canon, built, view, &j, me, NODE_LIMIT, &|s| s)
+    };
+    VDiag {
+        continuity: cont.to_string(),
+        constraint: v.constraint.clone(),
+        violation: if proved { j.root(view) } else { shown_root(view, &j, &taint) },
+        message,
+        expectation: expectation.map(|e| e.item.text.clone()),
+        kind: if all_open.is_empty() { "contradiction" } else { "missing" }.into(),
+        assurance: if certificate.is_some() { "proved" } else { "checked" }.into(),
+        unresolved: wd && certificate.is_none(),
+        witness_dependent: wd,
+        hangs_on,
+        withheld,
+        tree: lines(&justification, &mut HashSet::new()),
+        justification,
+        yours,
+        canon: theirs,
+        open_absences: open,
+        bounds: if withheld { vec![] } else { bounds(canon, built, view, &j, me) },
+        certificate,
+        hints,
+    }
+}
+
+/// Text rendering of a diagnostic; `shared` holds the derived atoms already expanded earlier in the same output.
+pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
+    let mut s =
+        format!("  {} in {}: {}\n", if d.expectation.is_some() { "expectation failure" } else { "violation" }, d.continuity, d.violation);
+    s += &format!("    {}\n", d.message);
+    let assurance = if d.unresolved {
+        "checked: unresolved (no witness found within the search budget; not a proof of inconsistency)"
+    } else {
+        &d.assurance
+    };
+    s += &format!(
+        "    kind: {}   assurance: {}   witness_dependent: {}\n",
+        d.kind,
+        assurance,
+        if d.witness_dependent { "yes" } else { "no" }
+    );
+    if !d.hangs_on.is_empty() {
+        s += &format!("    hangs on: {}\n", d.hangs_on.join(", "));
+    }
+    s += "    justification:\n";
+    for l in lines(&d.justification, shared) {
+        s += &format!("    {l}\n");
+    }
+    for (name, fs) in [("your facts", &d.yours), ("canon facts", &d.canon)] {
+        s += &format!("    {name}:{}\n", if fs.is_empty() { " none" } else { "" });
+        for f in fs {
+            s += &format!("      {}    [{}]\n", f.fact, f.stated.join("; "));
+        }
+    }
+    s += &format!("    open absences: {}\n", if d.open_absences.is_empty() { "none".into() } else { d.open_absences.join(", ") });
+    for b in &d.bounds {
+        s += &format!("    bound: {b}\n");
+    }
+    for h in &d.hints {
+        s += &format!("    hint: {h}\n");
+    }
+    if let Some(c) = &d.certificate {
+        s += "    certificate (accepted by the kernel's proof checker):\n";
+        for l in c.lines() {
+            s += &format!("      {l}\n");
+        }
+    }
+    s
+}

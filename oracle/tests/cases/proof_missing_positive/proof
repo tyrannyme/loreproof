@@ -1,0 +1,3 @@
+proof test: q(2).
+1: derive q(2) with X=2.
+qed.

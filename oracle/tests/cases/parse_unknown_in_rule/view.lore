@@ -1,0 +1,1 @@
+pred p(int). pred q(int). unknown ?u:int in [0,1]. p(X) :- q(?u).

@@ -1,0 +1,2 @@
+status error
+error parse proof:2: a proof must have at least one step

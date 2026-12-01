@@ -1,0 +1,3 @@
+pred yes(). pred no().
+yes() :- 1 < 2.
+no() :- 2 < 1.

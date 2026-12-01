@@ -1,0 +1,11 @@
+title: Lys and the novice
+submitter: agent:juno
+role: contributor
+category: subtle-inconsistency
+tests: secrets and faction membership: Lys knows the stair (06) and is sworn since 265; Vey is neither sworn nor Sluicewarden
+tests: the violation rests on negated derived atoms, so it is `missing`, not `contradiction` (sections 5.1 and 12)
+depends: 06
+expect: rejected
+class: A
+violation: oathbreaker(lys_vane,vey_hythe,s_stair,300) kind=missing continuity=trunk
+open-absence: member_at(vey_hythe,carillon,300)

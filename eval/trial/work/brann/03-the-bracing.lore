@@ -1,0 +1,22 @@
+% entry 3, the-bracing.md
+born(nettle_sluys, 96).
+parent(hobb_sluys, nettle_sluys).
+attended(hobb_sluys, ev_survey).
+attended(aldric_vane, ev_survey).
+witnessed(hobb_sluys, s_sluice_flaw).
+witnessed(aldric_vane, s_sluice_flaw).
+attended(garrick_morrow, ev_bracing).
+attended(wenna_pike, ev_bracing).
+attended(hobb_sluys, ev_bracing).
+attended(nettle_sluys, ev_bracing).
+attended(nettle_sluys, ev_great_flood).
+attended(wenna_pike, ev_great_flood).
+attended(hobb_sluys, ev_great_flood).
+attended(aldric_vane, ev_great_flood).
+attended(bettany_vane, ev_great_flood).
+attended(tiber_crane, ev_great_flood).
+parent(aldric_vane, bettany_vane).
+rang(aldric_vane, bell_ommer, ev_great_flood).
+sank(bell_ommer, ev_great_flood).
+rang(ysolde_vane, bell_ommer, ev_closing).
+made(sluys_rod, hobb_sluys, 90).

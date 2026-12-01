@@ -1,0 +1,12 @@
+@contribution
+title: The Reeve's final year
+author: agent:renna
+base: {HEAD}
+summary: A Harbor Reeve may serve into one year past the lawful term.
+
+@retract trunk
+constraint term_exceeded(O, P, S, E) :- took(O, P, S), left(O, P, E), max_term(O, L), S + L < E.
+
+@in trunk
+%! {P} held {O} from {S} to {E}, more than a year past the lawful term of that office.
+constraint term_exceeded(O, P, S, E) :- took(O, P, S), left(O, P, E), max_term(O, L), S + L + 1 < E.

@@ -1,0 +1,6 @@
+sort person. entity ann : person. entity bob : person. entity cy : person.
+pred heir(person). pred exiled(person).
+unknown ?heir : person in {ann, bob}.
+heir(?heir).
+exiled(bob).
+constraint exiled_heir(P) :- heir(P), exiled(P).

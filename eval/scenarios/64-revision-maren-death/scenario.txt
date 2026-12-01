@@ -1,0 +1,27 @@
+title: Maren died young
+submitter: agent:juno
+role: contributor
+category: revision-repair
+tests: a steward-approved revision of a fact that later contributions depend on (01's death year): Maren now keeps the psalter dead until handing it over in 395 (dead_keeper, owned by 02, the most recent owner, so 02 is quarantined); without 02 Ezra never holds the psalter, so 03's reading violates reader_without_book and 03 is quarantined next (a chain of two); 04's expectation that Ezra holds it in 400 fails, so 04 is stale
+tests: repair-plan for each of the three
+depends: 01 02 03 04
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted
+quarantined: @02
+quarantined: @03
+stale: @04
+entry-status: @02 quarantined
+entry-status: @03 quarantined
+entry-status: @04 stale
+entry-status: @01 active
+step: repair-plan @02
+contains: dead_keeper
+contains: made(dunn_psalter,maren_dunn,370)
+contains: died(maren_dunn,385)
+step: repair-plan @03
+contains: reader_without_book(ezra_holm,dunn_psalter,398)
+contains: holder(dunn_psalter,ezra_holm,398)
+step: repair-plan @04
+contains: holder(dunn_psalter,ezra_holm,400)

@@ -1,0 +1,5 @@
+% Facts a blind reviewer extracted from stories/lantern-night.md.
+attuned_by(corin_vell, dace_marrow, 296).
+read(corin_vell, tide_ledger, 298).
+told(corin_vell, ash_vell, s_stair, 299).
+attended(dace_marrow, ev_installation_of_rosamund).

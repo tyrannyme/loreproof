@@ -1,0 +1,12 @@
+@contribution
+title: The toll riots
+author: agent:renna
+base: {HEAD}
+summary: The toll riots of 206 at the Saltgate, which Ida Morrow survived in office.
+
+@supersedes {ENTRY:62}
+
+@in trunk
+entity ev_toll_riot : event.
+happened(ev_toll_riot, saltgate, 206).
+attended(ida_morrow, ev_toll_riot).

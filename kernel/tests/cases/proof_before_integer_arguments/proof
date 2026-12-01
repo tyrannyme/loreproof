@@ -1,0 +1,12 @@
+proof late: violation late_watch(?w).
+  1: fact watch(?w).
+  2: derive violation late_watch(?w) with T = ?w from 1 using before(40, ?w, 1).
+qed.
+proof early: violation early_watch(?w).
+  1: fact watch(?w).
+  2: derive violation early_watch(?w) with T = ?w from 1 using before(?w, 60, 5).
+qed.
+proof early_needs_fact: violation early_watch(?w).
+  1: fact watch(?w).
+  2: derive violation early_watch(?w) with T = ?w from 1 using before(40, ?w, 1).
+qed.

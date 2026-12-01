@@ -1,0 +1,3 @@
+unknown ?a:time in [0,10]. pred at(time). pred p().
+at(?a). before(0,5,2).
+p() :- at(A), A >= 0.

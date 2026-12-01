@@ -1,0 +1,2 @@
+pred p(int). p(1).
+constraint c(X, X) :- p(X).

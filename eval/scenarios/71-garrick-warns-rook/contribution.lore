@@ -1,0 +1,8 @@
+@contribution
+title: Garrick's warning
+author: agent:oskar
+base: {HEAD}
+summary: In 105 Garrick Morrow, warned by Aldric, passes the warning about the Sluice on to Rook Crane.
+
+@in trunk
+told(garrick_morrow, rook_crane, s_sluice_flaw, 105).

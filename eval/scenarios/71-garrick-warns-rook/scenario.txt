@@ -1,0 +1,17 @@
+title: Garrick's warning
+submitter: agent:oskar
+role: contributor
+category: incomplete-knowledge
+tests: a violation resting on the absence of a derived fact that a different dating removes: Garrick learned the flaw from Aldric at ?t_warned in [100, 120] (stored 113), so under the stored witness unexplained_teller(garrick_morrow,s_sluice_flaw,105) holds through the absent knew(garrick_morrow,s_sluice_flaw,105)
+tests: section 5 step 3 (absence of a derived pattern: vary the unknown-bearing facts it depends on): ?t_warned <= 105 removes it; before(?t_survey, ?t_warned, 0) then needs ?t_survey <= 105 as well (it is already 100 after 13), so two unknowns move together
+tests: differs from 13: the unknown sits in a `told` fact, not in the `happened` of a witnessed event, and the repair must move a date that other canon (Aldric's warning to Bettany, the Flood) is ordered against
+expect: accepted
+class: A
+witness: trunk ?t_warned <= 105
+witness: trunk ?t_survey <= 105
+witness: unburnt ?t_warned <= 105
+# section 5.3 (added during the run, newer than the build): no command prints the value the
+# witness gives any unknown. The witness checks above read the head entry's verdict.json, the audit
+# record; `status` must not carry a witness.
+step: status
+lacks: "witness"

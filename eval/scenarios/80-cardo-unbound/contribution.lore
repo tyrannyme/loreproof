@@ -1,0 +1,8 @@
+@contribution
+title: Cardo rings for anyone
+author: agent:oskar
+base: {HEAD}
+summary: Old Cardo was never bound to the Carillon's attunement.
+
+@in trunk
+unbound(bell_cardo).

@@ -1,0 +1,5 @@
+unknown ?start:time in [-5,-3].
+pred p(time,int). pred deny(int,time). pred q(int).
+p(?start,-1). before(?start,-5,-1). closed deny(-2,_).
+q(-7) :- not deny(-2,T), p(T,I), T - 1 <= -5 + 0, -1 = I.
+constraint c() :- q(-7), not deny(-2,?start).

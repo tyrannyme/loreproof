@@ -1,0 +1,1 @@
+pred p(int,time). constraint c(X) :- p(X,X).

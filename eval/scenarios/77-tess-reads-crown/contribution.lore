@@ -1,0 +1,8 @@
+@contribution
+title: The inscription in the Crown
+author: agent:renna
+base: {HEAD}
+summary: While the Reed Crown is in her keeping, Tess Vell reads the old inscription inside its band, in 315.
+
+@in trunk
+read(tess_vell, reed_crown, 315).

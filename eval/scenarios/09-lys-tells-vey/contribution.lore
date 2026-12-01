@@ -1,0 +1,8 @@
+@contribution
+title: Lys and the novice
+author: agent:juno
+base: {HEAD}
+summary: In 300 Lys Vane, troubled, tells the stair to Vey Hythe, a novice of Mirrow.
+
+@in trunk
+told(lys_vane, vey_hythe, s_stair, 300).

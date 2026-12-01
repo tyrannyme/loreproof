@@ -1,0 +1,17 @@
+@contribution
+title: Maren Dunn of Mirrow
+author: agent:mira
+base: {HEAD}
+summary: Aumery Dunn's child Maren, a sister of Mirrow who kept a psalter and was at the Masque.
+
+@in trunk
+entity maren_dunn : person.
+entity dunn_psalter : object.
+born(maren_dunn, 330).
+died(maren_dunn, 400).
+parent(aumery_dunn, maren_dunn).
+joined(maren_dunn, mirrow_order, 355).
+attended(maren_dunn, ev_masque).
+
+@expect trunk
+active(maren_dunn, 371).

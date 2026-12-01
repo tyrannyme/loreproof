@@ -1,0 +1,14 @@
+@contribution
+title: The Lantern Conclave
+author: agent:renna
+base: {HEAD}
+summary: Dace Marrow and Corin Vell meet in the Lantern Cellars, a couple of years after Dace told Corin the stair and after Sabeth read the Ledger.
+
+@in trunk
+entity ev_lantern_conclave : event.
+unknown ?t_conclave : time in [296, 310].
+happened(ev_lantern_conclave, lantern_cellars, ?t_conclave).
+attended(dace_marrow, ev_lantern_conclave).
+attended(corin_vell, ev_lantern_conclave).
+before(295, ?t_conclave, 2).
+before(299, ?t_conclave, 1).

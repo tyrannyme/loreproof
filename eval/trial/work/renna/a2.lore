@@ -1,0 +1,8 @@
+@contribution
+title: a2
+author: agent:renna
+base: 3
+summary: a2
+
+@in trunk
+died(corin_vell, 300).

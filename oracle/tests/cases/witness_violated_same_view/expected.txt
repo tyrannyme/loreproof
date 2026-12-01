@@ -1,0 +1,4 @@
+status violations
+violation blocked(b)
+fact allowed(a)
+fact record(b,0,0)

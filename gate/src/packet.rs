@@ -1,0 +1,247 @@
+//! Material for people: the review packet (system spec 7) and the repair plan (spec 9).
+use crate::authority::Class;
+use crate::canon::{Canon, Status};
+use crate::contrib::{self, Section};
+use crate::pipeline::{self, check_view, open_view, Input, World};
+use crate::prover::Certifier;
+use crate::report;
+use crate::store::Store;
+use loreproof_kernel::syntax::{Lit, Stmt, Term};
+use serde_json::{json, Value};
+use std::collections::{BTreeSet, HashSet};
+
+fn similar(a: &str, b: &str) -> bool {
+    let words = |s: &str| s.split('_').filter(|w| w.len() >= 4).map(str::to_string).collect::<BTreeSet<_>>();
+    if a.contains(b) || b.contains(a) || !words(a).is_disjoint(&words(b)) {
+        return true;
+    }
+    // Edit distance of at most 2.
+    let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d: Vec<usize> = (0..=y.len()).collect();
+    for i in 1..=x.len() {
+        let mut prev = d[0];
+        d[0] = i;
+        for j in 1..=y.len() {
+            let t = d[j];
+            d[j] = (d[j] + 1).min(d[j - 1] + 1).min(prev + usize::from(x[i - 1] != y[j - 1]));
+            prev = t;
+        }
+    }
+    d[y.len()] <= 2
+}
+
+/// `review-packet ID`.
+pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value), String> {
+    let meta = store.read_meta(id)?;
+    let file = store.pending_dir().join(id).join("contribution.lore");
+    let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
+    let c = contrib::parse("contribution.lore", &bytes).map_err(|e| e.to_string())?;
+    let arts = crate::store::read_artifacts(&c, &file)?;
+    let out = pipeline::run(
+        world,
+        Input {
+            contrib: &c,
+            author: &meta.author,
+            approvals: &meta.approvals,
+            artifacts: arts.into_iter().map(|a| a.0).collect(),
+            replay: None,
+        },
+    );
+    let mut s = format!(
+        "review packet {id}: \"{}\" by {} (state {}, submitted at head {}, current head {})\n",
+        meta.title,
+        meta.author,
+        meta.state,
+        meta.submitted_at_head,
+        world.canon.head()
+    );
+    s += &format!("class {} now: {}\n", out.class.word(), out.class.needs());
+    s += &format!("verification against the current head: {:?}\n", out.decision);
+    for cls in [Class::C, Class::B, Class::A] {
+        let rs: Vec<_> = out.class_reasons.iter().filter(|r| r.class == cls).collect();
+        if !rs.is_empty() {
+            s += &format!("class {} statements:\n", cls.word());
+            for r in rs {
+                s += &format!("  line {}: {}    [{}]\n", r.line, r.statement, r.reason);
+            }
+        }
+    }
+    // The canon before it.
+    let (built, view, w) = open_view(world, "trunk", false)?;
+    let (model, _) = check_view(world, &built, &view, &w)?;
+    let mut preds_j = vec![];
+    let mut cons_j = vec![];
+    let mut clos_j = vec![];
+    for sec in &c.sections {
+        let Section::In { cont, stmts, .. } = sec else { continue };
+        for src in stmts {
+            match &src.stmt {
+                Stmt::Pred(p, cols, _) if view.pred(p).is_none() => {
+                    let sig = cols.join(",");
+                    let alike: Vec<String> = view
+                        .preds
+                        .iter()
+                        .filter(|q| !q.constraint && q.name != "before")
+                        .filter(|q| {
+                            let qs: Vec<String> = q.cols.iter().map(|t| match t {
+                                loreproof_kernel::check::Ty::Sort(k) => view.sorts[*k].clone(),
+                                loreproof_kernel::check::Ty::Int => "int".into(),
+                                loreproof_kernel::check::Ty::Time => "time".into(),
+                            }).collect();
+                            qs.join(",") == sig || similar(&q.name, p)
+                        })
+                        .map(|q| {
+                            let constrained = view.rules.iter().any(|r| view.preds[r.head.pred].constraint && r.body.iter().any(|l| matches!(l, loreproof_kernel::check::RLit::Pos(a) | loreproof_kernel::check::RLit::Neg(a) if a.pred == view.pred(&q.name).unwrap_or(usize::MAX))));
+                            format!("{}{}", q.name, if constrained { " (constrained)" } else { "" })
+                        })
+                        .collect();
+                    s += &format!(
+                        "new predicate {p}({sig}): existing predicates of the same signature or a similar name: {}\n",
+                        if alike.is_empty() { "none".into() } else { alike.join(", ") }
+                    );
+                    preds_j.push(json!({"predicate": p, "signature": sig, "alike": alike}));
+                }
+                Stmt::Constraint(name, _, body) => {
+                    let mentioned: BTreeSet<String> =
+                        body.iter().filter_map(|l| if let Lit::Pos(a) | Lit::Neg(a) = l { Some(a.pred.clone()) } else { None }).collect();
+                    let touched: usize = mentioned.iter().map(|p| model.facts(p).len()).sum();
+                    s += &format!(
+                        "new constraint {name}: mentions {}; {touched} current facts of those predicates in trunk\n",
+                        mentioned.iter().cloned().collect::<Vec<_>>().join(", ")
+                    );
+                    cons_j.push(json!({"constraint": name, "mentions": mentioned, "facts_touched": touched}));
+                }
+                Stmt::Closed(pat) => {
+                    // The facts it would freeze, in the canon as it would be with this contribution.
+                    let mut cand: Canon = world.canon.clone();
+                    let _ = cand.apply(world.canon.head() + 1, &meta.author, &c);
+                    let w2 = World { canon: cand, derived: world.derived.clone() };
+                    let cv = match open_view(&w2, cont, false) {
+                        Ok((_, v, _)) => v,
+                        Err(_) => view.clone(),
+                    };
+                    let frozen: Vec<String> = cv
+                        .facts
+                        .iter()
+                        .filter(|f| cv.preds[f.pred].name == pat.pred)
+                        .map(|f| cv.atom(f))
+                        .filter(|f| {
+                            let args = f.split_once('(').map_or("", |x| x.1).trim_end_matches(')').split(',');
+                            args.zip(&pat.args).all(|(x, t)| matches!(t, Term::Any) || t.to_string() == x || x.starts_with('?'))
+                        })
+                        .collect();
+                    s += &format!("closure {} in {cont} would freeze {} fact(s) as the complete list:\n", src.text, frozen.len());
+                    for f in frozen.iter().take(30) {
+                        s += &format!("  {f}\n");
+                    }
+                    clos_j.push(json!({"closure": src.text, "continuity": cont, "frozen": frozen}));
+                }
+                _ => {}
+            }
+        }
+    }
+    for q in &out.quarantined {
+        s += &format!("would quarantine entry {} ({}): {}\n", q.entry, q.continuity, q.reason);
+    }
+    for st in &out.stale {
+        s += &format!("would make entry {} stale ({}): {}\n", st.entry, st.continuity, st.reason);
+    }
+    for nw in &out.narrowing {
+        s += &format!("narrows sealed {} in {}: {:?} -> {:?}\n", nw.unknown, nw.continuity, nw.before, nw.after);
+    }
+    let mut shared = HashSet::new();
+    for v in &out.violations {
+        s += &report::render(v, &mut shared);
+    }
+    for p in out.problems.iter().map(|p| &p.message).chain(&out.notes) {
+        s += &format!("note: {p}\n");
+    }
+    s += "a steward's approval is an attested judgement and is recorded as such\n";
+    let j = json!({"id": id, "meta": meta, "outcome": out, "new_predicates": preds_j, "new_constraints": cons_j, "closures": clos_j});
+    Ok((s, j))
+}
+
+/// `repair-plan N`.
+pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
+    if n == 0 || n > world.canon.head() {
+        return Err(format!("entry {n} does not exist"));
+    }
+    let status = world.canon.status(n);
+    let mut s = format!("repair plan for entry {n} \"{}\" ({})\n", world.canon.entry(n).contrib.title, status.word());
+    let mut items = vec![];
+    let mut shared = HashSet::new();
+    match status {
+        Status::Active | Status::Superseded => {
+            s += "nothing to repair\n";
+            return Ok((s, json!({"entry": n, "status": status, "items": items})));
+        }
+        Status::Stale => {
+            for e in world.derived.expectations.iter().filter(|e| e.entry == n && !e.holds) {
+                let (built, view, w) = open_view(world, &e.continuity, true)?;
+                let (model, vs) = check_view(world, &built, &view, &w)?;
+                let cert = Certifier::new(&view);
+                let name = format!("expect_{n}_{}", e.index);
+                match vs.iter().find(|v| v.constraint == name) {
+                    Some(v) => {
+                        let mut d = report::diagnose(&world.canon, &e.continuity, &built, &model, &cert, v, n);
+                        let exp = world.canon.expects.iter().find(|x| x.owner == n && x.index == e.index);
+                        if let Some(x) = exp.filter(|x| !x.item.neg) {
+                            d.hints.extend(crate::query::why_not_lines(&world.canon, &built, &view, &x.item.atom.to_string()));
+                        }
+                        s += &report::render(&d, &mut shared);
+                        items.push(serde_json::to_value(&d).unwrap_or_default());
+                    }
+                    None => {
+                        s += &format!("  expectation {n}.{} {}: {}\n", e.index, e.expectation, e.note);
+                        items.push(json!({"expectation": e.expectation, "note": e.note}));
+                    }
+                }
+            }
+            for r in world.derived.claims.iter().filter(|r| r.entry == n && r.declared_in == r.continuity && !r.standing_holds) {
+                s += &format!("  claim set {} is declared {} but its statuses are:\n", r.claim_set, r.standing.word());
+                for f in &r.facts {
+                    s += &format!("    {}  {}  [{}]\n", f.fact, f.status, f.note);
+                }
+                items.push(serde_json::to_value(r).unwrap_or_default());
+            }
+            for r in world.derived.reasons_of(n).iter().filter(|r| r.contains("stored proof")) {
+                s += &format!("  {r}\n");
+                items.push(json!({"proof": r}));
+            }
+        }
+        Status::Quarantined => {
+            let mut canon: Canon = world.canon.clone();
+            canon.entries[n as usize - 1].status = Status::Active;
+            let w2 = World { canon, derived: world.derived.clone() };
+            let conts: BTreeSet<String> = w2.canon.stmts.iter().filter(|x| x.owner == n).map(|x| x.cont.clone()).collect();
+            for cont in conts {
+                for c2 in w2.canon.descendants(&cont) {
+                    match open_view(&w2, &c2, true) {
+                        Ok((built, view, w)) => {
+                            let (model, vs) = check_view(&w2, &built, &view, &w)?;
+                            let cert = Certifier::new(&view);
+                            for v in vs
+                                .iter()
+                                .filter(|v| !v.constraint.starts_with("expect_") || v.constraint.starts_with(&format!("expect_{n}_")))
+                            {
+                                let d = report::diagnose(&w2.canon, &c2, &built, &model, &cert, v, n);
+                                if (d.yours.is_empty() && !d.withheld) && d.expectation.is_none() {
+                                    continue;
+                                }
+                                s += &report::render(&d, &mut shared);
+                                items.push(serde_json::to_value(&d).unwrap_or_default());
+                            }
+                        }
+                        Err(e) => {
+                            s += &format!("  in {c2}, restoring it does not even load: {e}\n");
+                            items.push(json!({"continuity": c2, "error": e}));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    s += "mechanical repair (a new witness, or a new proof for an expectation that still holds) is done automatically on every accepted contribution;\n";
+    s += &format!("anything that changes asserted content needs a new contribution with @supersedes {n}, which goes through the gate like any other\n");
+    Ok((s, json!({"entry": n, "status": status, "items": items})))
+}

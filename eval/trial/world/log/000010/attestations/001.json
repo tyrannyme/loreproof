@@ -1,0 +1,54 @@
+{
+  "artifact": "sabeth.md",
+  "artifact_sha256": "031f6fb30cdd2e15988ac841f48524e194006cbf57082f0f02ceb1a174ed2183",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 10,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "took(harbor_reeve,sabeth_morrow,310).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "holder(salt_seal,sabeth_morrow,310).",
+      "note": "holder(salt_seal,sabeth_morrow,310). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "died(sabeth_morrow,335).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "left(harbor_reeve,sabeth_morrow,335).",
+      "note": "adding it violates term_exceeded(harbor_reeve,sabeth_morrow,296,335)",
+      "result": "conflicting",
+      "status_in_canon": "refuted"
+    },
+    {
+      "fact": "in_office(harbor_reeve,sabeth_morrow,330).",
+      "note": "in_office(harbor_reeve,sabeth_morrow,330). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "took(harbor_reeve,conrad_morrow,330).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "member_at(sabeth_morrow,salt_compact,310).",
+      "note": "member_at(sabeth_morrow,salt_compact,310). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

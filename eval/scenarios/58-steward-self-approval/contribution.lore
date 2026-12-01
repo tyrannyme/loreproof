@@ -1,0 +1,8 @@
+@contribution
+title: Only Halcyon told
+author: steward:brann
+base: {HEAD}
+summary: The telling of Wren's parentage is completely recorded.
+
+@in trunk
+closed told(_, _, s_wren_parent, _).

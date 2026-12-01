@@ -1,0 +1,9 @@
+title: The Lantern copy of the Ledger
+submitter: agent:quill
+role: contributor
+category: incomplete-knowledge
+tests: no possible dating at all: copy >= 206+5 = 211, founding >= copy+6 >= 217, but canon bounds the founding ?t_lantern to [195, 215]; a negative cycle through a new and an existing unknown
+tests: section 5 step 2: report the cycle as a proved contradiction of before_violated with a certificate
+expect: rejected
+class: A
+constraint: before_violated kind=contradiction assurance=proved

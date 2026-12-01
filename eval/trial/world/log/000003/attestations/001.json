@@ -1,0 +1,138 @@
+{
+  "artifact": "the-bracing.md",
+  "artifact_sha256": "5e210ad4e4422322c1802f044cf0e352937d981a41eaf6de085a5d5ccd06961e",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 3,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "born(nettle_sluys,96).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "parent(hobb_sluys,nettle_sluys).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(hobb_sluys,ev_survey).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(aldric_vane,ev_survey).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "witnessed(hobb_sluys,s_sluice_flaw).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "witnessed(aldric_vane,s_sluice_flaw).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(garrick_morrow,ev_bracing).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(wenna_pike,ev_bracing).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(hobb_sluys,ev_bracing).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(nettle_sluys,ev_bracing).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(nettle_sluys,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(wenna_pike,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(hobb_sluys,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(aldric_vane,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(bettany_vane,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(tiber_crane,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "parent(aldric_vane,bettany_vane).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(aldric_vane,bell_ommer,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "sank(bell_ommer,ev_great_flood).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(ysolde_vane,bell_ommer,ev_closing).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "made(sluys_rod,hobb_sluys,90).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

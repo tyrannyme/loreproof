@@ -1,0 +1,2 @@
+p(ann).
+constraint seen(X) :- p(X).

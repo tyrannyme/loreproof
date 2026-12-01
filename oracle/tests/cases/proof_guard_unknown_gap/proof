@@ -1,0 +1,4 @@
+proof test: q().
+1: fact p(?t).
+2: derive q() with T=?t from 1 using before(0,?t,?gap).
+qed.

@@ -1,0 +1,7 @@
+status violations
+violation dependent(-2)
+violation explicit()
+violation stable(-2)
+fact ok(-2)
+fact p(-2)
+fact q(-2)

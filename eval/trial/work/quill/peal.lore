@@ -1,0 +1,39 @@
+@contribution
+title: The Lighterman's Peal
+author: agent:quill
+base: 1
+summary: In the unburnt branch, some years after 301, a Carillon novice and a Saltgate lighterman ring the Lighterman's Peal at the standing Spire before Archcantor Anselm Crane and Sluicewarden Rosamund Vane.
+
+@in unburnt
+entity pernel_ashby : person.
+entity joss_tallow : person.
+entity ev_lightermans_peal : event.
+unknown ?t_peal : time in [312, 318].
+born(pernel_ashby, 296).
+born(joss_tallow, 288).
+joined(pernel_ashby, carillon, 307).
+attuned_by(pernel_ashby, anselm_crane, 311).
+joined(joss_tallow, salt_compact, 306).
+happened(ev_lightermans_peal, carillon_spire, ?t_peal).
+attended(anselm_crane, ev_lightermans_peal).
+attended(rosamund_vane, ev_lightermans_peal).
+attended(pernel_ashby, ev_lightermans_peal).
+attended(joss_tallow, ev_lightermans_peal).
+rang(pernel_ashby, bell_tamsin, ev_lightermans_peal).
+rang(joss_tallow, bell_brisk, ev_lightermans_peal).
+
+@expect unburnt
+not happened(ev_burning, _, _).
+in_office(archcantor, anselm_crane, ?t_peal).
+in_office(sluicewarden, rosamund_vane, ?t_peal).
+holder(clapper_of_ommer, anselm_crane, ?t_peal).
+holder(sluice_key, rosamund_vane, ?t_peal).
+may_ring(pernel_ashby, ?t_peal).
+member_at(pernel_ashby, carillon, ?t_peal).
+member_at(joss_tallow, salt_compact, ?t_peal).
+passed(clapper_of_ommer, jory_astel, anselm_crane, 270).
+took(archcantor, anselm_crane, 270).
+office_seat(archcantor, carillon_spire).
+born(anselm_crane, 228).
+
+@artifact peal.md stance narration

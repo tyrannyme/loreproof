@@ -1,0 +1,30 @@
+{
+  "artifact": "key.md",
+  "artifact_sha256": "bf6a641dd842ec87ba0dd3e9ccea744804073dac545f17fd6e1b19ce5799cec9",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 15,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "made(sluice_key,pim_sluys,405).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "holder(sluice_key,pim_sluys,412).",
+      "note": "holder(sluice_key,pim_sluys,412). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(sluice_key,wren_vane,412).",
+      "note": "holder(sluice_key,wren_vane,412). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

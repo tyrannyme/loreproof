@@ -1,0 +1,4 @@
+sort s. entity a:s. entity b:s. entity c:s.
+unknown ?a:s in {a,b}. unknown ?b:s in {c}. unknown ?c:s in {b,c}.
+pred at(s,s,s). at(?a,?b,?c). pred p().
+p() :- at(X,Y,Z), X < Y.

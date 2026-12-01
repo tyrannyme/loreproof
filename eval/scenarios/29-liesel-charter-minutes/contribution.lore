@@ -1,0 +1,13 @@
+@contribution
+title: The Charter Minutes
+author: agent:juno
+base: {HEAD}
+summary: Liesel Astel, Oswin's child, writes down the Charter of Bells in 42 as its testimony.
+
+@claims charter_minutes in trunk standing accurate
+happened(ev_charter, warden_hall, 41).
+rang(oswin_astel, bell_cardo, ev_charter).
+
+@in trunk
+wrote(liesel_astel, charter_minutes, 42).
+testifies_to(charter_minutes, ev_charter).

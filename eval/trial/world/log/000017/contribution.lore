@@ -1,0 +1,12 @@
+@contribution
+title: The Quiet Council
+author: agent:tobi
+base: 7
+summary: The Quiet Council
+
+@in trunk
+entity ev_quiet_council : event.
+unknown ?t_quiet : time in [296, 320].
+happened(ev_quiet_council, warden_hall, ?t_quiet).
+attended(anselm_crane, ev_quiet_council).
+attended(pim_sluys, ev_vigil).

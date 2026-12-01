@@ -1,0 +1,6 @@
+{
+  "status": "error",
+  "errors": [{"code": "resource", "message": "view.lore:3: work budget exceeded"}],
+  "violations": [],
+  "facts": []
+}

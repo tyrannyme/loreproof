@@ -1,0 +1,5 @@
+pred go(). go().
+unknown ?a : time in [0, 100]. unknown ?b : time in [0, 100]. unknown ?g : int in [1, 5].
+before(?a, ?b, ?g). before(?a, ?b, 0).
+constraint ordered() :- go(), ?a < ?b.
+constraint weak() :- go(), ?a <= ?b.

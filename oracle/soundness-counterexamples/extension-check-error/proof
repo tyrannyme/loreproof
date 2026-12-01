@@ -1,0 +1,3 @@
+proof generated: p(0).
+1: fact p(0).
+qed.

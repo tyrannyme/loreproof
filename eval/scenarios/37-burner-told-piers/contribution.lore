@@ -1,0 +1,8 @@
+@contribution
+title: The burner's confession to the Warden
+author: agent:mira
+base: {HEAD}
+summary: In 296, whoever would later burn the Spire spoke the stair aloud to Sluicewarden Piers Vane.
+
+@in trunk
+told(?burner, piers_vane, s_stair, 296).

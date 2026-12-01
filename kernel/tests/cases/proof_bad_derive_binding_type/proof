@@ -1,0 +1,6 @@
+proof anc: ancestor(ann, cy).
+  1: fact parent(ann, bob).
+  2: fact parent(bob, cy).
+  3: derive ancestor(bob, cy) with A = bob, D = rome from 2.
+  4: derive ancestor(ann, cy) with A = ann, D = cy, X = bob from 1, 3.
+qed.

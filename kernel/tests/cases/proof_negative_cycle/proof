@@ -1,0 +1,8 @@
+proof contradiction: violation impossible(1000).
+  1: fact alarm(1000).
+  2: derive violation impossible(1000) with T = 1000 from 1 using before(?a, ?b, 5), before(?b, ?a, 5).
+qed.
+proof half: violation impossible(1000).
+  1: fact alarm(1000).
+  2: derive violation impossible(1000) with T = 1000 from 1 using before(?a, ?b, 5).
+qed.

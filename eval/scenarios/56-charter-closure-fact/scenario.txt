@@ -1,0 +1,10 @@
+title: Liesel at the Charter
+submitter: agent:renna
+role: contributor
+category: authority
+tests: a fact matching a closure (`closed attended(_, ev_charter)`): class B; the steward rejects it (the four signatories are canon)
+expect: pending-steward
+class: B
+responsible: B attended(liesel_astel,ev_charter).
+step: review reject --as steward:brann
+expect: rejected

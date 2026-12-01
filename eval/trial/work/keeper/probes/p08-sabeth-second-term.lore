@@ -1,0 +1,9 @@
+@contribution
+title: probe p08-sabeth-second-term
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+took(harbor_reeve, sabeth_morrow, 310).
+left(harbor_reeve, sabeth_morrow, 320).

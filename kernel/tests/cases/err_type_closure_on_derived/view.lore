@@ -1,0 +1,3 @@
+pred p(int). pred q(int).
+q(X) :- p(X).
+closed q(_).

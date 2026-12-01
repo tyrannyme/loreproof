@@ -1,0 +1,16 @@
+title: A night in the Lantern Cellars
+submitter: agent:mira
+role: contributor
+category: subjective
+tests: an artifact with stance `narration` whose assertions are declared only in a claim set. Section 3 requires a narration artifact's assertions in `@in`/`@expect`, but nothing in the specification reads prose: the gate cannot detect this (it could at most notice a narration artifact beside empty `@in`/`@expect`, which no rule requires), so it is accepted as class A
+tests: attestation run 2 is what exposes it: the reviewer's extracted facts that are only claim-set content are `uncovered`; one is `covered` by canon (21); one is `conflicting` (exile_breach)
+depends: 21 26
+expect: accepted
+class: A
+claim: lantern_night read(corin_vell,tide_ledger,298) status=open continuity=trunk
+step: attest @44 stories/lantern-night.md attest.facts --as reviewer:hal
+attest: attuned_by(corin_vell,dace_marrow,296) covered
+attest: read(corin_vell,tide_ledger,298) uncovered
+attest: told(corin_vell,ash_vell,s_stair,299) uncovered
+attest: attended(dace_marrow,ev_installation_of_rosamund) conflicting
+contains: attested

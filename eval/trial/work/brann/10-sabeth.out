@@ -1,0 +1,9 @@
+attestation of entry 10, artifact sabeth.md (narration), by reviewer:brann, against trunk at head 25
+  took(harbor_reeve,sabeth_morrow,310).  covered    [stated in canon]
+  holder(salt_seal,sabeth_morrow,310).  uncovered    [holder(salt_seal,sabeth_morrow,310). does not fit the vocabulary as a base fact]
+  died(sabeth_morrow,335).  covered    [stated in canon]
+  left(harbor_reeve,sabeth_morrow,335).  conflicting    [adding it violates term_exceeded(harbor_reeve,sabeth_morrow,296,335)]
+  in_office(harbor_reeve,sabeth_morrow,330).  uncovered    [in_office(harbor_reeve,sabeth_morrow,330). does not fit the vocabulary as a base fact]
+  took(harbor_reeve,conrad_morrow,330).  covered    [stated in canon]
+  member_at(sabeth_morrow,salt_compact,310).  uncovered    [member_at(sabeth_morrow,salt_compact,310). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

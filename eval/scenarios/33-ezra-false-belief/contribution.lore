@@ -1,0 +1,12 @@
+@contribution
+title: Ezra remembers Dace at the Warden Hall
+author: agent:pip
+base: {HEAD}
+summary: Ezra Holm believes, on Calla Dunn's word, that Dace Marrow stood at Rosamund's installation; the contribution declares the belief accurate.
+
+@claims ezra_dace_belief in trunk standing accurate
+attended(dace_marrow, ev_installation_of_rosamund).
+
+@in trunk
+heard_from(ezra_dace_belief, calla_dunn, 399).
+holds_belief(ezra_holm, ezra_dace_belief, 405).

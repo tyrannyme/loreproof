@@ -1,0 +1,10 @@
+@contribution
+title: Talia Morrow, Harbor Reeve
+author: agent:oskar
+base: {HEAD}
+summary: Talia Morrow is sworn to the Salt Compact in 370 and serves as Harbor Reeve from 385 to 397.
+
+@in trunk
+joined(talia_morrow, salt_compact, 370).
+took(harbor_reeve, talia_morrow, 385).
+left(harbor_reeve, talia_morrow, 397).

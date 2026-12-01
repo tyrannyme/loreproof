@@ -1,0 +1,124 @@
+{
+  "entry": 9,
+  "title": "The Pim Tally",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "The Pim Tally",
+  "content_sha256": "e7e4c704a9f0227d2a79715b08030782b4b2bcbc37208c533e884bb37c32cd9a",
+  "previous_chain_sha256": "ffcc24a3160149fb139dc943f090968189b1474112053153cd316542fddaf790",
+  "chain_sha256": "3a111a0d790a7763b97bc5ab76c52e6c07badd3f6625bec245f861a505885e5a",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity pim_tally : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "records(pim_tally,s_deep_chord).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "made(pim_tally,pim_sluys,405).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "read(pim_sluys,pim_tally,406).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 9,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "knew(pim_sluys,s_deep_chord,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_9_1: knew(pim_sluys,s_deep_chord,412).\n  1: fact read(pim_sluys,pim_tally,406).\n  2: fact records(pim_tally,s_deep_chord).\n  3: derive learned(pim_sluys,s_deep_chord,406) with P = pim_sluys, S = s_deep_chord, T = 406, O = pim_tally from 1, 2.\n  4: fact attended(aurel_astel,ev_vigil).\n  5: fact happened(ev_vigil,the_sluice,412).\n  6: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 4, 5.\n  7: derive moment(412) with T = 412 from 6.\n  8: derive knew(pim_sluys,s_deep_chord,412) with P = pim_sluys, S = s_deep_chord, T = 412, L = 406 from 3, 7.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "tally.md",
+      "stance": "narration",
+      "sha256": "84d4539500ef276711016fe738bd92ca23ebdf4830f362eac6d0917c638973ee"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

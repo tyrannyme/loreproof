@@ -1,0 +1,8 @@
+title: Ezra reads the Psalter
+submitter: agent:pip
+role: contributor
+category: valid-extension
+tests: reading an object one holds, relying on another contributor's handover (02)
+depends: 02
+expect: accepted
+class: A

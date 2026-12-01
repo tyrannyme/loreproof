@@ -1,0 +1,39 @@
+REJECTED "p1" (verified against head 7)
+written against 3, verified against the current head 7
+violations:
+  violation in trunk: exile_breach(dace_marrow,ev_burning)
+    dace_marrow, exiled for life, is recorded at ev_burning inside Ondermere.
+    kind: contradiction   assurance: proved   witness_dependent: yes
+    hangs on: ?burner
+    justification:
+      exile_breach(dace_marrow,ev_burning)    [constraint at entry 1 line 181]
+        attended(dace_marrow,ev_burning)    [fact: this contribution, line 8]
+        happened(ev_burning,carillon_spire,301)    [fact: entry 1 line 933]
+        within(carillon_spire,ondermere)    [fact: entry 1 line 233]
+        in_exile(dace_marrow,301)    [rule at entry 1 line 131]
+          exiled(dace_marrow,isle_orm,299)    [fact: entry 1 line 930]
+          moment(301)    [rule at entry 1 line 117]
+            active(?burner,301)    [rule at entry 1 line 105]
+              culprit(ev_burning,?burner)    [fact: entry 1 line 941; witness-dependent]
+              happened(ev_burning,carillon_spire,301)    [fact: entry 1 line 933]
+          299 < 301    [guard]
+    your facts:
+      attended(dace_marrow,ev_burning)    [this contribution, line 8]
+    canon facts:
+      happened(ev_burning,carillon_spire,301)    [entry 1 line 933]
+      within(carillon_spire,ondermere)    [entry 1 line 233]
+      exiled(dace_marrow,isle_orm,299)    [entry 1 line 930]
+      culprit(ev_burning,?burner)    [entry 1 line 941]
+    open absences: none
+    certificate (accepted by the kernel's proof checker):
+      proof contradiction: violation exile_breach(dace_marrow,ev_burning).
+        1: fact attended(dace_marrow,ev_burning).
+        2: fact happened(ev_burning,carillon_spire,301).
+        3: fact within(carillon_spire,ondermere).
+        4: fact exiled(dace_marrow,isle_orm,299).
+        5: fact attended(anselm_crane,ev_burning).
+        6: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 5, 2.
+        7: derive moment(301) with T = 301 from 6.
+        8: derive in_exile(dace_marrow,301) with P = dace_marrow, T = 301, X = 299 from 4, 7.
+        9: derive violation exile_breach(dace_marrow,ev_burning) with P = dace_marrow, E = ev_burning, L = carillon_spire, T = 301 from 1, 2, 3, 8.
+      qed.

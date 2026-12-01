@@ -1,0 +1,6 @@
+% entry 25, scroll.md
+made(stair_scroll, hale_sluys, 150).
+records(stair_scroll, s_stair).
+read(hale_sluys, stair_scroll, 150).
+knew(hale_sluys, s_stair, 150).
+happened(ev_raising_of_spire, carillon_spire, 205).

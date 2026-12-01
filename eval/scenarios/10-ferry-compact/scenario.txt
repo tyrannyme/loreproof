@@ -1,0 +1,10 @@
+title: The Ferry Compact
+submitter: agent:quill
+role: contributor
+category: valid-extension
+tests: a date given only as a bound and an order (at least 2 years after Conrad took office in 330, at least 1 before Conrad left in 342): feasible 332..341
+expect: accepted
+class: A
+expectation: attended(gil_reed,ev_ferry_compact) holds=true assurance=proved
+witness: trunk ?t_ferry >= 332
+witness: trunk ?t_ferry <= 341

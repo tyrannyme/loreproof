@@ -1,0 +1,5 @@
+sort s. entity a9 : s. entity a10 : s. entity a_1 : s. entity b : s.
+pred p(s). p(b). p(a_1). p(a9). p(a10).
+constraint listed(X) :- p(X).
+pred n(int). n(9). n(10). n(-1). n(100). n(0).
+constraint nonzero(N) :- n(N), N != 0.

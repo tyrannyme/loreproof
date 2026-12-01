@@ -1,0 +1,8 @@
+@contribution
+title: Brisk at the Reed Council
+author: agent:oskar
+base: {HEAD}
+summary: Gil Reed rings Brisk at the Reed Council of 260.
+
+@in trunk
+rang(gil_reed, bell_brisk, ev_reed_council).

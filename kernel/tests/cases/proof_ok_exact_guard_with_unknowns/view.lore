@@ -1,0 +1,12 @@
+sort person. entity ann : person. entity bob : person. entity cy : person.
+pred parent(person, person). pred anc(person, person). pred knight(person). pred exile(person). pred n(int).
+unknown ?t : time in [0, 10]. unknown ?w : person in {bob, cy}.
+parent(ann, bob). parent(bob, cy). knight(cy). n(9223372036854775807).
+closed exile(_).
+anc(A, D) :- parent(A, D).
+anc(A, D) :- parent(A, X), anc(X, D).
+constraint knight_unexiled(P) :- knight(P), not exile(P).
+constraint big(N) :- n(N), N + 1 > 0.
+constraint exact(P) :- knight(P), ?t + 9223372036854775807 > ?t - 1.
+constraint not_ann(P) :- knight(P), P != ann.
+constraint w_not_ann() :- knight(cy), ?w != ann.

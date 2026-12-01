@@ -1,0 +1,144 @@
+{
+  "artifact": "the-salt-seal.md",
+  "artifact_sha256": "d6ccd52ba2bb164099d7931fcb93d44bee736ee23b80e50f50c976cfb3127701",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 2,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "took(harbor_reeve,conrad_morrow,330).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "left(harbor_reeve,conrad_morrow,342).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "took(harbor_reeve,bastian_morrow,342).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "happened(ev_salt_handover,saltgate,342).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(conrad_morrow,ev_salt_handover).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(bastian_morrow,ev_salt_handover).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(nan_sluys,ev_salt_handover).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(edric_vane,ev_salt_handover).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(nan_sluys,bell_brisk,ev_salt_handover).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "made(salt_seal,conrad_morrow,330).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "passed(salt_seal,conrad_morrow,bastian_morrow,342).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(nan_sluys,salt_compact,322).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "parent(conrad_morrow,bastian_morrow).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "of_house(bastian_morrow,morrow).",
+      "note": "names morrow, which this continuity's canon does not have",
+      "result": "uncovered",
+      "status_in_canon": "alleged"
+    },
+    {
+      "fact": "born(bastian_morrow,316).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(bastian_morrow,salt_compact,336).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "in_office(sluicewarden,edric_vane,342).",
+      "note": "in_office(sluicewarden,edric_vane,342). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(sluice_key,edric_vane,342).",
+      "note": "holder(sluice_key,edric_vane,342). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(tide_ledger,conrad_morrow,342).",
+      "note": "holder(tide_ledger,conrad_morrow,342). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "passed(tide_ledger,conrad_morrow,talia_morrow,365).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "died(conrad_morrow,365).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "unbound(bell_brisk).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

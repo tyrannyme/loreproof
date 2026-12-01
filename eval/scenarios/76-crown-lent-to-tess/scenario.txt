@@ -1,0 +1,10 @@
+title: The Crown in Tess's keeping
+submitter: agent:pip
+role: contributor
+category: revision-repair
+tests: a valid custody round trip (Gil 300 -> Tess 310 -> Gil 325 -> Tamas 350) that breaks 75's `checked` expectation: in 322 Tess, not Gil, holds the Crown. Expectations are soft (section 8): accepted, 75 stale
+depends: 75
+expect: accepted
+class: A
+stale: @75
+entry-status: @75 stale

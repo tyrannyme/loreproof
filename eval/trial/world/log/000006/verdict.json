@@ -1,0 +1,288 @@
+{
+  "entry": 6,
+  "title": "The Lighterman's Peal",
+  "author": "agent:quill",
+  "base": 1,
+  "summary": "In the unburnt branch, some years after 301, a Carillon novice and a Saltgate lighterman ring the Lighterman's Peal at the standing Spire before Archcantor Anselm Crane and Sluicewarden Rosamund Vane.",
+  "content_sha256": "67aed0c1d40c112e51af2177e87c7dcc2944b6a691ce6bbbd782bd7c995da77e",
+  "previous_chain_sha256": "55278a4e2d7593fe9412d67153a55a58bf6878f75a2c0c01550d8dd5527ac4fa",
+  "chain_sha256": "dab2619ea1b7546de80a6d5b6048f9a820766df527f312f9ebc86bcd0b54a9ea",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity pernel_ashby : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "entity joss_tallow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "entity ev_lightermans_peal : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "unknown ?t_peal : time in [312,318].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "born(pernel_ashby,296).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 13,
+      "statement": "born(joss_tallow,288).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "joined(pernel_ashby,carillon,307).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 15,
+      "statement": "attuned_by(pernel_ashby,anselm_crane,311).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 16,
+      "statement": "joined(joss_tallow,salt_compact,306).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 17,
+      "statement": "happened(ev_lightermans_peal,carillon_spire,?t_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 18,
+      "statement": "attended(anselm_crane,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 19,
+      "statement": "attended(rosamund_vane,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 20,
+      "statement": "attended(pernel_ashby,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 21,
+      "statement": "attended(joss_tallow,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 22,
+      "statement": "rang(pernel_ashby,bell_tamsin,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 23,
+      "statement": "rang(joss_tallow,bell_brisk,ev_lightermans_peal).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 6,
+      "index": 1,
+      "continuity": "unburnt",
+      "expectation": "not happened(ev_burning,_,_).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 2,
+      "continuity": "unburnt",
+      "expectation": "in_office(archcantor,anselm_crane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 3,
+      "continuity": "unburnt",
+      "expectation": "in_office(sluicewarden,rosamund_vane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 4,
+      "continuity": "unburnt",
+      "expectation": "holder(clapper_of_ommer,anselm_crane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 5,
+      "continuity": "unburnt",
+      "expectation": "holder(sluice_key,rosamund_vane,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 6,
+      "continuity": "unburnt",
+      "expectation": "may_ring(pernel_ashby,?t_peal).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_6: may_ring(pernel_ashby,?t_peal).\n  1: fact attuned_by(pernel_ashby,anselm_crane,311).\n  2: fact attended(anselm_crane,ev_lightermans_peal).\n  3: fact happened(ev_lightermans_peal,carillon_spire,?t_peal).\n  4: derive active(anselm_crane,?t_peal) with P = anselm_crane, T = ?t_peal, E = ev_lightermans_peal from 2, 3.\n  5: derive moment(?t_peal) with T = ?t_peal from 4.\n  6: derive may_ring(pernel_ashby,?t_peal) with P = pernel_ashby, T = ?t_peal, A = 311 from 1, 5 using before(?b_ysolde,?b_corvin,18), before(?d_ysolde,?d_oswin,1), before(?t_oswin_attuned,?t_ommer_cast,0), before(?t_ommer_cast,0,1), before(?t_survey,?t_warned,0), before(?t_warned,?t_flood,1), before(?t_return,?t_orla_gives,0), before(?t_warned,?t_bracing,0), before(?t_bracing,?t_flood,1).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 7,
+      "continuity": "unburnt",
+      "expectation": "member_at(pernel_ashby,carillon,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 8,
+      "continuity": "unburnt",
+      "expectation": "member_at(joss_tallow,salt_compact,?t_peal).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 6,
+      "index": 9,
+      "continuity": "unburnt",
+      "expectation": "passed(clapper_of_ommer,jory_astel,anselm_crane,270).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_9: passed(clapper_of_ommer,jory_astel,anselm_crane,270).\n  1: fact passed(clapper_of_ommer,jory_astel,anselm_crane,270).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 10,
+      "continuity": "unburnt",
+      "expectation": "took(archcantor,anselm_crane,270).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_10: took(archcantor,anselm_crane,270).\n  1: fact took(archcantor,anselm_crane,270).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 11,
+      "continuity": "unburnt",
+      "expectation": "office_seat(archcantor,carillon_spire).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_11: office_seat(archcantor,carillon_spire).\n  1: fact office_seat(archcantor,carillon_spire).\nqed.\n"
+    },
+    {
+      "entry": 6,
+      "index": 12,
+      "continuity": "unburnt",
+      "expectation": "born(anselm_crane,228).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_6_12: born(anselm_crane,228).\n  1: fact born(anselm_crane,228).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "peal.md",
+      "stance": "narration",
+      "sha256": "eedd8a0aff1de9047fe844351b8182a1a151d225a73519563c443c246a2087d6"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

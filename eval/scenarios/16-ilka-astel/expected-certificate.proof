@@ -1,0 +1,8 @@
+% A certificate for the expected violation, verified with runs/bin/lpk-snap verify-proof
+% against the flat trunk view plus this contribution's statements. Not read by the runner.
+proof c16: violation parent_too_young(oswin_astel, ilka_astel).
+  1: fact parent(oswin_astel, ilka_astel).
+  2: fact born(oswin_astel, ?b_oswin).
+  3: fact born(ilka_astel, -22).
+  4: derive violation parent_too_young(oswin_astel, ilka_astel) with P = oswin_astel, C = ilka_astel, BP = ?b_oswin, BC = -22 from 1, 2, 3.
+qed.

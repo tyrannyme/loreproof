@@ -1,0 +1,12 @@
+title: What Lys told Hester
+submitter: agent:oskar
+role: contributor
+category: valid-extension
+tests: knowledge along a chain, second step (Piers -> Lys -> Hester), sworn to sworn, so no oath problem
+tests: follow-up: re-checking 07, whose missing knowledge this supplies
+depends: 06
+expect: accepted
+class: A
+expectation: knew(hester_astel,s_stair,301) holds=true assurance=proved
+step: check ../07-hester-tells-benedek/contribution.lore --as agent:mira
+expect: accepted

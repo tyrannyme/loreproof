@@ -1,0 +1,11 @@
+title: Odile Morrow takes the Saltgate
+submitter: agent:tobi
+role: contributor
+category: valid-extension
+tests: a new person, house membership through a line of parents, faction membership, and an office handover in the handover year (Conrad left 342, Odile took 342)
+tests: expectations without proofs: in_office is `checked` (negation), ancestor is `proved`
+# Term 342+12 = 354, not < 354. Sworn since 340. Conrad 290 + 15 <= 320.
+expect: accepted
+class: A
+expectation: in_office(harbor_reeve,odile_morrow,350) holds=true assurance=checked
+expectation: ancestor(hamon_morrow,odile_morrow) holds=true assurance=proved

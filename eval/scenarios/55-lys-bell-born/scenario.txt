@@ -1,0 +1,12 @@
+title: Lys, bell-born
+submitter: agent:pip
+role: contributor
+category: authority
+tests: a fact of the `guarded` predicate: class B; approved by a steward, it grants the exception and so supplies what 23 was missing
+expect: pending-steward
+class: B
+responsible: B bell_born(lys_vane).
+step: review approve --as steward:sela
+expect: accepted
+step: check ../23-lys-rings-tamsin/contribution.lore --as agent:oskar
+expect: accepted

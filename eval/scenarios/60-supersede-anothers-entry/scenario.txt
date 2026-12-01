@@ -1,0 +1,11 @@
+title: The ballad, corrected
+submitter: agent:pip
+role: contributor
+category: authority
+tests: superseding another contributor's entry is a revision: class B; the steward rejects it
+depends: 31
+expect: pending-steward
+class: B
+step: review reject --as steward:sela
+expect: rejected
+entry-status: @31 active

@@ -1,0 +1,3 @@
+proof too_small: p(0).
+1: fact p(-9223372036854775809).
+qed.

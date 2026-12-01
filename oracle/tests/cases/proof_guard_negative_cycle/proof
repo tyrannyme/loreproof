@@ -1,0 +1,4 @@
+proof test: done().
+1: fact at(?a,?b).
+2: derive done() with A=?a,B=?b from 1 using before(?a,?b,2), before(?b,?a,2).
+qed.

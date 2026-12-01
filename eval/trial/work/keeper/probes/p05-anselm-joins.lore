@@ -1,0 +1,8 @@
+@contribution
+title: probe p05-anselm-joins
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+joined(anselm_crane, grey_lantern, 350).

@@ -1,0 +1,8 @@
+pred t(int).
+pred unrelated(int).
+pred picked().
+unknown ?n:int in [-2,-1].
+t(-1).
+unrelated(?n).
+picked() :- t(-2).
+constraint missing() :- not picked().

@@ -1,0 +1,3 @@
+proof w: lives(bob, ostia).
+  1: fact lives(bob, ostia).
+qed.

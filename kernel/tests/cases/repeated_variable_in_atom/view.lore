@@ -1,0 +1,4 @@
+sort s. entity a : s. entity b : s. entity c : s.
+pred knows(s, s).
+knows(a, a). knows(a, b). knows(b, b). knows(c, a).
+constraint self_knowledge(X) :- knows(X, X).

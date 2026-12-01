@@ -1,0 +1,1 @@
+proof test invalid step 2: a view fact may match the pattern

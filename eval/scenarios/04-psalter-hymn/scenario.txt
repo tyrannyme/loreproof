@@ -1,0 +1,11 @@
+title: Hymn of the kept psalter
+submitter: agent:quill
+role: contributor
+category: valid-extension
+tests: a contribution with only expectations and an artifact; an expectation without a proof that cannot be proved (holder uses negation), so it is `checked`
+tests: its owner becomes stale in 64 when the handover it relies on is quarantined, and is restored in 65
+depends: 02
+expect: accepted
+class: A
+expectation: holder(dunn_psalter,ezra_holm,400) holds=true assurance=checked
+expectation: attended(maren_dunn,ev_masque) holds=true assurance=proved

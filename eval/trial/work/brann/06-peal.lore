@@ -1,0 +1,20 @@
+% entry 6, peal.md -- continuity unburnt (the Spire never burned)
+% NOTE: before writing this file I had already seen entry 6's declared facts in `diff world unburnt` output; extraction not blind.
+born(joss_tallow, 288).
+joined(joss_tallow, salt_compact, 306).
+born(pernel_ashby, 296).
+joined(pernel_ashby, carillon, 307).
+attuned_by(pernel_ashby, anselm_crane, 311).
+attended(anselm_crane, ev_lightermans_peal).
+attended(rosamund_vane, ev_lightermans_peal).
+attended(pernel_ashby, ev_lightermans_peal).
+attended(joss_tallow, ev_lightermans_peal).
+rang(pernel_ashby, bell_tamsin, ev_lightermans_peal).
+rang(joss_tallow, bell_brisk, ev_lightermans_peal).
+unbound(bell_brisk).
+took(archcantor, anselm_crane, 270).
+passed(clapper_of_ommer, jory_astel, anselm_crane, 270).
+in_office(archcantor, anselm_crane, 315).
+holder(clapper_of_ommer, anselm_crane, 315).
+in_office(sluicewarden, rosamund_vane, 315).
+holder(sluice_key, rosamund_vane, 315).

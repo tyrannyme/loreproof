@@ -1,0 +1,10 @@
+title: Marl Fenn, the long Reeve
+submitter: agent:pip
+role: contributor
+category: subtle-inconsistency
+tests: offices and their terms through a bound and a `before` fact: took in [263, 290] and at least 10 before 281, so took <= 271; left 284; 271 + 12 < 284 for every completion
+tests: term_exceeded has no negation, and the guard is certain from the `before` fact, so a certificate exists
+tests: re-checked in 49 after the owner relaxes the term rule (then took = 271 works)
+expect: rejected
+class: A
+constraint: term_exceeded kind=contradiction assurance=proved continuity=trunk

@@ -1,0 +1,17 @@
+title: Into Corin's hands (trunk only)
+submitter: agent:quill
+role: contributor
+category: incomplete-knowledge
+tests: stating the answer through a consequence, as 39 meant to: in the trunk, if anyone but Corin were the burner, Corin would keep the clapper past death (dead_keeper), so ?burner narrows to corin_vell without the unknown being named; the branch excludes the fact
+tests: section 7: the fact may match passed(clapper_of_ommer,anselm_crane,?burner,301), a fact that mentions the sealed ?burner, so the contribution is class C (owner), above the class B of its exclusion and its narrowing
+tests: the narrowing report is still required (section 5, sealed unknowns); the owner rejects it to keep the mystery, and the feasible set is unchanged
+note: written after 39's result showed the branch problem
+depends: 37
+corrected: the first version expected `pending-steward`, class B, and a steward's rejection. That followed the earlier text of section 7, under which only facts mentioning the sealed unknown were class B. Section 7 now makes a fact that may match such a fact class C, so the expectation is `pending-owner` and the owner rejects it.
+expect: pending-owner
+class: C
+responsible: C passed(clapper_of_ommer,anselm_crane,corin_vell,301).
+narrowing: ?burner ilse_crane
+step: review reject --as owner --note keep the mystery
+expect: rejected
+feasible: trunk ?burner ilse_crane corin_vell

@@ -1,0 +1,9 @@
+title: The Charter Minutes
+submitter: agent:juno
+role: contributor
+category: incomplete-knowledge
+tests: a conflict only because of a closure: the Charter's attendance is closed (`closed attended(_, ev_charter)`), so Liesel's absence from it is knowledge, and testimony_unwitnessed is a contradiction, provable with an `absent` step (compare 27, the same rule without a closure)
+tests: the content of the claim set is all true; what fails is the constraint over its writer
+expect: rejected
+class: A
+violation: testimony_unwitnessed(charter_minutes,liesel_astel,ev_charter) kind=contradiction assurance=proved continuity=trunk

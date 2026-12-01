@@ -1,0 +1,11 @@
+title: No sworn exile
+submitter: agent:oskar
+role: contributor
+category: authority
+tests: a constraint on the renaming predicate of 52: sworn_at is derived only from existing vocabulary (and is not new in this contribution), so nothing anchors the constraint: class C
+tests: consistent (Dace quit in 290, before the 299 exile; Gideon was never sworn); the owner approves
+depends: 52
+expect: pending-owner
+class: C
+step: review approve --as owner
+expect: accepted

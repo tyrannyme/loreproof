@@ -1,0 +1,8 @@
+@contribution
+title: Halcyon at the Masque
+author: agent:mira
+base: {HEAD}
+summary: At the Masque, the new Sluicewarden Halcyon Vane rings Hollin, as the bell-born of House Vane may.
+
+@in trunk
+rang(halcyon_vane, bell_hollin, ev_masque).

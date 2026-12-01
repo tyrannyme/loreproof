@@ -1,0 +1,5 @@
+% entry 14, fire.md
+culprit(ev_burning, ilse_crane).
+attended(ilse_crane, ev_burning).
+happened(ev_burning, carillon_spire, 301).
+knew(ilse_crane, s_stair, 301).

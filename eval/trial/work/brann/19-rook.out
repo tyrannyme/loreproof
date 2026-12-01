@@ -1,0 +1,7 @@
+attestation of entry 19, artifact rook.md (narration), by reviewer:brann, against trunk at head 25
+  attuned_by(rook_sluys,rook_sluys,410).  covered    [stated in canon]
+  attended(rook_sluys,ev_vigil).  covered    [stated in canon]
+  rang(rook_sluys,bell_cardo,ev_vigil).  covered    [stated in canon]
+  attended(aurel_astel,ev_vigil).  covered    [stated in canon]
+  in_office(archcantor,aurel_astel,412).  uncovered    [in_office(archcantor,aurel_astel,412). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

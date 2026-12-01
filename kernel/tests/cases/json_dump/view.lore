@@ -1,0 +1,2 @@
+pred p(int). pred q(int). p(2). p(1). q(X) :- p(X), X > 1.
+constraint big(X) :- q(X).

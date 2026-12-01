@@ -1,0 +1,13 @@
+@contribution
+title: Tess Vell and the Crown Moot
+author: agent:mira
+base: {HEAD}
+summary: Tess Vell, a Reedmarch scribe, is born in 290; the story of the moot of 322 relies on Gil Reed wearing the Reed Crown that year.
+
+@in trunk
+entity tess_vell : person.
+born(tess_vell, 290).
+died(tess_vell, 360).
+
+@expect trunk
+holder(reed_crown, gil_reed, 322).

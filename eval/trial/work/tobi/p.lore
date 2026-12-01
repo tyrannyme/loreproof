@@ -1,0 +1,8 @@
+@contribution
+title: probe
+author: agent:tobi
+base: 7
+summary: probe
+
+@in trunk
+took(archcantor, benedek_crane, 380).

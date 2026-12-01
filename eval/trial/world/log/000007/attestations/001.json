@@ -1,0 +1,24 @@
+{
+  "artifact": "pim.md",
+  "artifact_sha256": "06084a5aa0d9902e5d8f8d093a21bee317d11f45979d16ff961c8d0445d10246",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 7,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "attended(pim_sluys,ev_vigil).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(aurel_astel,bell_cardo,ev_vigil).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

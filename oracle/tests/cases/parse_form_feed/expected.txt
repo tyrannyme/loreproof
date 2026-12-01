@@ -1,0 +1,2 @@
+status error
+error parse view.lore:1: unexpected character '\x0c'

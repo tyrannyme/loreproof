@@ -1,0 +1,3 @@
+pred t(time). pred late(time).
+unknown ?d : time in [0, 10].
+late(T) :- t(T), T > ?d.

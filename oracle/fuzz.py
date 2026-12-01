@@ -1,0 +1,274 @@
+"""Compare Loreproof implementations on seeded, generated check and proof inputs."""
+
+import argparse
+from dataclasses import replace
+from pathlib import Path
+from random import Random
+import re
+import tempfile
+import time
+import traceback
+
+from check_json import ValidationError, decode_json, validate_output
+from fuzz_inputs import Input, sample_view
+from proof_candidates import mutations, proof_text, trace_proof
+from ref_lpk import cli, parse_proofs, parse_view, read_witness, verify_output
+from run_cases import command_prefix, expected_exit, invoke, normalize
+
+HERE = Path(__file__).resolve().parent
+WORK = HERE / ".fuzz-work"
+FAILURES = HERE / "fuzz-failures"
+
+
+def source(lines, line_ending="\n"):
+    return "".join(line + line_ending for line in lines)
+
+
+def write_input(case, directory):
+    (directory / "view.lore").write_bytes(source(case.lore, case.line_ending).encode("ascii"))
+    arguments = ["check", "--dump"]
+    if case.proof is not None:
+        (directory / "proof").write_bytes(source(case.proof, case.line_ending).encode("ascii"))
+        arguments = ["verify-proof", "--proof", "proof"]
+    elif case.witness is not None:
+        (directory / "witness").write_bytes(source(case.witness, case.line_ending).encode("ascii"))
+        arguments.extend(["--witness", "witness"])
+    arguments.append("view.lore")
+    if case.missing_view:
+        arguments.append("missing.lore")
+    return arguments
+
+
+class Implementation:
+    def __init__(self, command, in_process, check_only=False):
+        self.command = command
+        self.prefix = command_prefix(command)
+        script = Path(self.prefix[-1]).resolve()
+        self.check_only = check_only or script == HERE / "to_clingo.py"
+        if in_process and script == HERE / "ref_lpk.py":
+            self.evaluator = cli
+        elif in_process and script == HERE / "to_clingo.py":
+            from to_clingo import evaluate
+
+            def evaluate_cli(**kwargs):
+                return cli(evaluate, allow_proofs=False, **kwargs)
+
+            self.evaluator = evaluate_cli
+        else:
+            self.evaluator = None
+
+    def run(self, arguments, cwd):
+        if self.evaluator is None:
+            return invoke(self.prefix, arguments, cwd)
+        argv = [str(cwd / arg) if arg in {"view.lore", "missing.lore", "witness", "proof"} else arg for arg in arguments]
+        lines = []
+        try:
+            return self.evaluator(argv=argv, output=lines.append), lines, ""
+        except Exception:
+            return -1, lines, traceback.format_exc()
+
+
+def compare(case, implementations, directory, *, validate_json=False):
+    arguments = write_input(case, directory)
+    outputs = [implementation.run(arguments, directory) for implementation in implementations]
+    if case.proof is None and any(
+        code == 2 and normalize(lines) == ["status error", "error resource"] for code, lines, _ in outputs
+    ):
+        return None, (), outputs
+    signature = tuple(
+        (code, tuple(normalize(lines, error_code=case.defect is not None or case.proof is not None)))
+        for code, lines, _ in outputs
+    )
+    bad = len(set(signature)) > 1
+    for code, lines, _ in outputs:
+        if not lines or code not in (0, 1, 2) or code != expected_exit(lines):
+            bad = True
+        elif case.proof is None and (case.defect is not None or code == 2):
+            bad |= normalize(lines) != ["status error", f"error {case.defect}"]
+    if validate_json and not bad and case.proof is None:
+        files = [directory / name for name in arguments if name.endswith(".lore")]
+        witness = directory / "witness" if case.witness is not None else None
+        for index, (implementation, (code, lines, stderr)) in enumerate(zip(implementations, outputs)):
+            json_code, json_lines, json_stderr = implementation.run([*arguments, "--json"], directory)
+            try:
+                if json_code == 2:
+                    data = decode_json(json_lines)
+                    if isinstance(data, dict) and data.get("status") == "error" and any(
+                        isinstance(error, dict) and error.get("code") == "resource"
+                        for error in data.get("errors", [])
+                    ):
+                        validate_output(json_code, json_lines, files, witness, dump=True)
+                        return None, (), outputs
+                validate_output(json_code, json_lines, files, witness, dump=True, expected=normalize(lines))
+            except Exception as error:
+                bad = True
+                reason = str(error) if isinstance(error, ValidationError) else traceback.format_exc()
+                output = f"JSON validation failed: {reason}\nJSON exit {json_code}\n" + source(json_lines)
+                outputs[index] = code, lines, stderr + output + json_stderr
+    return bad, signature, outputs
+
+
+def drop_proof_steps(lines):
+    # Preserve backward references while deleting a step, when it has no users.
+    for removed in range(1, len(lines) - 1):
+        result = [lines[0]]
+        for index, line in enumerate(lines[1:-1], 1):
+            if index == removed:
+                continue
+            match = re.search(r" from ([0-9, ]+)", line)
+            if match:
+                premises = [int(value) for value in match[1].split(",")]
+                if removed in premises:
+                    break
+                renumbered = ", ".join(str(value - (value > removed)) for value in premises)
+                line = line[:match.start(1)] + renumbered + line[match.end(1):]
+            result.append(re.sub(r"^\d+", str(index - (index > removed)), line))
+        else:
+            yield tuple([*result, lines[-1]])
+
+
+def deletions(case):
+    for field in ("lore", "witness"):
+        lines = getattr(case, field)
+        if lines is not None:
+            for index in range(len(lines)):
+                yield replace(case, **{field: lines[:index] + lines[index + 1:]})
+    if case.proof is not None:
+        for proof in drop_proof_steps(case.proof):
+            yield replace(case, proof=proof)
+
+
+def shrink(case, predicate, deadline):
+    # These inputs contain one statement per line. Stop at a single-deletion
+    # minimum, or at the caller's deadline if an implementation is slow.
+    changed = True
+    while changed and time.monotonic() < deadline:
+        changed = False
+        for candidate in deletions(case):
+            if time.monotonic() >= deadline:
+                return case
+            if predicate(candidate):
+                case = candidate
+                changed = True
+                break
+    return case
+
+
+def save_failure(case, implementations, number, seed, work, deadline, *, validate_json=False):
+    _, signature, _ = compare(case, implementations, work, validate_json=validate_json)
+
+    def reproduces(candidate):
+        bad, candidate_signature, _ = compare(candidate, implementations, work, validate_json=validate_json)
+        # Preserve the kind of disagreement even when output tuples shrink.
+        def shape(result):
+            return tuple((code, tuple(line for line in lines if line.startswith(("status ", "error "))))
+                         for code, lines in result)
+        return bad and shape(candidate_signature) == shape(signature)
+
+    reduced = shrink(case, reproduces, min(deadline, time.monotonic() + 60))
+    FAILURES.mkdir(exist_ok=True)
+    destination = Path(tempfile.mkdtemp(prefix=f"seed-{seed}-case-{number}-", dir=FAILURES))
+    if reduced.missing_view:
+        (destination / "missing-view").touch()
+    _, _, outputs = compare(reduced, implementations, destination, validate_json=validate_json)
+    for index, (implementation, (code, lines, stderr)) in enumerate(zip(implementations, outputs), 1):
+        (destination / f"implementation-{index}.txt").write_text(
+            f"command {implementation.command}\nexit {code}\n" + source(lines)
+            + (f"stderr\n{stderr}" if stderr else ""), encoding="utf-8",
+        )
+    print(f"disagreement in case {number}, saved {destination}", flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("implementations", nargs="+", help="quoted command prefixes")
+    parser.add_argument("--seed", type=int, default=1)
+    parser.add_argument("--cases", type=int, default=1000)
+    parser.add_argument("--size", type=int, default=6, help="maximum people per view")
+    parser.add_argument("--time-limit", type=float, default=300, help="seconds")
+    parser.add_argument("--proof-rate", type=float, default=0.2)
+    parser.add_argument("--check-only", type=int, action="append", default=[],
+                        help="one-based index of a command with no verify-proof support")
+    parser.add_argument("--in-process", action="store_true",
+                        help="use the Python CLI entry points directly for the two bundled scripts")
+    parser.add_argument("--validate-json", action="store_true",
+                        help="validate check --json --dump output from every implementation")
+    args = parser.parse_args()
+    if (len(args.implementations) < 2 or args.size < 2 or args.cases < 0 or args.time_limit <= 0
+            or not 0 <= args.proof_rate <= 1 or any(
+                not 1 <= index <= len(args.implementations) for index in args.check_only
+            )):
+        parser.error("need at least two commands, size >= 2, cases >= 0, and valid time/rate/indices")
+
+    implementations = [
+        Implementation(command, args.in_process, index in args.check_only)
+        for index, command in enumerate(args.implementations, 1)
+    ]
+    proof_implementations = [implementation for implementation in implementations if not implementation.check_only]
+    if args.proof_rate and not proof_implementations:
+        parser.error("need a proof-capable implementation or --proof-rate 0")
+
+    rng = Random(args.seed)
+    deadline = time.monotonic() + args.time_limit
+    totals = dict(cases=0, well_formed=0, ill_formed=0, resource=0, proofs=0, invalid_mutations=0, disagreements=0)
+    WORK.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=WORK) as name:
+        work = Path(name)
+        for number in range(1, args.cases + 1):
+            if time.monotonic() >= deadline:
+                break
+            case = sample_view(rng, args.size)
+            totals["cases"] += 1
+            totals["well_formed" if case.defect is None else "ill_formed"] += 1
+            bad, _, _ = compare(case, implementations, work, validate_json=args.validate_json)
+            if bad is None:
+                totals["resource"] += 1
+                continue
+            if bad:
+                totals["disagreements"] += 1
+                save_failure(case, implementations, number, args.seed, work, deadline,
+                             validate_json=args.validate_json)
+                continue
+            if case.defect or rng.random() >= args.proof_rate:
+                continue
+            view = parse_view([("view.lore", source(case.lore, case.line_ending))])
+            witness = read_witness(view, source(case.witness, case.line_ending))
+            proof = trace_proof(view, witness, rng)
+            if proof is None:
+                continue
+            trials = [(case.lore, proof), *mutations(proof, view, case.lore, rng)]
+            for index, (lore, candidate) in enumerate(trials):
+                lines = proof_text(candidate)
+                candidate_case = Input(lore, None, lines, line_ending=case.line_ending)
+                proof_view = view if lore == case.lore else parse_view([("view.lore", source(lore, case.line_ending))])
+                reference = verify_output(proof_view, parse_proofs(source(lines, case.line_ending), "proof"))
+                totals["proofs"] += 1
+                if index:
+                    totals["invalid_mutations"] += reference[0] == 1
+                elif reference[0] != 0:
+                    totals["disagreements"] += 1
+                    failure = FAILURES / f"generator-{args.seed}-{number}"
+                    failure.mkdir(parents=True, exist_ok=True)
+                    write_input(candidate_case, failure)
+                    (failure / "reference.txt").write_text(source(reference[1]))
+                    print(f"unmutated proof rejected, saved {failure}", flush=True)
+                    break
+                bad, signature, _ = compare(candidate_case, proof_implementations, work)
+                if bad or any(result != (reference[0], tuple(normalize(reference[1]))) for result in signature):
+                    totals["disagreements"] += 1
+                    comparators = proof_implementations
+                    if not any(impl.prefix[-1] == str(HERE / "ref_lpk.py") for impl in comparators):
+                        import sys
+                        comparators = [Implementation(f"{sys.executable} {HERE / 'ref_lpk.py'}", True), *comparators]
+                    save_failure(candidate_case, comparators, number, args.seed, work, deadline)
+
+    print(
+        f"{totals['cases']} cases run, {totals['well_formed']} well-formed, "
+        f"{totals['ill_formed']} ill-formed, {totals['resource']} resource skips, {totals['proofs']} proofs checked "
+        f"({totals['invalid_mutations']} invalid mutations), {totals['disagreements']} disagreements"
+    )
+    return int(bool(totals["disagreements"]))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,6 @@
+status violations
+violation a(0)
+violation z(0)
+fact anchor(0)
+fact denied(1)
+fact safe(0)

@@ -1,0 +1,2 @@
+sort s. entity a : s. entity b : s. pred p(s). p(a). closed p(_).
+constraint missing_b() :- not p(b).

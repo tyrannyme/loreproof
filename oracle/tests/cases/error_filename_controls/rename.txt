@@ -1,0 +1,1 @@
+view.lore -> a\n\t\x7f.lore

@@ -1,0 +1,1 @@
+pred p(int,int). pred q(int). p(2,3). q(X) :- p(X,_).

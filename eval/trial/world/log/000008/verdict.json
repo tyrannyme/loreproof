@@ -1,0 +1,106 @@
+{
+  "entry": 8,
+  "title": "Corin's year at the Spire",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Corin's year at the Spire",
+  "content_sha256": "effc2c147fdd0f37d60ce34b32b6dc00bb78f0fa333edacfd3c2ca08b779ca2c",
+  "previous_chain_sha256": "7c33f5d50e9a44ceb2239df24781492b76eb168a87d4c93256571797ff237a41",
+  "chain_sha256": "ffcc24a3160149fb139dc943f090968189b1474112053153cd316542fddaf790",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 8,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "active(corin_vell,301).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 8,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "holder(clapper_of_ommer,corin_vell,303).",
+      "holds": true,
+      "assurance": "checked"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "corin.md",
+      "stance": "narration",
+      "sha256": "32866ba9f217a7af895bd56cf69f01d79a46dbbd3261cad3402226ebe964a242"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

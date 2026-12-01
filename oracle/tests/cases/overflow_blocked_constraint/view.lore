@@ -1,0 +1,2 @@
+pred block(). block().
+constraint c() :- not block(), 0=1, -9223372036854775808 - 1 < 0.

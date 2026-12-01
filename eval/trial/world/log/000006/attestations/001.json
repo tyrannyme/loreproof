@@ -1,0 +1,120 @@
+{
+  "artifact": "peal.md",
+  "artifact_sha256": "eedd8a0aff1de9047fe844351b8182a1a151d225a73519563c443c246a2087d6",
+  "assurance": "attested",
+  "continuity": "unburnt",
+  "entry": 6,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "born(joss_tallow,288).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(joss_tallow,salt_compact,306).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "born(pernel_ashby,296).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "joined(pernel_ashby,carillon,307).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attuned_by(pernel_ashby,anselm_crane,311).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(anselm_crane,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(rosamund_vane,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(pernel_ashby,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(joss_tallow,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(pernel_ashby,bell_tamsin,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(joss_tallow,bell_brisk,ev_lightermans_peal).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "unbound(bell_brisk).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "took(archcantor,anselm_crane,270).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "passed(clapper_of_ommer,jory_astel,anselm_crane,270).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "in_office(archcantor,anselm_crane,315).",
+      "note": "in_office(archcantor,anselm_crane,315). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(clapper_of_ommer,anselm_crane,315).",
+      "note": "holder(clapper_of_ommer,anselm_crane,315). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "in_office(sluicewarden,rosamund_vane,315).",
+      "note": "in_office(sluicewarden,rosamund_vane,315). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "holder(sluice_key,rosamund_vane,315).",
+      "note": "holder(sluice_key,rosamund_vane,315). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

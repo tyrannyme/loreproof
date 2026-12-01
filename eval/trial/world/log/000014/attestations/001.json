@@ -1,0 +1,36 @@
+{
+  "artifact": "fire.md",
+  "artifact_sha256": "f1a81919782136503aa26d37326cf7191c26fffbb0898df62c28aee7e0e29615",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 14,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "culprit(ev_burning,ilse_crane).",
+      "note": "may hold or not depending on values canon leaves open",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "attended(ilse_crane,ev_burning).",
+      "note": "neither stated nor contradicted by canon",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "happened(ev_burning,carillon_spire,301).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "knew(ilse_crane,s_stair,301).",
+      "note": "knew(ilse_crane,s_stair,301). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

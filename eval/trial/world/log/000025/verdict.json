@@ -1,0 +1,140 @@
+{
+  "entry": 25,
+  "title": "The Stair Scroll",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Hale Sluys writes down the stair in 150.",
+  "content_sha256": "35b105a51d6e071248b6efc494851c78e265056936cbc9caf7aaafe502e92dbd",
+  "previous_chain_sha256": "caa82da6e78975e3a0b7598f475240553e5db5a904d49f073397f9418b6cc162",
+  "chain_sha256": "4adb4574cb8c6c0b3d42669a10b94c056416656e0578e7214c78a42ab89dc7ca",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "entity hale_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "born(hale_sluys,120).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 10,
+      "statement": "entity stair_scroll : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 11,
+      "statement": "records(stair_scroll,s_stair).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "made(stair_scroll,hale_sluys,150).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 13,
+      "statement": "read(hale_sluys,stair_scroll,150).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_corin_rumoured": "310",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "310",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_corin_rumoured": "296",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 25,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "knew(hale_sluys,s_stair,151).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_25_1: knew(hale_sluys,s_stair,151).\n  1: fact read(hale_sluys,stair_scroll,150).\n  2: fact records(stair_scroll,s_stair).\n  3: derive learned(hale_sluys,s_stair,150) with P = hale_sluys, S = s_stair, T = 150, O = stair_scroll from 1, 2.\n  4: fact attended(ferris_morrow,ev_deposition).\n  5: fact happened(ev_deposition,saltgate,151).\n  6: derive active(ferris_morrow,151) with P = ferris_morrow, T = 151, E = ev_deposition from 4, 5.\n  7: derive moment(151) with T = 151 from 6.\n  8: derive knew(hale_sluys,s_stair,151) with P = hale_sluys, S = s_stair, T = 151, L = 150 from 3, 7.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "scroll.md",
+      "stance": "narration",
+      "sha256": "808f6fc589d0c424426e29d40c85db7e0e3ccd8fcb677b5976f9df2cac96500f"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

@@ -1,0 +1,35 @@
+sort person. sort place.
+entity ann : person. entity bob : person. entity cy : person.
+entity rome : place. entity ostia : place.
+pred parent(person, person).
+pred ancestor(person, person).
+pred lives(person, place).
+pred exile(person).
+pred knight(person).
+pred heir(person).
+pred outcast(person).
+pred favored(person).
+pred born(person, time).
+pred crowned(person, time).
+pred age(person, int).
+pred adult(person).
+unknown ?bb : time in [100, 110].
+unknown ?cb : time in [100, 140].
+unknown ?who : person in {ann, bob}.
+parent(ann, bob). parent(bob, cy).
+lives(ann, rome). lives(?who, ostia).
+born(bob, ?bb). born(cy, ?cb).
+before(?bb, ?cb, 25).
+crowned(cy, 135).
+knight(cy). heir(?who). outcast(cy). favored(bob).
+age(bob, 20). age(cy, 10).
+closed exile(_). closed lives(_, _). closed parent(ann, _).
+ancestor(A, D) :- parent(A, D).
+ancestor(A, D) :- parent(A, X), ancestor(X, D).
+adult(P) :- age(P, N), N >= 18.
+constraint crowned_young(P) :- born(P, B), crowned(P, C), C < B + 16.
+constraint not_exiled_ancestor(A, D) :- ancestor(A, D), not exile(A).
+constraint landless_knight(P) :- knight(P), not lives(P, _).
+constraint heir_not_outcast(P, Q) :- heir(P), outcast(Q), P != Q.
+constraint heir_not_favored(P, Q) :- heir(P), favored(Q), P != Q.
+constraint has_child(P) :- parent(P, _).

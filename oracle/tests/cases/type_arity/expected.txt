@@ -1,0 +1,2 @@
+status error
+error type view.lore:1: wrong arity for p()

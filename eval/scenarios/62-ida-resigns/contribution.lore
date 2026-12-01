@@ -1,0 +1,11 @@
+@contribution
+title: The toll riots
+author: agent:renna
+base: {HEAD}
+summary: After the toll riots of 206 at the Saltgate, Ida Morrow lays down the Reeve's chain.
+
+@in trunk
+entity ev_toll_riot : event.
+happened(ev_toll_riot, saltgate, 206).
+attended(ida_morrow, ev_toll_riot).
+left(harbor_reeve, ida_morrow, 206).

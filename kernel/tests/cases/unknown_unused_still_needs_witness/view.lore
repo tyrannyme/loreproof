@@ -1,0 +1,1 @@
+pred n(int). n(1). unknown ?u : int in [-5, -1].

@@ -1,0 +1,8 @@
+% entry 10, sabeth.md
+took(harbor_reeve, sabeth_morrow, 310).
+holder(salt_seal, sabeth_morrow, 310).
+died(sabeth_morrow, 335).
+left(harbor_reeve, sabeth_morrow, 335).
+in_office(harbor_reeve, sabeth_morrow, 330).
+took(harbor_reeve, conrad_morrow, 330).
+member_at(sabeth_morrow, salt_compact, 310).

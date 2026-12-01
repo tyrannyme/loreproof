@@ -1,0 +1,1 @@
+unknown ?a:int in [3,4]. pred p(int). pred q(). closed p(_). p(?a). q() :- not p(1).

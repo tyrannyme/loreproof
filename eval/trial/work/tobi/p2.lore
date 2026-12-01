@@ -1,0 +1,9 @@
+@contribution
+title: Sabeth's second term
+author: agent:tobi
+base: 7
+summary: Sabeth's second term
+
+@in trunk
+took(harbor_reeve, sabeth_morrow, 310).
+left(harbor_reeve, sabeth_morrow, 333).

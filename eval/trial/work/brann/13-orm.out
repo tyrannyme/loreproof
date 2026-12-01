@@ -1,0 +1,7 @@
+attestation of entry 13, artifact orm.md (narration), by reviewer:brann, against trunk at head 25
+  exiled(sabeth_morrow,isle_orm,300).  covered    [stated in canon]
+  exiled(corin_vell,isle_orm,300).  covered    [stated in canon]
+  knew(sabeth_morrow,s_stair,300).  uncovered    [knew(sabeth_morrow,s_stair,300). does not fit the vocabulary as a base fact]
+  knew(corin_vell,s_stair,300).  uncovered    [knew(corin_vell,s_stair,300). does not fit the vocabulary as a base fact]
+  happened(ev_trial_of_dace,warden_hall,299).  covered    [stated in canon]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

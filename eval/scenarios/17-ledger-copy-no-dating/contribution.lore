@@ -1,0 +1,13 @@
+@contribution
+title: The Lantern copy of the Ledger
+author: agent:quill
+base: {HEAD}
+summary: Nell Vell copies the Tide Ledger some years after Gall made it; the Grey Lantern is founded on that copy some years later.
+
+@in trunk
+entity ev_ledger_copy : event.
+unknown ?t_copy : time in [200, 230].
+happened(ev_ledger_copy, lantern_cellars, ?t_copy).
+attended(nell_vell, ev_ledger_copy).
+before(206, ?t_copy, 5).
+before(?t_copy, ?t_lantern, 6).

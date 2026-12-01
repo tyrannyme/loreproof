@@ -1,0 +1,8 @@
+title: The Flood Lament
+submitter: agent:mira
+role: contributor
+category: subtle-inconsistency
+tests: constraints over a claim set's source: hearing from someone makes the source active that year; Hobb died in the Great Flood, dated only by the bound ?t_flood in [110, 125], so 127 is after Hobb's death for every completion
+expect: rejected
+class: A
+violation: dead_actor(hobb_sluys,127) kind=contradiction assurance=proved continuity=trunk

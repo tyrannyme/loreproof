@@ -1,0 +1,1111 @@
+@contribution
+title: Ondermere, the city behind the Sluice
+author: owner
+base: 0
+summary: Genesis of the Ondermere world: four houses, five factions, four offices, the bound bells, and the Burning of the Spire.
+
+@in trunk
+% ======================================================================
+% CLOCK. One unit is one year, counted from the Closing of the Great
+% Sluice (year 0). Years before the Closing are negative. The present of
+% the setting is year 412, the Vigil of 412 (ev_vigil). A year is the
+% finest grain canon records: "at year T" means "at some point in year T",
+% and two things in the same year are not ordered unless a rule says so.
+% ======================================================================
+
+sort person.
+sort house.
+sort faction.
+sort office.
+sort place.
+sort event.
+sort object.
+sort secret.
+
+% ---------------------------------------------------------------- vocabulary
+
+% Lives and lineage
+pred born(person, time).
+pred died(person, time).
+pred parent(person, person).            % parent(P, C): P is a parent of C
+pred of_house(person, house).
+pred founded(house, person, time).
+
+% Places
+pred within(place, place).              % within(Inner, Outer), one level only
+
+% Offices. A holder serves from the year of `took` until the year of `left`;
+% in the year of `left` the successor (if any) already holds the office.
+pred took(office, person, time).
+pred left(office, person, time).
+pred office_faction(office, faction).   % a holder must be a sworn member when taking office
+pred max_term(office, int).             % longest lawful term, in years
+pred key_of(object, office).            % a holder must hold this object when taking office
+pred office_seat(office, place).
+
+% Factions. Membership runs from `joined` until `quit`.
+pred joined(person, faction, time).
+pred quit(person, faction, time).
+pred faction_seat(faction, place).
+
+% Events
+pred happened(event, place, time).
+pred attended(person, event).
+pred culprit(event, person).            % who did the deed of an event
+pred requires_secret(event, secret).    % the deed could only be done by someone who knew the secret
+pred exiled(person, place, time).       % banished from Ondermere for life, to a place
+
+% Bellcraft
+pred bell(object).
+pred cast(object, person, time).
+pred sank(object, event).
+pred unbound(object).                   % an unbound bell may be rung by anyone
+pred bell_born(person) guarded.         % the bell-born may ring without attunement
+pred attuned_by(person, person, time).  % attuned_by(Student, Master, T)
+pred rang(person, object, event).
+
+% Custody of portable objects
+pred made(object, person, time).        % custody begins with the maker
+pred passed(object, person, person, time).  % passed(O, From, To, T)
+
+% Secrets and how they spread
+pred secret_of(secret, event).          % the secret came into being at the event
+pred bell_secret(secret).               % bound by the Carillon's oath
+pred witnessed(person, secret).         % learned it first-hand at its event
+pred told(person, person, secret, time).    % told(Teller, Hearer, S, T)
+pred read(person, object, time).
+pred records(object, secret).
+
+% Claim sets (beliefs, rumours, legends, documents inside the world)
+pred wrote(person, claimset, time).
+pred holds_belief(person, claimset, time).  % has held it since T
+pred heard_from(claimset, person, time).    % the holder got it from this person in year T
+pred testifies_to(claimset, event).
+
+% Derived vocabulary
+pred active(person, time).
+pred moment(time).
+pred ancestor(person, person).
+pred left_by(office, person, time).
+pred in_office(office, person, time).
+pred quit_by(person, faction, time).
+pred member_at(person, faction, time).
+pred in_exile(person, time).
+pred may_ring(person, time).
+pred acquired(object, person, time).
+pred parted_before(object, person, time, time).
+pred holder(object, person, time).
+pred learned(person, secret, time).
+pred knew(person, secret, time).
+
+% ---------------------------------------------------------------- rules
+
+% Anyone who does something in year T must be alive in year T.
+active(P, T) :- attended(P, E), happened(E, _, T).
+active(P, T) :- culprit(E, P), happened(E, _, T).
+active(P, T) :- took(_, P, T).
+active(P, T) :- told(P, _, _, T).
+active(P, T) :- told(_, P, _, T).
+active(P, T) :- passed(_, _, P, T).
+active(P, T) :- attuned_by(P, _, T).
+active(P, T) :- read(P, _, T).
+active(P, T) :- wrote(P, _, T).
+active(P, T) :- holds_belief(P, _, T).
+active(P, T) :- heard_from(_, P, T).
+
+% The years at which states are evaluated: every year in which someone did something.
+moment(T) :- active(_, T).
+
+ancestor(A, C) :- parent(A, C).
+ancestor(A, C) :- parent(A, B), ancestor(B, C).
+
+% Offices persist from `took` until `left`.
+left_by(O, P, T) :- left(O, P, E), moment(T), E <= T.
+in_office(O, P, T) :- took(O, P, S), moment(T), S <= T, not left_by(O, P, T).
+
+% Membership persists from `joined` until `quit`.
+quit_by(P, F, T) :- quit(P, F, Q), moment(T), Q <= T.
+member_at(P, F, T) :- joined(P, F, J), moment(T), J <= T, not quit_by(P, F, T).
+
+% Exile is for life and takes hold the year after sentence.
+in_exile(P, T) :- exiled(P, _, X), moment(T), X < T.
+
+% Who may ring a bound bell: the attuned, and the bell-born.
+may_ring(P, T) :- attuned_by(P, _, A), moment(T), A <= T.
+may_ring(P, T) :- bell_born(P), moment(T).
+
+% Custody. P holds O during year T if P acquired it at or before T and has
+% not passed it on in an earlier year. In the year of a handover both the
+% giver and the receiver hold it.
+acquired(O, P, T) :- made(O, P, T).
+acquired(O, P, T) :- passed(O, _, P, T).
+parted_before(O, P, S, T) :- acquired(O, P, S), passed(O, P, _, G), moment(T), S <= G, G < T.
+holder(O, P, T) :- acquired(O, P, S), moment(T), S <= T, not parted_before(O, P, S, T).
+
+% Knowledge. A secret is learned by witnessing it, being told it, or reading it.
+learned(P, S, T) :- witnessed(P, S), secret_of(S, E), happened(E, _, T).
+learned(P, S, T) :- told(_, P, S, T).
+learned(P, S, T) :- read(P, O, T), records(O, S).
+knew(P, S, T) :- learned(P, S, L), moment(T), L <= T.
+
+% ---------------------------------------------------------------- constraints
+
+%! {P} is recorded doing something in year {T}, before they were born.
+constraint unborn_actor(P, T) :- active(P, T), born(P, B), T < B.
+
+%! {P} is recorded doing something in year {T}, after they died.
+constraint dead_actor(P, T) :- active(P, T), died(P, D), T > D.
+
+%! {P} is recorded as a parent of {C} but was born less than fifteen years before them.
+constraint parent_too_young(P, C) :- parent(P, C), born(P, BP), born(C, BC), BP + 15 > BC.
+
+%! {P} is recorded as a member of {H}, but is not that house's founder and no recorded line of parents leads to the founder.
+constraint not_of_blood(P, H) :- of_house(P, H), founded(H, F, _), P != F, not ancestor(F, P).
+
+%! {Q} took the office {O} in year {T}, but {P} still held it: record when {P} left it.
+constraint two_holders(O, P, Q, T) :- took(O, Q, T), in_office(O, P, T), P != Q.
+
+%! {P} held {O} from {S} to {E}, longer than the lawful term of that office.
+constraint term_exceeded(O, P, S, E) :- took(O, P, S), left(O, P, E), max_term(O, L), S + L < E.
+
+%! {P} took the office {O} in year {S} without being a sworn member of the faction that office requires.
+constraint unsworn_officer(O, P, S) :- took(O, P, S), office_faction(O, F), not member_at(P, F, S).
+
+%! {P} took the office {O} in year {S} without holding its key: record the key passing to {P}.
+constraint keyless(O, P, S) :- took(O, P, S), key_of(K, O), not holder(K, P, S).
+
+%! {P} is recorded as still holding {O} in year {T}, after their death: record when they left it.
+constraint dead_officeholder(O, P, T) :- in_office(O, P, T), died(P, D), D < T.
+
+%! {P}, exiled for life, is recorded at {E} inside Ondermere.
+constraint exile_breach(P, E) :- attended(P, E), happened(E, L, T), within(L, ondermere), in_exile(P, T).
+
+%! {P} rang the bound bell {B} at {E} without being attuned or bell-born.
+constraint unlawful_ringing(P, B, E) :- rang(P, B, E), happened(E, _, T), not may_ring(P, T), not unbound(B).
+
+%! {M} attuned {S} in year {T} without being attuned or bell-born themselves.
+constraint master_unattuned(S, M, T) :- attuned_by(S, M, T), not may_ring(M, T).
+
+%! {P} passed {O} on in year {T} without holding it then: the chain of custody is broken.
+constraint custody_gap(O, P, T) :- passed(O, P, _, T), not holder(O, P, T).
+
+%! {P} still holds {O} in year {T}, after their death: record whom it passed to.
+constraint dead_keeper(O, P, T) :- holder(O, P, T), died(P, D), D < T.
+
+%! {P} told {S} in year {T} without having learned it by then.
+constraint unexplained_teller(P, S, T) :- told(P, _, S, T), not knew(P, S, T).
+
+%! {P} is recorded as a first-hand witness of {S} but did not attend the event where it arose.
+constraint false_witness(P, S) :- witnessed(P, S), secret_of(S, E), not attended(P, E).
+
+%! {P} read {O} in year {T} without holding it then.
+constraint reader_without_book(P, O, T) :- read(P, O, T), not holder(O, P, T).
+
+%! {P} is the culprit of {E}, which needed the secret {S}, but did not know it by then.
+constraint culprit_ignorant(P, E, S) :- culprit(E, P), requires_secret(E, S), happened(E, _, T), not knew(P, S, T).
+
+%! {P} wrote {C} as testimony of {E} but did not attend {E}.
+constraint testimony_unwitnessed(C, P, E) :- testifies_to(C, E), wrote(P, C, _), not attended(P, E).
+
+%! {P}, sworn to the Carillon, told its secret {S} to {Q} in year {T}, who was neither sworn nor the sitting Sluicewarden.
+constraint oathbreaker(P, Q, S, T) :- told(P, Q, S, T), bell_secret(S), member_at(P, carillon, T), not member_at(Q, carillon, T), not in_office(sluicewarden, Q, T).
+
+%! Every continuity begins with the Closing of the Sluice at the Sluice in year 0; no continuity may leave it out.
+constraint sluice_anchor() :- not happened(ev_closing, the_sluice, 0).
+
+% ---------------------------------------------------------------- places
+
+entity ommen_delta : place.
+entity ondermere : place.
+entity the_sluice : place.
+entity carillon_spire : place.
+entity warden_hall : place.
+entity saltgate : place.
+entity drowned_quarter : place.
+entity lantern_cellars : place.
+entity reedmarch : place.
+entity mirrow_abbey : place.
+entity isle_orm : place.
+
+within(ondermere, ommen_delta).
+within(reedmarch, ommen_delta).
+within(the_sluice, ondermere).
+within(carillon_spire, ondermere).
+within(warden_hall, ondermere).
+within(saltgate, ondermere).
+within(drowned_quarter, ondermere).
+within(lantern_cellars, ondermere).
+within(mirrow_abbey, reedmarch).
+
+% ---------------------------------------------------------------- houses, factions, offices
+
+entity house_vane : house.
+entity house_astel : house.
+entity house_crane : house.
+entity house_morrow : house.
+
+entity carillon : faction.
+entity salt_compact : faction.
+entity reed_league : faction.
+entity grey_lantern : faction.
+entity mirrow_order : faction.
+
+faction_seat(carillon, carillon_spire).
+faction_seat(salt_compact, saltgate).
+faction_seat(reed_league, reedmarch).
+faction_seat(grey_lantern, lantern_cellars).
+faction_seat(mirrow_order, mirrow_abbey).
+
+entity sluicewarden : office.
+entity archcantor : office.
+entity harbor_reeve : office.
+entity prior_of_mirrow : office.
+
+office_seat(sluicewarden, the_sluice).
+office_seat(archcantor, carillon_spire).
+office_seat(harbor_reeve, saltgate).
+office_seat(prior_of_mirrow, mirrow_abbey).
+
+office_faction(archcantor, carillon).
+office_faction(harbor_reeve, salt_compact).
+office_faction(prior_of_mirrow, mirrow_order).
+max_term(harbor_reeve, 12).
+
+% ---------------------------------------------------------------- objects
+
+entity bell_ommer : object.     % "Old Ommer"
+entity bell_cardo : object.
+entity bell_hollin : object.
+entity bell_tamsin : object.
+entity bell_saro : object.
+entity bell_brisk : object.
+entity bell_verity : object.
+entity sluice_key : object.
+entity clapper_of_ommer : object.
+entity tide_ledger : object.
+entity reed_crown : object.
+
+bell(bell_ommer).
+bell(bell_cardo).
+bell(bell_hollin).
+bell(bell_tamsin).
+bell(bell_saro).
+bell(bell_brisk).
+bell(bell_verity).
+unbound(bell_brisk).
+key_of(sluice_key, sluicewarden).
+
+% ---------------------------------------------------------------- secrets
+
+entity s_deep_chord : secret.   % arose at the Closing
+entity s_sluice_flaw : secret.  % arose at the survey of the Sluice
+entity s_stair : secret.        % arose at the raising of the Spire
+entity s_wren_parent : secret.  % who is Wren Vane's other parent; arose at the Masque
+
+bell_secret(s_deep_chord).
+bell_secret(s_stair).
+records(tide_ledger, s_stair).
+
+% ---------------------------------------------------------------- imprecise dates
+
+% The founders' dates are imprecise.
+unknown ?b_ysolde : time in [-45, -25].
+unknown ?d_ysolde : time in [28, 40].
+unknown ?b_corvin : time in [-15, -5].
+unknown ?b_oswin : time in [-35, -20].
+unknown ?d_oswin : time in [45, 60].
+unknown ?t_oswin_attuned : time in [-10, -1].
+unknown ?t_ommer_cast : time in [-10, -1].
+unknown ?b_hamon : time in [-30, -15].
+unknown ?d_hamon : time in [50, 70].
+unknown ?b_edda : time in [-20, -10].
+unknown ?d_edda : time in [45, 70].
+% The Flood years are imprecise.
+unknown ?t_survey : time in [100, 118].
+unknown ?t_warned : time in [100, 120].
+unknown ?t_flood : time in [110, 125].
+% The Grey Lantern's founding is imprecise.
+unknown ?t_lantern : time in [195, 215].
+% The clapper's return to Mirrow is imprecise.
+unknown ?t_return : time in [303, 318].
+unknown ?t_orla_gives : time in [303, 329].
+
+% Only the order of these is known.
+before(?b_ysolde, ?b_corvin, 18).          % Ysolde was at least 18 when Corvin was born
+before(?d_ysolde, ?d_oswin, 1).            % Oswin outlived Ysolde
+before(?t_oswin_attuned, ?t_ommer_cast, 0).    % Oswin was attuned before he cast Old Ommer
+before(?t_ommer_cast, 0, 1).               % Old Ommer was cast before the Closing
+before(?t_survey, ?t_warned, 0).           % Aldric's warnings followed the survey
+before(?t_warned, ?t_flood, 1).            % ... and came at least a year before the Flood
+before(?t_return, ?t_orla_gives, 0).       % Orla gave the clapper to Hester after it came to her
+
+% ---------------------------------------------------------------- the mysteries
+
+% Who set the Burning of the Spire in 301, and took the clapper from the
+% dying Archcantor, is a deliberate mystery.
+unknown ?burner : person in {sabeth_morrow, ilse_crane, corin_vell} sealed.
+% Wren Vane's other parent is one of two people; canon does not say which.
+unknown ?wren_parent : person in {tamas_reed, aurel_astel}.
+
+% ---------------------------------------------------------------- House Vane
+
+entity ysolde_vane : person.
+entity corvin_vane : person.
+entity osric_vane : person.
+entity maud_vane : person.
+entity aldric_vane : person.
+entity bettany_vane : person.
+entity tobin_vane : person.
+entity cressida_vane : person.
+entity lucan_vane : person.
+entity imogen_vane : person.
+entity lys_vane : person.
+entity piers_vane : person.
+entity rosamund_vane : person.
+entity ambrose_vane : person.
+entity edric_vane : person.
+entity halcyon_vane : person.
+entity wren_vane : person.
+
+founded(house_vane, ysolde_vane, 0).
+
+born(ysolde_vane, ?b_ysolde).     died(ysolde_vane, ?d_ysolde).
+born(corvin_vane, ?b_corvin).     died(corvin_vane, 63).
+born(osric_vane, 22).             died(osric_vane, 70).
+born(maud_vane, 20).              died(maud_vane, 88).
+born(aldric_vane, 44).            died(aldric_vane, ?t_flood).
+born(bettany_vane, 70).           died(bettany_vane, 140).
+born(tobin_vane, 122).            died(tobin_vane, 190).
+born(cressida_vane, 160).         died(cressida_vane, 224).
+born(lucan_vane, 186).            died(lucan_vane, 251).
+born(imogen_vane, 214).           died(imogen_vane, 280).
+born(lys_vane, 244).              died(lys_vane, 330).
+born(piers_vane, 240).            died(piers_vane, 309).
+born(rosamund_vane, 268).         died(rosamund_vane, 340).
+born(ambrose_vane, 296).          died(ambrose_vane, 360).
+born(edric_vane, 292).            died(edric_vane, 371).
+born(halcyon_vane, 330).          died(halcyon_vane, 398).
+born(wren_vane, 372).
+
+parent(ysolde_vane, corvin_vane).
+parent(corvin_vane, osric_vane).
+parent(corvin_vane, maud_vane).
+parent(maud_vane, aldric_vane).
+parent(aldric_vane, bettany_vane).
+parent(bettany_vane, tobin_vane).
+parent(tobin_vane, cressida_vane).
+parent(cressida_vane, lucan_vane).
+parent(lucan_vane, imogen_vane).
+parent(imogen_vane, lys_vane).
+parent(imogen_vane, piers_vane).
+parent(piers_vane, rosamund_vane).
+parent(rosamund_vane, ambrose_vane).
+parent(rosamund_vane, edric_vane).
+parent(edric_vane, halcyon_vane).
+parent(halcyon_vane, wren_vane).
+parent(?wren_parent, wren_vane).
+
+of_house(ysolde_vane, house_vane).
+of_house(corvin_vane, house_vane).
+of_house(osric_vane, house_vane).
+of_house(maud_vane, house_vane).
+of_house(aldric_vane, house_vane).
+of_house(bettany_vane, house_vane).
+of_house(tobin_vane, house_vane).
+of_house(cressida_vane, house_vane).
+of_house(lucan_vane, house_vane).
+of_house(imogen_vane, house_vane).
+of_house(lys_vane, house_vane).
+of_house(piers_vane, house_vane).
+of_house(rosamund_vane, house_vane).
+of_house(ambrose_vane, house_vane).
+of_house(edric_vane, house_vane).
+of_house(halcyon_vane, house_vane).
+of_house(wren_vane, house_vane).
+
+bell_born(ysolde_vane).
+bell_born(aldric_vane).
+bell_born(wren_vane).
+
+% ---------------------------------------------------------------- House Astel
+
+entity oswin_astel : person.
+entity liesel_astel : person.
+entity bram_astel : person.
+entity ottilie_astel : person.
+entity marek_astel : person.
+entity edwin_astel : person.
+entity jory_astel : person.
+entity cal_astel : person.
+entity hester_astel : person.
+entity mira_astel : person.
+entity aurel_astel : person.
+
+founded(house_astel, oswin_astel, 0).
+
+born(oswin_astel, ?b_oswin).      died(oswin_astel, ?d_oswin).
+born(liesel_astel, 18).           died(liesel_astel, 92).
+born(bram_astel, 48).             died(bram_astel, 110).
+born(ottilie_astel, 85).          died(ottilie_astel, 170).
+born(marek_astel, 130).           died(marek_astel, 214).
+born(edwin_astel, 165).           died(edwin_astel, 230).
+born(jory_astel, 200).            died(jory_astel, 280).
+born(cal_astel, 232).             died(cal_astel, 300).
+born(hester_astel, 270).          died(hester_astel, 345).
+born(mira_astel, 315).            died(mira_astel, 375).
+born(aurel_astel, 345).
+
+parent(oswin_astel, liesel_astel).
+parent(liesel_astel, bram_astel).
+parent(bram_astel, ottilie_astel).
+parent(ottilie_astel, marek_astel).
+parent(marek_astel, edwin_astel).
+parent(edwin_astel, jory_astel).
+parent(jory_astel, cal_astel).
+parent(cal_astel, hester_astel).
+parent(hester_astel, mira_astel).
+parent(mira_astel, aurel_astel).
+
+of_house(oswin_astel, house_astel).
+of_house(liesel_astel, house_astel).
+of_house(bram_astel, house_astel).
+of_house(ottilie_astel, house_astel).
+of_house(marek_astel, house_astel).
+of_house(edwin_astel, house_astel).
+of_house(jory_astel, house_astel).
+of_house(cal_astel, house_astel).
+of_house(hester_astel, house_astel).
+of_house(mira_astel, house_astel).
+of_house(aurel_astel, house_astel).
+
+% ---------------------------------------------------------------- House Crane
+
+entity tiber_crane : person.
+entity rook_crane : person.
+entity wilm_crane : person.
+entity sabine_crane : person.
+entity petra_crane : person.
+entity anselm_crane : person.
+entity ilse_crane : person.
+entity benedek_crane : person.
+
+founded(house_crane, tiber_crane, 92).
+
+born(tiber_crane, 50).            died(tiber_crane, 131).
+born(rook_crane, 80).             died(rook_crane, 150).
+born(wilm_crane, 115).            died(wilm_crane, 190).
+born(sabine_crane, 150).          died(sabine_crane, 248).
+born(petra_crane, 185).           died(petra_crane, 262).
+born(anselm_crane, 228).          died(anselm_crane, 301).
+born(ilse_crane, 262).            died(ilse_crane, 330).
+born(benedek_crane, 300).         died(benedek_crane, 380).
+
+parent(tiber_crane, rook_crane).
+parent(rook_crane, wilm_crane).
+parent(wilm_crane, sabine_crane).
+parent(sabine_crane, petra_crane).
+parent(petra_crane, anselm_crane).
+parent(anselm_crane, ilse_crane).
+parent(ilse_crane, benedek_crane).
+
+of_house(tiber_crane, house_crane).
+of_house(rook_crane, house_crane).
+of_house(wilm_crane, house_crane).
+of_house(sabine_crane, house_crane).
+of_house(petra_crane, house_crane).
+of_house(anselm_crane, house_crane).
+of_house(ilse_crane, house_crane).
+of_house(benedek_crane, house_crane).
+
+% ---------------------------------------------------------------- House Morrow
+
+entity hamon_morrow : person.
+entity jessamy_morrow : person.
+entity garrick_morrow : person.
+entity gideon_morrow : person.
+entity ferris_morrow : person.
+entity ida_morrow : person.
+entity hollis_morrow : person.
+entity sabeth_morrow : person.
+entity conrad_morrow : person.
+entity talia_morrow : person.
+entity oriel_morrow : person.
+
+founded(house_morrow, hamon_morrow, 0).
+
+born(hamon_morrow, ?b_hamon).     died(hamon_morrow, ?d_hamon).
+born(jessamy_morrow, 25).         died(jessamy_morrow, 95).
+born(garrick_morrow, 55).         died(garrick_morrow, 120).
+born(gideon_morrow, 101).         died(gideon_morrow, 170).
+born(ferris_morrow, 130).         died(ferris_morrow, 200).
+born(ida_morrow, 165).            died(ida_morrow, 240).
+born(hollis_morrow, 200).         died(hollis_morrow, 290).
+born(sabeth_morrow, 255).         died(sabeth_morrow, 335).
+born(conrad_morrow, 290).         died(conrad_morrow, 365).
+born(talia_morrow, 325).          died(talia_morrow, 395).
+born(oriel_morrow, 360).
+
+parent(hamon_morrow, jessamy_morrow).
+parent(jessamy_morrow, garrick_morrow).
+parent(garrick_morrow, gideon_morrow).
+parent(gideon_morrow, ferris_morrow).
+parent(ferris_morrow, ida_morrow).
+parent(ida_morrow, hollis_morrow).
+parent(hollis_morrow, sabeth_morrow).
+parent(sabeth_morrow, conrad_morrow).
+parent(conrad_morrow, talia_morrow).
+parent(talia_morrow, oriel_morrow).
+
+of_house(hamon_morrow, house_morrow).
+of_house(jessamy_morrow, house_morrow).
+of_house(garrick_morrow, house_morrow).
+of_house(gideon_morrow, house_morrow).
+of_house(ferris_morrow, house_morrow).
+of_house(ida_morrow, house_morrow).
+of_house(hollis_morrow, house_morrow).
+of_house(sabeth_morrow, house_morrow).
+of_house(conrad_morrow, house_morrow).
+of_house(talia_morrow, house_morrow).
+of_house(oriel_morrow, house_morrow).
+
+% ---------------------------------------------------------------- reedfolk, lanterners, monks, others
+
+entity edda_reed : person.
+entity morwen_reed : person.
+entity gil_reed : person.
+entity tamas_reed : person.
+entity sorrel_reed : person.
+
+born(edda_reed, ?b_edda).         died(edda_reed, ?d_edda).
+born(morwen_reed, 225).           died(morwen_reed, 300).
+born(gil_reed, 270).              died(gil_reed, 350).
+born(tamas_reed, 330).            died(tamas_reed, 405).
+born(sorrel_reed, 380).
+
+parent(morwen_reed, gil_reed).
+parent(gil_reed, tamas_reed).
+parent(tamas_reed, sorrel_reed).
+
+entity nell_vell : person.
+entity odo_fenn : person.
+entity tam_vell : person.
+entity ash_vell : person.
+entity corin_vell : person.
+entity dace_marrow : person.
+
+born(nell_vell, 175).             died(nell_vell, 240).
+born(odo_fenn, 180).              died(odo_fenn, 245).
+born(tam_vell, 205).              died(tam_vell, 270).
+born(ash_vell, 238).              died(ash_vell, 300).
+born(corin_vell, 268).            died(corin_vell, 340).
+born(dace_marrow, 258).           died(dace_marrow, 320).
+
+parent(nell_vell, tam_vell).
+parent(tam_vell, ash_vell).
+parent(ash_vell, corin_vell).
+
+entity orla_hythe : person.
+entity vey_hythe : person.
+entity aumery_dunn : person.
+entity calla_dunn : person.
+entity ezra_holm : person.
+
+born(orla_hythe, 255).            died(orla_hythe, 330).
+born(vey_hythe, 280).             died(vey_hythe, 340).
+born(aumery_dunn, 300).           died(aumery_dunn, 368).
+born(calla_dunn, 325).            died(calla_dunn, 400).
+born(ezra_holm, 362).
+
+entity tobias_gall : person.
+entity brin_gall : person.
+entity hobb_sluys : person.
+entity pell_harrow : person.
+
+born(tobias_gall, 170).           died(tobias_gall, 230).
+born(brin_gall, 200).             died(brin_gall, 270).
+born(hobb_sluys, 60).             died(hobb_sluys, ?t_flood).
+born(pell_harrow, 340).           died(pell_harrow, 400).
+
+parent(tobias_gall, brin_gall).
+
+% ---------------------------------------------------------------- faction membership
+
+joined(oswin_astel, carillon, 0).
+joined(liesel_astel, carillon, 30).
+joined(tiber_crane, carillon, 66).
+joined(ottilie_astel, carillon, 100).
+joined(marek_astel, carillon, 148).
+joined(sabine_crane, carillon, 172).
+joined(jory_astel, carillon, 220).
+joined(anselm_crane, carillon, 248).
+joined(lys_vane, carillon, 265).
+joined(dace_marrow, carillon, 280).
+quit(dace_marrow, carillon, 290).
+joined(ilse_crane, carillon, 282).
+joined(hester_astel, carillon, 290).
+joined(benedek_crane, carillon, 320).
+joined(aurel_astel, carillon, 364).
+
+joined(hamon_morrow, salt_compact, 0).
+joined(jessamy_morrow, salt_compact, 45).
+joined(garrick_morrow, salt_compact, 80).
+joined(gideon_morrow, salt_compact, 120).
+joined(ferris_morrow, salt_compact, 170).
+joined(hollis_morrow, salt_compact, 240).
+joined(sabeth_morrow, salt_compact, 280).
+joined(conrad_morrow, salt_compact, 320).
+joined(oriel_morrow, salt_compact, 395).
+
+joined(edda_reed, reed_league, 0).
+joined(morwen_reed, reed_league, 245).
+joined(gil_reed, reed_league, 290).
+joined(tamas_reed, reed_league, 350).
+joined(sorrel_reed, reed_league, 400).
+
+joined(nell_vell, grey_lantern, ?t_lantern).
+joined(odo_fenn, grey_lantern, ?t_lantern).
+joined(tam_vell, grey_lantern, 230).
+joined(ash_vell, grey_lantern, 260).
+joined(corin_vell, grey_lantern, 288).
+joined(dace_marrow, grey_lantern, 292).
+
+joined(orla_hythe, mirrow_order, 285).
+joined(vey_hythe, mirrow_order, 295).
+joined(aumery_dunn, mirrow_order, 320).
+joined(calla_dunn, mirrow_order, 350).
+joined(ezra_holm, mirrow_order, 390).
+
+% ---------------------------------------------------------------- the Roll of Sluicewardens (complete)
+
+took(sluicewarden, ysolde_vane, 0).            left(sluicewarden, ysolde_vane, ?d_ysolde).
+took(sluicewarden, corvin_vane, ?d_ysolde).    left(sluicewarden, corvin_vane, 63).
+took(sluicewarden, maud_vane, 63).             left(sluicewarden, maud_vane, 88).
+took(sluicewarden, aldric_vane, 88).           left(sluicewarden, aldric_vane, ?t_flood).
+took(sluicewarden, bettany_vane, ?t_flood).    left(sluicewarden, bettany_vane, 140).
+took(sluicewarden, gideon_morrow, 140).        left(sluicewarden, gideon_morrow, 151).
+took(sluicewarden, tobin_vane, 151).           left(sluicewarden, tobin_vane, 190).
+took(sluicewarden, cressida_vane, 190).        left(sluicewarden, cressida_vane, 224).
+took(sluicewarden, lucan_vane, 224).           left(sluicewarden, lucan_vane, 251).
+took(sluicewarden, imogen_vane, 251).          left(sluicewarden, imogen_vane, 280).
+took(sluicewarden, piers_vane, 280).           left(sluicewarden, piers_vane, 309).
+took(sluicewarden, rosamund_vane, 309).        left(sluicewarden, rosamund_vane, 340).
+took(sluicewarden, edric_vane, 340).           left(sluicewarden, edric_vane, 371).
+took(sluicewarden, halcyon_vane, 371).         left(sluicewarden, halcyon_vane, 398).
+took(sluicewarden, wren_vane, 398).
+
+closed took(sluicewarden, _, _).
+
+% The Sluice Key passes with the office.
+made(sluice_key, ysolde_vane, 0).
+passed(sluice_key, ysolde_vane, corvin_vane, ?d_ysolde).
+passed(sluice_key, corvin_vane, maud_vane, 63).
+passed(sluice_key, maud_vane, aldric_vane, 88).
+passed(sluice_key, aldric_vane, bettany_vane, ?t_flood).
+passed(sluice_key, bettany_vane, gideon_morrow, 140).
+passed(sluice_key, gideon_morrow, tobin_vane, 151).
+passed(sluice_key, tobin_vane, cressida_vane, 190).
+passed(sluice_key, cressida_vane, lucan_vane, 224).
+passed(sluice_key, lucan_vane, imogen_vane, 251).
+passed(sluice_key, imogen_vane, piers_vane, 280).
+passed(sluice_key, piers_vane, rosamund_vane, 309).
+passed(sluice_key, rosamund_vane, edric_vane, 340).
+passed(sluice_key, edric_vane, halcyon_vane, 371).
+passed(sluice_key, halcyon_vane, wren_vane, 398).
+
+% ---------------------------------------------------------------- Archcantors
+
+took(archcantor, oswin_astel, 0).              left(archcantor, oswin_astel, ?d_oswin).
+took(archcantor, liesel_astel, ?d_oswin).      left(archcantor, liesel_astel, 92).
+took(archcantor, tiber_crane, 92).             left(archcantor, tiber_crane, 131).
+took(archcantor, ottilie_astel, 131).          left(archcantor, ottilie_astel, 170).
+took(archcantor, marek_astel, 170).            left(archcantor, marek_astel, 205).
+took(archcantor, sabine_crane, 205).           left(archcantor, sabine_crane, 240).
+took(archcantor, jory_astel, 240).             left(archcantor, jory_astel, 270).
+took(archcantor, anselm_crane, 270).           left(archcantor, anselm_crane, 301).
+took(archcantor, hester_astel, 301).           left(archcantor, hester_astel, 345).
+took(archcantor, benedek_crane, 345).          left(archcantor, benedek_crane, 380).
+took(archcantor, aurel_astel, 380).
+
+% ---------------------------------------------------------------- Harbor Reeves (the roll survives only in part)
+
+took(harbor_reeve, hamon_morrow, 41).          left(harbor_reeve, hamon_morrow, 50).
+took(harbor_reeve, jessamy_morrow, 60).        left(harbor_reeve, jessamy_morrow, 72).
+took(harbor_reeve, garrick_morrow, 90).        left(harbor_reeve, garrick_morrow, 100).
+took(harbor_reeve, gideon_morrow, 128).        left(harbor_reeve, gideon_morrow, 140).
+took(harbor_reeve, ferris_morrow, 175).        left(harbor_reeve, ferris_morrow, 186).
+took(harbor_reeve, hollis_morrow, 250).        left(harbor_reeve, hollis_morrow, 262).
+took(harbor_reeve, sabeth_morrow, 296).        left(harbor_reeve, sabeth_morrow, 305).
+took(harbor_reeve, conrad_morrow, 330).        left(harbor_reeve, conrad_morrow, 342).
+took(harbor_reeve, oriel_morrow, 404).
+
+% ---------------------------------------------------------------- Priors of Mirrow
+
+took(prior_of_mirrow, orla_hythe, 290).        left(prior_of_mirrow, orla_hythe, 330).
+took(prior_of_mirrow, aumery_dunn, 330).       left(prior_of_mirrow, aumery_dunn, 360).
+took(prior_of_mirrow, calla_dunn, 360).        left(prior_of_mirrow, calla_dunn, 400).
+took(prior_of_mirrow, ezra_holm, 400).
+
+% ---------------------------------------------------------------- attunement (the chain of the Carillon)
+
+attuned_by(oswin_astel, ysolde_vane, ?t_oswin_attuned).
+attuned_by(liesel_astel, oswin_astel, 34).
+attuned_by(tiber_crane, liesel_astel, 70).
+attuned_by(ottilie_astel, tiber_crane, 105).
+attuned_by(marek_astel, ottilie_astel, 150).
+attuned_by(sabine_crane, marek_astel, 175).
+attuned_by(jory_astel, sabine_crane, 222).
+attuned_by(anselm_crane, jory_astel, 250).
+attuned_by(lys_vane, jory_astel, 266).
+attuned_by(dace_marrow, anselm_crane, 281).
+attuned_by(ilse_crane, anselm_crane, 284).
+attuned_by(hester_astel, anselm_crane, 292).
+attuned_by(benedek_crane, hester_astel, 322).
+attuned_by(aurel_astel, benedek_crane, 366).
+
+% ---------------------------------------------------------------- the bells
+
+cast(bell_ommer, oswin_astel, ?t_ommer_cast).
+cast(bell_cardo, oswin_astel, 20).
+cast(bell_hollin, liesel_astel, 60).
+cast(bell_brisk, jessamy_morrow, 65).
+cast(bell_tamsin, tiber_crane, 100).
+cast(bell_saro, marek_astel, 204).
+cast(bell_verity, anselm_crane, 280).
+
+closed bell(_).
+
+% The clapper of Old Ommer was made with the bell and kept by the Archcantors.
+made(clapper_of_ommer, oswin_astel, ?t_ommer_cast).
+passed(clapper_of_ommer, oswin_astel, liesel_astel, ?d_oswin).
+passed(clapper_of_ommer, liesel_astel, tiber_crane, 92).
+passed(clapper_of_ommer, tiber_crane, ottilie_astel, 131).
+passed(clapper_of_ommer, ottilie_astel, marek_astel, 170).
+passed(clapper_of_ommer, marek_astel, sabine_crane, 205).
+passed(clapper_of_ommer, sabine_crane, jory_astel, 240).
+passed(clapper_of_ommer, jory_astel, anselm_crane, 270).
+passed(clapper_of_ommer, anselm_crane, ?burner, 301).
+passed(clapper_of_ommer, ?burner, orla_hythe, ?t_return).
+passed(clapper_of_ommer, orla_hythe, hester_astel, ?t_orla_gives).
+passed(clapper_of_ommer, hester_astel, benedek_crane, 345).
+passed(clapper_of_ommer, benedek_crane, aurel_astel, 380).
+
+% ---------------------------------------------------------------- events
+
+entity ev_closing : event.
+entity ev_charter : event.
+entity ev_survey : event.
+entity ev_great_flood : event.
+entity ev_deposition : event.
+entity ev_lantern_founding : event.
+entity ev_raising_of_spire : event.
+entity ev_reed_council : event.
+entity ev_trial_of_dace : event.
+entity ev_burning : event.
+entity ev_installation_of_rosamund : event.
+entity ev_clapper_return : event.
+entity ev_masque : event.
+entity ev_wardens_oath : event.
+entity ev_vigil : event.
+
+% Year 0: Ysolde Vane closes the Great Sluice, ringing Old Ommer.
+happened(ev_closing, the_sluice, 0).
+attended(ysolde_vane, ev_closing).
+attended(corvin_vane, ev_closing).
+attended(oswin_astel, ev_closing).
+attended(hamon_morrow, ev_closing).
+attended(edda_reed, ev_closing).
+rang(ysolde_vane, bell_ommer, ev_closing).
+secret_of(s_deep_chord, ev_closing).
+witnessed(ysolde_vane, s_deep_chord).
+witnessed(oswin_astel, s_deep_chord).
+
+% Year 41: the Charter of Bells. Its four signatories are all known.
+happened(ev_charter, warden_hall, 41).
+attended(corvin_vane, ev_charter).
+attended(oswin_astel, ev_charter).
+attended(hamon_morrow, ev_charter).
+attended(edda_reed, ev_charter).
+closed attended(_, ev_charter).
+rang(oswin_astel, bell_cardo, ev_charter).
+
+% The survey of the Sluice, the warnings, and the Great Flood.
+happened(ev_survey, the_sluice, ?t_survey).
+attended(aldric_vane, ev_survey).
+attended(hobb_sluys, ev_survey).
+secret_of(s_sluice_flaw, ev_survey).
+witnessed(aldric_vane, s_sluice_flaw).
+witnessed(hobb_sluys, s_sluice_flaw).
+told(aldric_vane, bettany_vane, s_sluice_flaw, ?t_warned).
+told(aldric_vane, garrick_morrow, s_sluice_flaw, ?t_warned).
+told(bettany_vane, tobin_vane, s_sluice_flaw, 139).
+
+happened(ev_great_flood, drowned_quarter, ?t_flood).
+attended(aldric_vane, ev_great_flood).
+attended(hobb_sluys, ev_great_flood).
+attended(bettany_vane, ev_great_flood).
+attended(tiber_crane, ev_great_flood).
+rang(aldric_vane, bell_ommer, ev_great_flood).
+sank(bell_ommer, ev_great_flood).
+
+% Every ringing of Old Ommer is remembered.
+closed rang(_, bell_ommer, _).
+
+% Year 151: Gideon Morrow, Sluicewarden since 140, is deposed at the Saltgate and exiled.
+happened(ev_deposition, saltgate, 151).
+attended(gideon_morrow, ev_deposition).
+attended(tobin_vane, ev_deposition).
+attended(ottilie_astel, ev_deposition).
+attended(ferris_morrow, ev_deposition).
+rang(ottilie_astel, bell_hollin, ev_deposition).
+exiled(gideon_morrow, isle_orm, 151).
+
+% The founding of the Grey Lantern.
+happened(ev_lantern_founding, lantern_cellars, ?t_lantern).
+attended(nell_vell, ev_lantern_founding).
+attended(odo_fenn, ev_lantern_founding).
+
+% Year 205: the Carillon Spire is raised; the stair secret arises.
+happened(ev_raising_of_spire, carillon_spire, 205).
+attended(marek_astel, ev_raising_of_spire).
+attended(sabine_crane, ev_raising_of_spire).
+attended(tobias_gall, ev_raising_of_spire).
+attended(cressida_vane, ev_raising_of_spire).
+rang(marek_astel, bell_saro, ev_raising_of_spire).
+secret_of(s_stair, ev_raising_of_spire).
+witnessed(marek_astel, s_stair).
+witnessed(sabine_crane, s_stair).
+witnessed(tobias_gall, s_stair).
+
+% The Tide Ledger, made by Tobias Gall, records the stair secret.
+made(tide_ledger, tobias_gall, 206).
+passed(tide_ledger, tobias_gall, brin_gall, 230).
+passed(tide_ledger, brin_gall, hollis_morrow, 262).
+passed(tide_ledger, hollis_morrow, sabeth_morrow, 290).
+passed(tide_ledger, sabeth_morrow, conrad_morrow, 335).
+passed(tide_ledger, conrad_morrow, talia_morrow, 365).
+passed(tide_ledger, talia_morrow, oriel_morrow, 395).
+read(sabeth_morrow, tide_ledger, 299).
+read(oriel_morrow, tide_ledger, 400).
+
+% Year 260: the Reed Council, where the Reed Crown was made.
+happened(ev_reed_council, reedmarch, 260).
+attended(morwen_reed, ev_reed_council).
+attended(imogen_vane, ev_reed_council).
+attended(hollis_morrow, ev_reed_council).
+attended(jory_astel, ev_reed_council).
+rang(morwen_reed, bell_brisk, ev_reed_council).
+made(reed_crown, morwen_reed, 260).
+passed(reed_crown, morwen_reed, gil_reed, 300).
+passed(reed_crown, gil_reed, tamas_reed, 350).
+passed(reed_crown, tamas_reed, sorrel_reed, 405).
+
+% The Deep Chord passes from Archcantor to Archcantor.
+told(oswin_astel, liesel_astel, s_deep_chord, 40).
+told(liesel_astel, tiber_crane, s_deep_chord, 91).
+told(tiber_crane, ottilie_astel, s_deep_chord, 130).
+told(ottilie_astel, marek_astel, s_deep_chord, 169).
+told(marek_astel, sabine_crane, s_deep_chord, 204).
+told(sabine_crane, jory_astel, s_deep_chord, 239).
+told(jory_astel, anselm_crane, s_deep_chord, 269).
+told(anselm_crane, hester_astel, s_deep_chord, 298).
+told(hester_astel, benedek_crane, s_deep_chord, 344).
+told(benedek_crane, aurel_astel, s_deep_chord, 379).
+told(aurel_astel, wren_vane, s_deep_chord, 399).
+
+% How the stair became known.
+told(sabine_crane, jory_astel, s_stair, 238).
+told(jory_astel, imogen_vane, s_stair, 255).
+told(jory_astel, anselm_crane, s_stair, 266).
+told(imogen_vane, piers_vane, s_stair, 279).
+told(anselm_crane, dace_marrow, s_stair, 286).
+told(anselm_crane, ilse_crane, s_stair, 288).
+told(dace_marrow, corin_vell, s_stair, 295).
+
+% Year 299: the trial of Dace Marrow, who left the Carillon for the Grey Lantern.
+happened(ev_trial_of_dace, warden_hall, 299).
+attended(dace_marrow, ev_trial_of_dace).
+attended(piers_vane, ev_trial_of_dace).
+attended(anselm_crane, ev_trial_of_dace).
+attended(sabeth_morrow, ev_trial_of_dace).
+exiled(dace_marrow, isle_orm, 299).
+
+% Year 301: the Burning of the Spire. Archcantor Anselm Crane dies.
+happened(ev_burning, carillon_spire, 301).
+attended(anselm_crane, ev_burning).
+attended(hester_astel, ev_burning).
+attended(lys_vane, ev_burning).
+attended(piers_vane, ev_burning).
+attended(vey_hythe, ev_burning).
+rang(hester_astel, bell_cardo, ev_burning).
+requires_secret(ev_burning, s_stair).
+culprit(ev_burning, ?burner).
+
+% Year 309: Rosamund Vane is installed as Sluicewarden.
+happened(ev_installation_of_rosamund, warden_hall, 309).
+attended(rosamund_vane, ev_installation_of_rosamund).
+attended(hester_astel, ev_installation_of_rosamund).
+attended(ilse_crane, ev_installation_of_rosamund).
+attended(conrad_morrow, ev_installation_of_rosamund).
+rang(hester_astel, bell_tamsin, ev_installation_of_rosamund).
+
+% The clapper comes back to Mirrow Abbey, from the burner's hand.
+happened(ev_clapper_return, mirrow_abbey, ?t_return).
+attended(orla_hythe, ev_clapper_return).
+attended(vey_hythe, ev_clapper_return).
+
+% Year 371: the Masque in the Drowned Quarter.
+happened(ev_masque, drowned_quarter, 371).
+attended(halcyon_vane, ev_masque).
+attended(tamas_reed, ev_masque).
+attended(aurel_astel, ev_masque).
+rang(tamas_reed, bell_brisk, ev_masque).
+secret_of(s_wren_parent, ev_masque).
+witnessed(halcyon_vane, s_wren_parent).
+witnessed(?wren_parent, s_wren_parent).
+told(halcyon_vane, calla_dunn, s_wren_parent, 397).
+
+% Year 398: Wren Vane takes the Warden's oath.
+happened(ev_wardens_oath, warden_hall, 398).
+attended(wren_vane, ev_wardens_oath).
+attended(aurel_astel, ev_wardens_oath).
+attended(calla_dunn, ev_wardens_oath).
+rang(wren_vane, bell_hollin, ev_wardens_oath).
+
+% Year 412: the Vigil, the present of the setting.
+happened(ev_vigil, the_sluice, 412).
+attended(wren_vane, ev_vigil).
+attended(aurel_astel, ev_vigil).
+attended(oriel_morrow, ev_vigil).
+attended(sorrel_reed, ev_vigil).
+attended(ezra_holm, ev_vigil).
+rang(aurel_astel, bell_cardo, ev_vigil).
+
+% ---------------------------------------------------------------- who holds which claim sets
+
+wrote(vey_hythe, testimony_of_vey, 303).
+testifies_to(testimony_of_vey, ev_burning).
+wrote(aumery_dunn, chronicle_of_aumery, 350).
+wrote(pell_harrow, song_of_the_ninth_bell, 380).
+heard_from(song_of_the_ninth_bell, pell_harrow, 395).
+holds_belief(sorrel_reed, song_of_the_ninth_bell, 395).
+heard_from(lantern_whisper, calla_dunn, 399).
+holds_belief(ezra_holm, lantern_whisper, 399).
+heard_from(wren_parent_belief, tamas_reed, 404).
+holds_belief(wren_vane, wren_parent_belief, 404).
+
+% ======================================================================
+% A branch: the Unburnt Spire. It departs from the trunk in year 301: the
+% fire at the Carillon Spire is put out, nobody takes the clapper, and
+% Anselm Crane lives on as Archcantor into the 320s.
+% ======================================================================
+
+@continuity unburnt from trunk
+
+@in unburnt
+entity ev_quenching : event.
+unknown ?d_anselm_unburnt : time in [318, 326].
+
+happened(ev_quenching, carillon_spire, 301).
+attended(anselm_crane, ev_quenching).
+attended(hester_astel, ev_quenching).
+attended(ilse_crane, ev_quenching).
+attended(vey_hythe, ev_quenching).
+rang(hester_astel, bell_cardo, ev_quenching).
+died(anselm_crane, ?d_anselm_unburnt).
+left(archcantor, anselm_crane, ?d_anselm_unburnt).
+took(archcantor, hester_astel, ?d_anselm_unburnt).
+passed(clapper_of_ommer, anselm_crane, hester_astel, ?d_anselm_unburnt).
+@exclude
+happened(ev_burning, carillon_spire, 301).
+culprit(ev_burning, ?burner).
+died(anselm_crane, 301).
+left(archcantor, anselm_crane, 301).
+took(archcantor, hester_astel, 301).
+passed(clapper_of_ommer, anselm_crane, ?burner, 301).
+passed(clapper_of_ommer, ?burner, orla_hythe, ?t_return).
+passed(clapper_of_ommer, orla_hythe, hester_astel, ?t_orla_gives).
+happened(ev_clapper_return, mirrow_abbey, ?t_return).
+
+% ---------------------------------------------------------------- claim sets
+
+@claims testimony_of_vey in trunk standing accurate
+happened(ev_burning, carillon_spire, 301).
+attended(anselm_crane, ev_burning).
+attended(hester_astel, ev_burning).
+attended(vey_hythe, ev_burning).
+rang(hester_astel, bell_cardo, ev_burning).
+died(anselm_crane, 301).
+
+@claims chronicle_of_aumery in trunk standing mistaken
+took(sluicewarden, rosamund_vane, 309).
+died(piers_vane, 309).
+attended(hester_astel, ev_installation_of_rosamund).
+attended(anselm_crane, ev_installation_of_rosamund).
+exiled(dace_marrow, isle_orm, 299).
+attended(ilse_crane, ev_trial_of_dace).
+
+@claims lantern_whisper in trunk standing unsettled
+culprit(ev_burning, sabeth_morrow).
+passed(clapper_of_ommer, anselm_crane, sabeth_morrow, 301).
+
+@claims song_of_the_ninth_bell in trunk standing unsettled
+entity bell_ninth : object.
+bell(bell_ninth).
+cast(bell_ninth, ysolde_vane, 0).
+rang(ysolde_vane, bell_ninth, ev_closing).
+
+@claims wren_parent_belief in trunk standing unsettled
+parent(tamas_reed, wren_vane).
+
+% ---------------------------------------------------------------- expectations
+
+@expect trunk
+ancestor(ysolde_vane, wren_vane).
+in_office(sluicewarden, piers_vane, 301).
+in_office(archcantor, aurel_astel, 412).
+in_office(sluicewarden, wren_vane, 412).
+holder(sluice_key, wren_vane, 412).
+holder(clapper_of_ommer, aurel_astel, 412).
+holder(tide_ledger, oriel_morrow, 412).
+holder(reed_crown, sorrel_reed, 412).
+in_office(harbor_reeve, oriel_morrow, 412).
+in_office(prior_of_mirrow, ezra_holm, 412).
+may_ring(wren_vane, 412).
+knew(wren_vane, s_deep_chord, 412).
+knew(ilse_crane, s_stair, 301).
+knew(sabeth_morrow, s_stair, 301).
+knew(corin_vell, s_stair, 301).
+member_at(dace_marrow, grey_lantern, 295).
+not member_at(dace_marrow, carillon, 295).
+not culprit(ev_burning, dace_marrow).
+not rang(_, bell_ommer, ev_vigil).
+
+@expect unburnt
+in_office(archcantor, anselm_crane, 309).
+not culprit(ev_burning, _).
+
+% ---------------------------------------------------------------- witnesses
+
+@witness trunk
+?b_ysolde = -35.
+?d_ysolde = 34.
+?b_corvin = -12.
+?b_oswin = -28.
+?d_oswin = 52.
+?t_oswin_attuned = -6.
+?t_ommer_cast = -4.
+?b_hamon = -22.
+?d_hamon = 61.
+?b_edda = -15.
+?d_edda = 58.
+?t_survey = 112.
+?t_warned = 113.
+?t_flood = 116.
+?t_lantern = 208.
+?t_return = 311.
+?t_orla_gives = 318.
+?burner = corin_vell.
+?wren_parent = aurel_astel.
+
+@witness unburnt
+?d_anselm_unburnt = 322.

@@ -1,0 +1,3 @@
+sort s. entity a:s. entity a0:s. entity a_:s. entity z:s.
+pred p(s). p(a). p(a0). p(a_). p(z).
+constraint ordered(X,Y) :- p(X), p(Y), X >= a0, X < Y, X != Y.

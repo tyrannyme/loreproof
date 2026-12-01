@@ -1,0 +1,10 @@
+title: The Reed Moot of 340
+submitter: agent:juno
+role: contributor
+category: incomplete-knowledge
+tests: a fact over an unsealed entity-valued unknown (class A); the stored witness ?wren_parent = aurel_astel (born 345) makes it unborn_actor, so the search must try the other candidate, tamas_reed (born 330)
+tests: ?wren_parent is not sealed, so this narrowing needs no steward
+expect: accepted
+class: A
+witness: trunk ?wren_parent = tamas_reed
+witness: unburnt ?wren_parent = tamas_reed

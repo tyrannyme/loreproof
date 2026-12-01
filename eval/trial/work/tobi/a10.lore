@@ -1,0 +1,17 @@
+@contribution
+title: The fire on the stair
+author: agent:tobi
+base: 7
+summary: The fire on the stair
+
+@in trunk
+entity ev_burning_of_the_spire : event.
+happened(ev_burning_of_the_spire, carillon_spire, 301).
+requires_secret(ev_burning_of_the_spire, s_stair).
+culprit(ev_burning_of_the_spire, ilse_crane).
+
+@expect trunk
+culprit(ev_burning_of_the_spire, ilse_crane).
+active(ilse_crane, 301).
+
+@artifact fire.md stance narration

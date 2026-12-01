@@ -1,0 +1,7 @@
+status violations
+violation before_violated(0,0,1)
+violation before_violated(2,5,4)
+fact before(0,0,1)
+fact before(2,5,3)
+fact before(2,5,4)
+fact before(4,2,-2)

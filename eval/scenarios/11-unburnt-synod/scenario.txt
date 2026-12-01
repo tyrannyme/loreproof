@@ -1,0 +1,8 @@
+title: The Synod of the Unburnt Spire
+submitter: agent:pip
+role: contributor
+category: valid-extension
+tests: a contribution to the branch continuity only; in `unburnt` Anselm lives to ?d_anselm_unburnt in [318, 326] and is attuned since 250
+expect: accepted
+class: A
+expectation: in_office(archcantor,anselm_crane,315) holds=true assurance=checked

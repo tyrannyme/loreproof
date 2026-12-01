@@ -1,0 +1,12 @@
+title: Only Halcyon told
+submitter: steward:brann
+role: steward (as author)
+category: authority
+tests: an author approving their own contribution as steward: section 7 requires a steward who is not the author, so the review is refused and the contribution stays pending; another steward then approves
+expect: pending-steward
+class: B
+responsible: B closed told(_,_,s_wren_parent,_).
+step: review approve --as steward:brann
+expect: refused
+step: review approve --as steward:sela
+expect: accepted

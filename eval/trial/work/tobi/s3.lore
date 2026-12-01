@@ -1,0 +1,10 @@
+@contribution
+title: Corin's end, dated
+author: agent:tobi
+base: 7
+summary: Corin's end, dated
+
+@in trunk
+entity ev_corin_burial : event.
+happened(ev_corin_burial, drowned_quarter, 300).
+before(?d_corin_rumoured, 300, 0).

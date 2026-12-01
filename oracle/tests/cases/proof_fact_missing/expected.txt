@@ -1,0 +1,1 @@
+proof test invalid step 1: fact is not in the view

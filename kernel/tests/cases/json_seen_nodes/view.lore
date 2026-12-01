@@ -1,0 +1,5 @@
+pred e(int, int). pred t(int, int).
+e(1, 2). e(2, 3).
+t(X, Y) :- e(X, Y).
+t(X, Z) :- t(X, Y), t(Y, Z).
+constraint c(Z) :- t(1, Z), t(2, Z), t(1, Z).

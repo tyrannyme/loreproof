@@ -1,0 +1,170 @@
+@contribution
+title: Closing the gaps in Ondermere's rules
+author: agent:keeper
+base: 25
+summary: General rules for the dead and unborn, uniqueness of lives, makings and events, per-term offices, well-founded attunement, sourced records, the oath over documents, exile as absence, one faction at a time, two parents at most; guarded and closed markings.
+
+@retract trunk
+% Offices: `left_by` ignored which term a `left` belonged to, so a second `took`
+% after a `left` derived nothing (entry 10). Replaced by per-term rules below.
+pred left_by(office, person, time).
+left_by(O, P, T) :- left(O, P, E), moment(T), E <= T.
+in_office(O, P, T) :- took(O, P, S), moment(T), S <= T, not left_by(O, P, T).
+constraint term_exceeded(O, P, S, E) :- took(O, P, S), left(O, P, E), max_term(O, L), S + L < E.
+% Attunement: `may_ring` holds in the attunement year itself, so a person's own
+% attunement qualified them to give it (entry 19). Replaced by a strict rule.
+constraint master_unattuned(S, M, T) :- attuned_by(S, M, T), not may_ring(M, T).
+% Exile: only `attended` was checked. Replaced by a rule over every way of being present.
+constraint exile_breach(P, E) :- attended(P, E), happened(E, L, T), within(L, ondermere), in_exile(P, T).
+% Markings: these predicates settle or pre-empt the sealed question, or grant an exception.
+pred culprit(event, person).
+pred requires_secret(event, secret).
+pred exiled(person, place, time).
+pred unbound(object).
+
+@in trunk
+% ---------------------------------------------------------------- markings
+pred culprit(event, person) guarded.
+pred requires_secret(event, secret) guarded.
+pred exiled(person, place, time) guarded.
+pred unbound(object) guarded.
+% The setting fixes these lists: Brisk is the only unbound bell; the Deep Chord
+% and the stair are the only bell secrets.
+closed unbound(_).
+closed bell_secret(_).
+
+% ---------------------------------------------------------------- 1. the dead and the unborn do nothing
+% Every predicate in which a person does something in a year makes them active
+% in that year, so unborn_actor and dead_actor reach all of them. (The genesis
+% already covers attended, culprit, took, told (both sides), the receiver of
+% passed, the student of attuned_by, read, wrote, holds_belief and heard_from.)
+active(P, T) :- attuned_by(_, P, T).
+active(P, T) :- passed(_, P, _, T).
+active(P, T) :- made(_, P, T).
+active(P, T) :- cast(_, P, T).
+active(P, T) :- joined(P, _, T).
+active(P, T) :- quit(P, _, T).
+active(P, T) :- exiled(P, _, T).
+active(P, T) :- left(_, P, T).
+active(P, T) :- founded(_, P, T).
+active(P, T) :- rang(P, _, E), happened(E, _, T).
+
+%! {P} is recorded as a parent of {C}, but died more than a year before {C} was born. Correct the parent or the dates.
+constraint parent_dead_at_birth(P, C) :- parent(P, C), died(P, D), born(C, B), D + 1 < B.
+
+%! {C} is recorded with three parents, {P1}, {P2} and {P3}; a person has at most two. Remove the parent your story adds, or ask a steward about the existing ones.
+constraint three_parents(C, P1, P2, P3) :- parent(P1, C), parent(P2, C), parent(P3, C), P1 < P2, P2 < P3.
+
+% ---------------------------------------------------------------- 2. one birth, one death, one making, one happening
+%! {P} is recorded as born in two years, {A} and {B}. A person is born once: use the existing birth, or bound its year with an unknown.
+constraint born_twice(P, A, B) :- born(P, A), born(P, B), A < B.
+
+%! {P} is recorded as dying in two years, {A} and {B}. A person dies once: use the existing death year; a rumoured death belongs in a claim set.
+constraint died_twice(P, A, B) :- died(P, A), died(P, B), A < B.
+
+%! {O} is recorded as made twice, in {S} and in {T}. An object is made once: a new object needs a new name.
+constraint made_twice(O, S, T) :- made(O, _, S), made(O, _, T), S < T.
+
+%! {O} is recorded as made by both {P} and {Q}. An object has one maker: a new object needs a new name.
+constraint made_by_two(O, P, Q) :- made(O, P, _), made(O, Q, _), P < Q.
+
+%! The bell {O} is recorded as cast twice, in {S} and in {T}. A bell is cast once: a recasting is not expressible as a second cast.
+constraint cast_twice(O, S, T) :- cast(O, _, S), cast(O, _, T), S < T.
+
+%! The bell {O} is recorded as cast by both {P} and {Q}. A bell has one caster.
+constraint cast_by_two(O, P, Q) :- cast(O, P, _), cast(O, Q, _), P < Q.
+
+%! {O} is recorded as both cast and made. A bell is cast and an object is made, not both: custody of a bell is not recorded with made.
+constraint made_and_cast(O) :- made(O, _, _), cast(O, _, _).
+
+%! The event {E} is recorded as happening both at {L1} and at {L2}. An event happens once, in one place.
+constraint happened_twice_at(E, L1, L2) :- happened(E, L1, _), happened(E, L2, _), L1 < L2.
+
+%! The event {E} is recorded as happening both in {S} and in {T}. An event happens once.
+constraint happened_twice_in(E, S, T) :- happened(E, _, S), happened(E, _, T), S < T.
+
+%! The secret {S} is recorded as arising at two events, {E1} and {E2}. A secret arises once.
+constraint secret_two_origins(S, E1, E2) :- secret_of(S, E1), secret_of(S, E2), E1 < E2.
+
+%! {O} is recorded as sinking at two events, {E1} and {E2}.
+constraint sank_twice(O, E1, E2) :- sank(O, E1), sank(O, E2), E1 < E2.
+
+%! The house {H} is recorded with two founders, {P} and {Q}. A house has one founder.
+constraint founded_by_two(H, P, Q) :- founded(H, P, _), founded(H, Q, _), P < Q.
+
+%! The house {H} is recorded as founded in two years, {S} and {T}.
+constraint founded_twice(H, S, T) :- founded(H, _, S), founded(H, _, T), S < T.
+
+% ---------------------------------------------------------------- 3. one deed, one event
+%! {E1} and {E2} both happened at the same place in the same year and both needed the same secret: they are one deed under two names. Write about the existing event instead of naming a new one.
+constraint same_deed(E1, E2) :- happened(E1, L, T), happened(E2, L, T), requires_secret(E1, S), requires_secret(E2, S), E1 < E2.
+
+% ---------------------------------------------------------------- 4. records of secrets need a source
+%! {P} made {O}, a record of the secret {S}, in year {T} without knowing {S} by then. Record how {P} learned it first (witnessed, told or read), or remove the record.
+constraint record_without_source(O, P, S, T) :- records(O, S), made(O, P, T), not knew(P, S, T).
+
+%! {O} is said to record the secret {S}, but nobody is recorded making it: record who made it and when.
+constraint record_unmade(O, S) :- records(O, S), not made(O, _, _).
+
+% ---------------------------------------------------------------- 5. the oath covers documents
+%! {P}, sworn to the Carillon, passed {O}, a record of the bell secret {S}, to {Q} in year {T}, who was neither sworn nor the sitting Sluicewarden. The oath covers writings: remove the passing or the record.
+constraint oathbreaker_by_record(P, Q, O, S, T) :- passed(O, P, Q, T), records(O, S), bell_secret(S), member_at(P, carillon, T), not member_at(Q, carillon, T), not in_office(sluicewarden, Q, T).
+
+%! {Q} read {O}, a record of the bell secret {S}, in year {T} while {P}, sworn to the Carillon, held it, and {Q} was neither sworn nor the sitting Sluicewarden. The oath covers writings.
+constraint oathbreaker_by_reading(P, Q, O, S, T) :- read(Q, O, T), records(O, S), bell_secret(S), holder(O, P, T), P != Q, member_at(P, carillon, T), not member_at(Q, carillon, T), not in_office(sluicewarden, Q, T).
+
+% ---------------------------------------------------------------- 6. attunement is well founded
+pred able_before(person, time).
+% M could attune in year T: M was attuned in an earlier year, or is bell-born.
+able_before(M, T) :- attuned_by(_, M, T), attuned_by(M, _, A), A < T.
+able_before(M, T) :- attuned_by(_, M, T), bell_born(M).
+
+%! {M} attuned {S} in year {T} without having been attuned in an earlier year or being bell-born. Record who attuned {M}, and when, before year {T}.
+constraint master_unattuned(S, M, T) :- attuned_by(S, M, T), not able_before(M, T).
+
+%! {P} is recorded as attuning themselves in year {T}. Attunement is given by another: record who attuned {P}.
+constraint self_attuned(P, T) :- attuned_by(P, P, T).
+
+% ---------------------------------------------------------------- 7. which bells are unbound is fixed
+%! {B} is recorded as unbound, but the setting names Brisk as the only unbound bell: the bell law applies to {B}. Record that the ringer was attuned instead.
+constraint unbound_unlisted(B) :- unbound(B), B != bell_brisk.
+
+% ---------------------------------------------------------------- 8. exile is for life and means absence
+pred present_at(person, event).
+present_at(P, E) :- attended(P, E).
+present_at(P, E) :- rang(P, _, E).
+present_at(P, E) :- culprit(E, P).
+
+%! {P}, exiled for life, is recorded at {E} inside Ondermere (attending, ringing, or as its culprit). An exile does not return.
+constraint exile_breach(P, E) :- present_at(P, E), happened(E, L, T), within(L, ondermere), in_exile(P, T).
+
+%! {P}, exiled for life, still held {O}, whose seat is in Ondermere, in year {T}. Record that {P} left the office no later than the year of the sentence.
+constraint exiled_officeholder(O, P, T) :- in_office(O, P, T), office_seat(O, L), within(L, ondermere), in_exile(P, T).
+
+% ---------------------------------------------------------------- 9. offices, per term
+pred took_again_by(office, person, time, time).
+pred term_end(office, person, time, time).
+pred term_over(office, person, time, time).
+pred serving(office, person, time, time).
+% The term begun at S ends at the first `left` E >= S that no later `took` precedes.
+took_again_by(O, P, S, E) :- took(O, P, S), left(O, P, E), took(O, P, S2), S < S2, S2 <= E.
+term_end(O, P, S, E) :- took(O, P, S), left(O, P, E), S <= E, not took_again_by(O, P, S, E).
+term_over(O, P, S, T) :- term_end(O, P, S, E), moment(T), E <= T.
+serving(O, P, S, T) :- took(O, P, S), moment(T), S <= T, not term_over(O, P, S, T).
+in_office(O, P, T) :- serving(O, P, _, T).
+
+%! {P} took {O} again in {S2} while still serving the term begun in {S1}. Record when {P} left it, in a year before {S2}.
+constraint retook_unleft(O, P, S1, S2) :- took(O, P, S2), serving(O, P, S1, S2), S1 < S2.
+
+%! {P} is recorded leaving {O} twice, in {E1} and {E2}, for the term begun in {S}. Keep one.
+constraint left_twice(O, P, S, E1, E2) :- term_end(O, P, S, E1), term_end(O, P, S, E2), E1 < E2.
+
+%! {P} held {O} from {S} to {E}, longer than the lawful term of that office.
+constraint term_exceeded(O, P, S, E) :- term_end(O, P, S, E), max_term(O, L), S + L < E.
+
+%! {P} still held {O} in year {T}, more than the lawful term after taking it in {S}. Record when {P} left it.
+constraint term_overstayed(O, P, S, T) :- serving(O, P, S, T), max_term(O, L), S + L < T.
+
+% ---------------------------------------------------------------- 11. one faction at a time
+%! {P} joined {G} in year {T} while still a member of {F}. Record when {P} quit {F}, no later than {T}.
+constraint two_factions(P, F, G, T) :- joined(P, G, T), member_at(P, F, T), F != G.

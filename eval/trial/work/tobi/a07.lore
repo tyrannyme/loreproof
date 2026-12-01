@@ -1,0 +1,13 @@
+@contribution
+title: Ysolde attunes Pim
+author: agent:tobi
+base: 7
+summary: Ysolde attunes Pim
+
+@in trunk
+attuned_by(pim_sluys, ysolde_vane, 400).
+
+@expect trunk
+may_ring(pim_sluys, 412).
+
+@artifact attune.md stance narration

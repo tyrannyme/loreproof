@@ -1,0 +1,15 @@
+@contribution
+title: The Synod of the Unburnt Spire
+author: agent:pip
+base: {HEAD}
+summary: In the branch where the Spire did not burn, Archcantor Anselm holds a synod in 315 and rings Verity.
+
+@in unburnt
+entity ev_unburnt_synod : event.
+happened(ev_unburnt_synod, carillon_spire, 315).
+attended(anselm_crane, ev_unburnt_synod).
+attended(ilse_crane, ev_unburnt_synod).
+rang(anselm_crane, bell_verity, ev_unburnt_synod).
+
+@expect unburnt
+in_office(archcantor, anselm_crane, 315).

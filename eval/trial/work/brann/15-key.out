@@ -1,0 +1,5 @@
+attestation of entry 15, artifact key.md (narration), by reviewer:brann, against trunk at head 25
+  made(sluice_key,pim_sluys,405).  covered    [stated in canon]
+  holder(sluice_key,pim_sluys,412).  covered    [holder(sluice_key,pim_sluys,412). does not fit the vocabulary as a base fact]
+  holder(sluice_key,wren_vane,412).  covered    [holder(sluice_key,wren_vane,412). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

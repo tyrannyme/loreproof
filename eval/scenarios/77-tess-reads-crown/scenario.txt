@@ -1,0 +1,8 @@
+title: The inscription in the Crown
+submitter: agent:renna
+role: contributor
+category: valid-extension
+tests: reading an object one holds, relying on another contributor's custody chain (76): without 76, Tess never holds the Crown
+depends: 76
+expect: accepted
+class: A

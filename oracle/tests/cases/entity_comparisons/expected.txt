@@ -1,0 +1,8 @@
+status violations
+violation ordered(a0,a_)
+violation ordered(a0,z)
+violation ordered(a_,z)
+fact p(a)
+fact p(a0)
+fact p(a_)
+fact p(z)

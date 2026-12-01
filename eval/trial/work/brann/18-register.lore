@@ -1,0 +1,5 @@
+% entry 18, register.md -- an in-world document; these are its contents
+exiled(sabeth_morrow, isle_orm, 300).
+exiled(corin_vell, isle_orm, 300).
+culprit(ev_burning, ilse_crane).
+happened(ev_burning, carillon_spire, 301).

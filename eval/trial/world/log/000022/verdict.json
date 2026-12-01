@@ -1,0 +1,110 @@
+{
+  "entry": 22,
+  "title": "Neither Sabeth nor Ilse",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Neither Sabeth nor Ilse",
+  "content_sha256": "109c06d3dbda37006cb35b38d8ad2832dc4a55e099e34f0a3098975729d48006",
+  "previous_chain_sha256": "a3fd043f82ff47b8dee6b1a06e4f0a511100437357fe18dc51a1e18bbd52eb3a",
+  "chain_sha256": "3d15b427c07d58d3367c5677b785fb89157aa0cbf5ffde3cae4a99d06cc77fed",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_quiet": "296",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 22,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,sabeth_morrow).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 22,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,ilse_crane).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 22,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "culprit(ev_burning,corin_vell).",
+      "holds": true,
+      "assurance": "checked"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

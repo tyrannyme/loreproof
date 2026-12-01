@@ -1,0 +1,6 @@
+proof v: violation not_exiled_ancestor(ann, bob).
+  1: fact parent(ann, bob).
+  2: derive ancestor(ann, bob) with A = ann, D = bob from 1.
+  3: absent exile(ann).
+  4: derive violation not_exiled_ancestor(ann, bob) with A = ann, D = bob from 2.
+qed.

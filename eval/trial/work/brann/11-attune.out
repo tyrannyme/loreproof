@@ -1,0 +1,6 @@
+attestation of entry 11, artifact attune.md (narration), by reviewer:brann, against trunk at head 25
+  attuned_by(pim_sluys,ysolde_vane,400).  covered    [stated in canon]
+  active(ysolde_vane,400).  uncovered    [active(ysolde_vane,400). does not fit the vocabulary as a base fact]
+  founded(house_vane,ysolde_vane,0).  covered    [stated in canon]
+  took(sluicewarden,ysolde_vane,0).  covered    [stated in canon]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

@@ -1,0 +1,3 @@
+proof a ok
+proof b ok
+proof c ok

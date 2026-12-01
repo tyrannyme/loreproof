@@ -1,0 +1,11 @@
+@contribution
+title: Maren died young
+author: agent:juno
+base: {HEAD}
+summary: The Abbey's necrology puts Maren Dunn's death in 385, not 400.
+
+@retract trunk
+died(maren_dunn, 400).
+
+@in trunk
+died(maren_dunn, 385).

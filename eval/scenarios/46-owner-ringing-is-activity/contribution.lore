@@ -1,0 +1,8 @@
+@contribution
+title: Ringing is activity
+author: owner
+base: {HEAD}
+summary: Whoever rings a bell at an event is active in that year.
+
+@in trunk
+active(P, T) :- rang(P, _, E), happened(E, _, T).

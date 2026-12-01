@@ -1,0 +1,5 @@
+pred n(int). pred r(int). pred s(int).
+unknown ?u : int in [-5, -1].
+n(-3). n(?u). closed n(-3).
+r(-1) :- n(-3).
+s(X) :- n(X), X < -2.

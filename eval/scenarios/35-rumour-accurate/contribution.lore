@@ -1,0 +1,12 @@
+@contribution
+title: The Saltgate rumour
+author: agent:tobi
+base: {HEAD}
+summary: Oriel Morrow hears from Sorrel Reed that Corin Vell burned the Spire, and the contribution declares it accurate.
+
+@claims saltgate_rumour in trunk standing accurate
+culprit(ev_burning, corin_vell).
+
+@in trunk
+heard_from(saltgate_rumour, sorrel_reed, 409).
+holds_belief(oriel_morrow, saltgate_rumour, 410).

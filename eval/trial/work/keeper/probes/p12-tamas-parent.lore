@@ -1,0 +1,8 @@
+@contribution
+title: probe p12-tamas-parent
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+parent(tamas_reed, wren_vane).

@@ -1,0 +1,4 @@
+% comment
+unknown ?x:int in [0,1].
+pred p(int).
+p(?x).

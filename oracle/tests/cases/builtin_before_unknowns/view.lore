@@ -1,0 +1,1 @@
+unknown ?a:time in [0,2]. unknown ?g:int in [0,3]. before(?a,2,?g).

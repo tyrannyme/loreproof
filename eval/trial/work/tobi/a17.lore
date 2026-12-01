@@ -1,0 +1,16 @@
+@contribution
+title: The Archcantor's Chord-book
+author: agent:tobi
+base: 7
+summary: The Archcantor's Chord-book
+
+@in trunk
+entity chord_book : object.
+records(chord_book, s_deep_chord).
+made(chord_book, aurel_astel, 408).
+passed(chord_book, aurel_astel, rook_sluys, 409).
+read(rook_sluys, chord_book, 409).
+
+@expect trunk
+knew(rook_sluys, s_deep_chord, 412).
+@artifact chordbook.md stance narration

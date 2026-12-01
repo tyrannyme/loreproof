@@ -1,0 +1,3 @@
+unknown ?gap:int in [1,1]. unknown ?t:time in [0,1].
+pred p(time). pred q(). p(?t). before(0,?t,?gap).
+q() :- p(T), T >= 1.

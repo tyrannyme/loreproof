@@ -1,0 +1,2 @@
+proof contradiction ok
+proof half invalid step 2

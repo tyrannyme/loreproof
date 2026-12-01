@@ -1,0 +1,12 @@
+@contribution
+title: Kit, of two houses
+author: agent:mira
+base: {HEAD}
+summary: Wren Vane's child Kit, born 395, of House Vane and, through Wren's other parent the Archcantor, of House Astel.
+
+@in trunk
+entity kit_vane : person.
+born(kit_vane, 395).
+parent(wren_vane, kit_vane).
+of_house(kit_vane, house_vane).
+of_house(kit_vane, house_astel).

@@ -1,0 +1,8 @@
+@contribution
+title: probe p02-crown-remade
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+made(reed_crown, pim_sluys, 405).

@@ -1,0 +1,2 @@
+pred t(time). pred n(int). pred both(int).
+both(X) :- t(X), n(X).

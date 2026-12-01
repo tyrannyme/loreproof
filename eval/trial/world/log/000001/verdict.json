@@ -1,0 +1,5718 @@
+{
+  "entry": 1,
+  "title": "Ondermere, the city behind the Sluice",
+  "author": "owner",
+  "base": 0,
+  "summary": "Genesis of the Ondermere world: four houses, five factions, four offices, the bound bells, and the Burning of the Spire.",
+  "content_sha256": "218b2729c8d943dcc4b3788684f7c5bdccced55ace3596de33fe5ec38932a12d",
+  "previous_chain_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "chain_sha256": "58e0b2e49d2b6a59da1d27442edca4625618332150053785efc3bb87955e6974",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "C",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 16,
+      "statement": "sort person.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 17,
+      "statement": "sort house.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 18,
+      "statement": "sort faction.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 19,
+      "statement": "sort office.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 20,
+      "statement": "sort place.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 21,
+      "statement": "sort event.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 22,
+      "statement": "sort object.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 23,
+      "statement": "sort secret.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 28,
+      "statement": "pred born(person,time).",
+      "reason": "new predicate born"
+    },
+    {
+      "class": "B",
+      "line": 29,
+      "statement": "pred died(person,time).",
+      "reason": "new predicate died"
+    },
+    {
+      "class": "B",
+      "line": 30,
+      "statement": "pred parent(person,person).",
+      "reason": "new predicate parent"
+    },
+    {
+      "class": "B",
+      "line": 31,
+      "statement": "pred of_house(person,house).",
+      "reason": "new predicate of_house"
+    },
+    {
+      "class": "B",
+      "line": 32,
+      "statement": "pred founded(house,person,time).",
+      "reason": "new predicate founded"
+    },
+    {
+      "class": "B",
+      "line": 35,
+      "statement": "pred within(place,place).",
+      "reason": "new predicate within"
+    },
+    {
+      "class": "B",
+      "line": 39,
+      "statement": "pred took(office,person,time).",
+      "reason": "new predicate took"
+    },
+    {
+      "class": "B",
+      "line": 40,
+      "statement": "pred left(office,person,time).",
+      "reason": "new predicate left"
+    },
+    {
+      "class": "B",
+      "line": 41,
+      "statement": "pred office_faction(office,faction).",
+      "reason": "new predicate office_faction"
+    },
+    {
+      "class": "B",
+      "line": 42,
+      "statement": "pred max_term(office,int).",
+      "reason": "new predicate max_term"
+    },
+    {
+      "class": "B",
+      "line": 43,
+      "statement": "pred key_of(object,office).",
+      "reason": "new predicate key_of"
+    },
+    {
+      "class": "B",
+      "line": 44,
+      "statement": "pred office_seat(office,place).",
+      "reason": "new predicate office_seat"
+    },
+    {
+      "class": "B",
+      "line": 47,
+      "statement": "pred joined(person,faction,time).",
+      "reason": "new predicate joined"
+    },
+    {
+      "class": "B",
+      "line": 48,
+      "statement": "pred quit(person,faction,time).",
+      "reason": "new predicate quit"
+    },
+    {
+      "class": "B",
+      "line": 49,
+      "statement": "pred faction_seat(faction,place).",
+      "reason": "new predicate faction_seat"
+    },
+    {
+      "class": "B",
+      "line": 52,
+      "statement": "pred happened(event,place,time).",
+      "reason": "new predicate happened"
+    },
+    {
+      "class": "B",
+      "line": 53,
+      "statement": "pred attended(person,event).",
+      "reason": "new predicate attended"
+    },
+    {
+      "class": "B",
+      "line": 54,
+      "statement": "pred culprit(event,person).",
+      "reason": "new predicate culprit"
+    },
+    {
+      "class": "B",
+      "line": 55,
+      "statement": "pred requires_secret(event,secret).",
+      "reason": "new predicate requires_secret"
+    },
+    {
+      "class": "B",
+      "line": 56,
+      "statement": "pred exiled(person,place,time).",
+      "reason": "new predicate exiled"
+    },
+    {
+      "class": "B",
+      "line": 59,
+      "statement": "pred bell(object).",
+      "reason": "new predicate bell"
+    },
+    {
+      "class": "B",
+      "line": 60,
+      "statement": "pred cast(object,person,time).",
+      "reason": "new predicate cast"
+    },
+    {
+      "class": "B",
+      "line": 61,
+      "statement": "pred sank(object,event).",
+      "reason": "new predicate sank"
+    },
+    {
+      "class": "B",
+      "line": 62,
+      "statement": "pred unbound(object).",
+      "reason": "new predicate unbound"
+    },
+    {
+      "class": "B",
+      "line": 63,
+      "statement": "pred bell_born(person) guarded.",
+      "reason": "new predicate bell_born"
+    },
+    {
+      "class": "B",
+      "line": 64,
+      "statement": "pred attuned_by(person,person,time).",
+      "reason": "new predicate attuned_by"
+    },
+    {
+      "class": "B",
+      "line": 65,
+      "statement": "pred rang(person,object,event).",
+      "reason": "new predicate rang"
+    },
+    {
+      "class": "B",
+      "line": 68,
+      "statement": "pred made(object,person,time).",
+      "reason": "new predicate made"
+    },
+    {
+      "class": "B",
+      "line": 69,
+      "statement": "pred passed(object,person,person,time).",
+      "reason": "new predicate passed"
+    },
+    {
+      "class": "B",
+      "line": 72,
+      "statement": "pred secret_of(secret,event).",
+      "reason": "new predicate secret_of"
+    },
+    {
+      "class": "B",
+      "line": 73,
+      "statement": "pred bell_secret(secret).",
+      "reason": "new predicate bell_secret"
+    },
+    {
+      "class": "B",
+      "line": 74,
+      "statement": "pred witnessed(person,secret).",
+      "reason": "new predicate witnessed"
+    },
+    {
+      "class": "B",
+      "line": 75,
+      "statement": "pred told(person,person,secret,time).",
+      "reason": "new predicate told"
+    },
+    {
+      "class": "B",
+      "line": 76,
+      "statement": "pred read(person,object,time).",
+      "reason": "new predicate read"
+    },
+    {
+      "class": "B",
+      "line": 77,
+      "statement": "pred records(object,secret).",
+      "reason": "new predicate records"
+    },
+    {
+      "class": "B",
+      "line": 80,
+      "statement": "pred wrote(person,claimset,time).",
+      "reason": "new predicate wrote"
+    },
+    {
+      "class": "B",
+      "line": 81,
+      "statement": "pred holds_belief(person,claimset,time).",
+      "reason": "new predicate holds_belief"
+    },
+    {
+      "class": "B",
+      "line": 82,
+      "statement": "pred heard_from(claimset,person,time).",
+      "reason": "new predicate heard_from"
+    },
+    {
+      "class": "B",
+      "line": 83,
+      "statement": "pred testifies_to(claimset,event).",
+      "reason": "new predicate testifies_to"
+    },
+    {
+      "class": "B",
+      "line": 86,
+      "statement": "pred active(person,time).",
+      "reason": "new predicate active"
+    },
+    {
+      "class": "B",
+      "line": 87,
+      "statement": "pred moment(time).",
+      "reason": "new predicate moment"
+    },
+    {
+      "class": "B",
+      "line": 88,
+      "statement": "pred ancestor(person,person).",
+      "reason": "new predicate ancestor"
+    },
+    {
+      "class": "B",
+      "line": 89,
+      "statement": "pred left_by(office,person,time).",
+      "reason": "new predicate left_by"
+    },
+    {
+      "class": "B",
+      "line": 90,
+      "statement": "pred in_office(office,person,time).",
+      "reason": "new predicate in_office"
+    },
+    {
+      "class": "B",
+      "line": 91,
+      "statement": "pred quit_by(person,faction,time).",
+      "reason": "new predicate quit_by"
+    },
+    {
+      "class": "B",
+      "line": 92,
+      "statement": "pred member_at(person,faction,time).",
+      "reason": "new predicate member_at"
+    },
+    {
+      "class": "B",
+      "line": 93,
+      "statement": "pred in_exile(person,time).",
+      "reason": "new predicate in_exile"
+    },
+    {
+      "class": "B",
+      "line": 94,
+      "statement": "pred may_ring(person,time).",
+      "reason": "new predicate may_ring"
+    },
+    {
+      "class": "B",
+      "line": 95,
+      "statement": "pred acquired(object,person,time).",
+      "reason": "new predicate acquired"
+    },
+    {
+      "class": "B",
+      "line": 96,
+      "statement": "pred parted_before(object,person,time,time).",
+      "reason": "new predicate parted_before"
+    },
+    {
+      "class": "B",
+      "line": 97,
+      "statement": "pred holder(object,person,time).",
+      "reason": "new predicate holder"
+    },
+    {
+      "class": "B",
+      "line": 98,
+      "statement": "pred learned(person,secret,time).",
+      "reason": "new predicate learned"
+    },
+    {
+      "class": "B",
+      "line": 99,
+      "statement": "pred knew(person,secret,time).",
+      "reason": "new predicate knew"
+    },
+    {
+      "class": "B",
+      "line": 104,
+      "statement": "active(P,T) :- attended(P,E), happened(E,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 105,
+      "statement": "active(P,T) :- culprit(E,P), happened(E,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 106,
+      "statement": "active(P,T) :- took(_,P,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 107,
+      "statement": "active(P,T) :- told(P,_,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 108,
+      "statement": "active(P,T) :- told(_,P,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 109,
+      "statement": "active(P,T) :- passed(_,_,P,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 110,
+      "statement": "active(P,T) :- attuned_by(P,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 111,
+      "statement": "active(P,T) :- read(P,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 112,
+      "statement": "active(P,T) :- wrote(P,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 113,
+      "statement": "active(P,T) :- holds_belief(P,_,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 114,
+      "statement": "active(P,T) :- heard_from(_,P,T).",
+      "reason": "rule for active, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 117,
+      "statement": "moment(T) :- active(_,T).",
+      "reason": "rule for moment, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 119,
+      "statement": "ancestor(A,C) :- parent(A,C).",
+      "reason": "rule for ancestor, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 120,
+      "statement": "ancestor(A,C) :- parent(A,B), ancestor(B,C).",
+      "reason": "rule for ancestor, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 123,
+      "statement": "left_by(O,P,T) :- left(O,P,E), moment(T), E <= T.",
+      "reason": "rule for left_by, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 124,
+      "statement": "in_office(O,P,T) :- took(O,P,S), moment(T), S <= T, not left_by(O,P,T).",
+      "reason": "rule for in_office, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 127,
+      "statement": "quit_by(P,F,T) :- quit(P,F,Q), moment(T), Q <= T.",
+      "reason": "rule for quit_by, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 128,
+      "statement": "member_at(P,F,T) :- joined(P,F,J), moment(T), J <= T, not quit_by(P,F,T).",
+      "reason": "rule for member_at, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 131,
+      "statement": "in_exile(P,T) :- exiled(P,_,X), moment(T), X < T.",
+      "reason": "rule for in_exile, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 134,
+      "statement": "may_ring(P,T) :- attuned_by(P,_,A), moment(T), A <= T.",
+      "reason": "rule for may_ring, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 135,
+      "statement": "may_ring(P,T) :- bell_born(P), moment(T).",
+      "reason": "rule for may_ring, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 140,
+      "statement": "acquired(O,P,T) :- made(O,P,T).",
+      "reason": "rule for acquired, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 141,
+      "statement": "acquired(O,P,T) :- passed(O,_,P,T).",
+      "reason": "rule for acquired, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 142,
+      "statement": "parted_before(O,P,S,T) :- acquired(O,P,S), passed(O,P,_,G), moment(T), S <= G, G < T.",
+      "reason": "rule for parted_before, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 143,
+      "statement": "holder(O,P,T) :- acquired(O,P,S), moment(T), S <= T, not parted_before(O,P,S,T).",
+      "reason": "rule for holder, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 146,
+      "statement": "learned(P,S,T) :- witnessed(P,S), secret_of(S,E), happened(E,_,T).",
+      "reason": "rule for learned, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 147,
+      "statement": "learned(P,S,T) :- told(_,P,S,T).",
+      "reason": "rule for learned, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 148,
+      "statement": "learned(P,S,T) :- read(P,O,T), records(O,S).",
+      "reason": "rule for learned, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 149,
+      "statement": "knew(P,S,T) :- learned(P,S,L), moment(T), L <= T.",
+      "reason": "rule for knew, a predicate new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 154,
+      "statement": "constraint unborn_actor(P,T) :- active(P,T), born(P,B), T < B.",
+      "reason": "constraint unborn_actor anchored on active, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 157,
+      "statement": "constraint dead_actor(P,T) :- active(P,T), died(P,D), T > D.",
+      "reason": "constraint dead_actor anchored on active, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 160,
+      "statement": "constraint parent_too_young(P,C) :- parent(P,C), born(P,BP), born(C,BC), BP + 15 > BC.",
+      "reason": "constraint parent_too_young anchored on parent, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 163,
+      "statement": "constraint not_of_blood(P,H) :- of_house(P,H), founded(H,F,_), P != F, not ancestor(F,P).",
+      "reason": "constraint not_of_blood anchored on of_house, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 166,
+      "statement": "constraint two_holders(O,P,Q,T) :- took(O,Q,T), in_office(O,P,T), P != Q.",
+      "reason": "constraint two_holders anchored on took, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 169,
+      "statement": "constraint term_exceeded(O,P,S,E) :- took(O,P,S), left(O,P,E), max_term(O,L), S + L < E.",
+      "reason": "constraint term_exceeded anchored on took, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 172,
+      "statement": "constraint unsworn_officer(O,P,S) :- took(O,P,S), office_faction(O,F), not member_at(P,F,S).",
+      "reason": "constraint unsworn_officer anchored on took, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 175,
+      "statement": "constraint keyless(O,P,S) :- took(O,P,S), key_of(K,O), not holder(K,P,S).",
+      "reason": "constraint keyless anchored on took, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 178,
+      "statement": "constraint dead_officeholder(O,P,T) :- in_office(O,P,T), died(P,D), D < T.",
+      "reason": "constraint dead_officeholder anchored on in_office, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 181,
+      "statement": "constraint exile_breach(P,E) :- attended(P,E), happened(E,L,T), within(L,ondermere), in_exile(P,T).",
+      "reason": "constraint exile_breach anchored on attended, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 184,
+      "statement": "constraint unlawful_ringing(P,B,E) :- rang(P,B,E), happened(E,_,T), not may_ring(P,T), not unbound(B).",
+      "reason": "constraint unlawful_ringing anchored on rang, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 187,
+      "statement": "constraint master_unattuned(S,M,T) :- attuned_by(S,M,T), not may_ring(M,T).",
+      "reason": "constraint master_unattuned anchored on attuned_by, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 190,
+      "statement": "constraint custody_gap(O,P,T) :- passed(O,P,_,T), not holder(O,P,T).",
+      "reason": "constraint custody_gap anchored on passed, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 193,
+      "statement": "constraint dead_keeper(O,P,T) :- holder(O,P,T), died(P,D), D < T.",
+      "reason": "constraint dead_keeper anchored on holder, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 196,
+      "statement": "constraint unexplained_teller(P,S,T) :- told(P,_,S,T), not knew(P,S,T).",
+      "reason": "constraint unexplained_teller anchored on told, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 199,
+      "statement": "constraint false_witness(P,S) :- witnessed(P,S), secret_of(S,E), not attended(P,E).",
+      "reason": "constraint false_witness anchored on witnessed, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 202,
+      "statement": "constraint reader_without_book(P,O,T) :- read(P,O,T), not holder(O,P,T).",
+      "reason": "constraint reader_without_book anchored on read, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 205,
+      "statement": "constraint culprit_ignorant(P,E,S) :- culprit(E,P), requires_secret(E,S), happened(E,_,T), not knew(P,S,T).",
+      "reason": "constraint culprit_ignorant anchored on culprit, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 208,
+      "statement": "constraint testimony_unwitnessed(C,P,E) :- testifies_to(C,E), wrote(P,C,_), not attended(P,E).",
+      "reason": "constraint testimony_unwitnessed anchored on testifies_to, new in this contribution"
+    },
+    {
+      "class": "B",
+      "line": 211,
+      "statement": "constraint oathbreaker(P,Q,S,T) :- told(P,Q,S,T), bell_secret(S), member_at(P,carillon,T), not member_at(Q,carillon,T), not in_office(sluicewarden,Q,T).",
+      "reason": "constraint oathbreaker anchored on told, new in this contribution"
+    },
+    {
+      "class": "C",
+      "line": 214,
+      "statement": "constraint sluice_anchor() :- not happened(ev_closing,the_sluice,0).",
+      "reason": "foundational constraint sluice_anchor: not anchored on new vocabulary"
+    },
+    {
+      "class": "A",
+      "line": 218,
+      "statement": "entity ommen_delta : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 219,
+      "statement": "entity ondermere : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 220,
+      "statement": "entity the_sluice : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 221,
+      "statement": "entity carillon_spire : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 222,
+      "statement": "entity warden_hall : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 223,
+      "statement": "entity saltgate : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 224,
+      "statement": "entity drowned_quarter : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 225,
+      "statement": "entity lantern_cellars : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 226,
+      "statement": "entity reedmarch : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 227,
+      "statement": "entity mirrow_abbey : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 228,
+      "statement": "entity isle_orm : place.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 230,
+      "statement": "within(ondermere,ommen_delta).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 231,
+      "statement": "within(reedmarch,ommen_delta).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 232,
+      "statement": "within(the_sluice,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 233,
+      "statement": "within(carillon_spire,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 234,
+      "statement": "within(warden_hall,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 235,
+      "statement": "within(saltgate,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 236,
+      "statement": "within(drowned_quarter,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 237,
+      "statement": "within(lantern_cellars,ondermere).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 238,
+      "statement": "within(mirrow_abbey,reedmarch).",
+      "reason": "fact of within (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 242,
+      "statement": "entity house_vane : house.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 243,
+      "statement": "entity house_astel : house.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 244,
+      "statement": "entity house_crane : house.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 245,
+      "statement": "entity house_morrow : house.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 247,
+      "statement": "entity carillon : faction.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 248,
+      "statement": "entity salt_compact : faction.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 249,
+      "statement": "entity reed_league : faction.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 250,
+      "statement": "entity grey_lantern : faction.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 251,
+      "statement": "entity mirrow_order : faction.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 253,
+      "statement": "faction_seat(carillon,carillon_spire).",
+      "reason": "fact of faction_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 254,
+      "statement": "faction_seat(salt_compact,saltgate).",
+      "reason": "fact of faction_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 255,
+      "statement": "faction_seat(reed_league,reedmarch).",
+      "reason": "fact of faction_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 256,
+      "statement": "faction_seat(grey_lantern,lantern_cellars).",
+      "reason": "fact of faction_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 257,
+      "statement": "faction_seat(mirrow_order,mirrow_abbey).",
+      "reason": "fact of faction_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 259,
+      "statement": "entity sluicewarden : office.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 260,
+      "statement": "entity archcantor : office.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 261,
+      "statement": "entity harbor_reeve : office.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 262,
+      "statement": "entity prior_of_mirrow : office.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 264,
+      "statement": "office_seat(sluicewarden,the_sluice).",
+      "reason": "fact of office_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 265,
+      "statement": "office_seat(archcantor,carillon_spire).",
+      "reason": "fact of office_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 266,
+      "statement": "office_seat(harbor_reeve,saltgate).",
+      "reason": "fact of office_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 267,
+      "statement": "office_seat(prior_of_mirrow,mirrow_abbey).",
+      "reason": "fact of office_seat (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 269,
+      "statement": "office_faction(archcantor,carillon).",
+      "reason": "fact of office_faction (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 270,
+      "statement": "office_faction(harbor_reeve,salt_compact).",
+      "reason": "fact of office_faction (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 271,
+      "statement": "office_faction(prior_of_mirrow,mirrow_order).",
+      "reason": "fact of office_faction (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 272,
+      "statement": "max_term(harbor_reeve,12).",
+      "reason": "fact of max_term (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 276,
+      "statement": "entity bell_ommer : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 277,
+      "statement": "entity bell_cardo : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 278,
+      "statement": "entity bell_hollin : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 279,
+      "statement": "entity bell_tamsin : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 280,
+      "statement": "entity bell_saro : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 281,
+      "statement": "entity bell_brisk : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 282,
+      "statement": "entity bell_verity : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 283,
+      "statement": "entity sluice_key : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 284,
+      "statement": "entity clapper_of_ommer : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 285,
+      "statement": "entity tide_ledger : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 286,
+      "statement": "entity reed_crown : object.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 288,
+      "statement": "bell(bell_ommer).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 289,
+      "statement": "bell(bell_cardo).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 290,
+      "statement": "bell(bell_hollin).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 291,
+      "statement": "bell(bell_tamsin).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 292,
+      "statement": "bell(bell_saro).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 293,
+      "statement": "bell(bell_brisk).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 294,
+      "statement": "bell(bell_verity).",
+      "reason": "fact of bell (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 295,
+      "statement": "unbound(bell_brisk).",
+      "reason": "fact of unbound (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 296,
+      "statement": "key_of(sluice_key,sluicewarden).",
+      "reason": "fact of key_of (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 300,
+      "statement": "entity s_deep_chord : secret.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 301,
+      "statement": "entity s_sluice_flaw : secret.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 302,
+      "statement": "entity s_stair : secret.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 303,
+      "statement": "entity s_wren_parent : secret.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 305,
+      "statement": "bell_secret(s_deep_chord).",
+      "reason": "fact of bell_secret (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 306,
+      "statement": "bell_secret(s_stair).",
+      "reason": "fact of bell_secret (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 307,
+      "statement": "records(tide_ledger,s_stair).",
+      "reason": "fact of records (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 312,
+      "statement": "unknown ?b_ysolde : time in [-45,-25].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 313,
+      "statement": "unknown ?d_ysolde : time in [28,40].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 314,
+      "statement": "unknown ?b_corvin : time in [-15,-5].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 315,
+      "statement": "unknown ?b_oswin : time in [-35,-20].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 316,
+      "statement": "unknown ?d_oswin : time in [45,60].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 317,
+      "statement": "unknown ?t_oswin_attuned : time in [-10,-1].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 318,
+      "statement": "unknown ?t_ommer_cast : time in [-10,-1].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 319,
+      "statement": "unknown ?b_hamon : time in [-30,-15].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 320,
+      "statement": "unknown ?d_hamon : time in [50,70].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 321,
+      "statement": "unknown ?b_edda : time in [-20,-10].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 322,
+      "statement": "unknown ?d_edda : time in [45,70].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 324,
+      "statement": "unknown ?t_survey : time in [100,118].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 325,
+      "statement": "unknown ?t_warned : time in [100,120].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 326,
+      "statement": "unknown ?t_flood : time in [110,125].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 328,
+      "statement": "unknown ?t_lantern : time in [195,215].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 330,
+      "statement": "unknown ?t_return : time in [303,318].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 331,
+      "statement": "unknown ?t_orla_gives : time in [303,329].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 334,
+      "statement": "before(?b_ysolde,?b_corvin,18).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 335,
+      "statement": "before(?d_ysolde,?d_oswin,1).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 336,
+      "statement": "before(?t_oswin_attuned,?t_ommer_cast,0).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 337,
+      "statement": "before(?t_ommer_cast,0,1).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 338,
+      "statement": "before(?t_survey,?t_warned,0).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 339,
+      "statement": "before(?t_warned,?t_flood,1).",
+      "reason": "before fact"
+    },
+    {
+      "class": "A",
+      "line": 340,
+      "statement": "before(?t_return,?t_orla_gives,0).",
+      "reason": "before fact"
+    },
+    {
+      "class": "B",
+      "line": 346,
+      "statement": "unknown ?burner : person in {sabeth_morrow,ilse_crane,corin_vell} sealed.",
+      "reason": "sealed unknown ?burner"
+    },
+    {
+      "class": "A",
+      "line": 348,
+      "statement": "unknown ?wren_parent : person in {tamas_reed,aurel_astel}.",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 352,
+      "statement": "entity ysolde_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 353,
+      "statement": "entity corvin_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 354,
+      "statement": "entity osric_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 355,
+      "statement": "entity maud_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 356,
+      "statement": "entity aldric_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 357,
+      "statement": "entity bettany_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 358,
+      "statement": "entity tobin_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 359,
+      "statement": "entity cressida_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 360,
+      "statement": "entity lucan_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 361,
+      "statement": "entity imogen_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 362,
+      "statement": "entity lys_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 363,
+      "statement": "entity piers_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 364,
+      "statement": "entity rosamund_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 365,
+      "statement": "entity ambrose_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 366,
+      "statement": "entity edric_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 367,
+      "statement": "entity halcyon_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 368,
+      "statement": "entity wren_vane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 370,
+      "statement": "founded(house_vane,ysolde_vane,0).",
+      "reason": "fact of founded (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 372,
+      "statement": "born(ysolde_vane,?b_ysolde).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 372,
+      "statement": "died(ysolde_vane,?d_ysolde).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 373,
+      "statement": "born(corvin_vane,?b_corvin).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 373,
+      "statement": "died(corvin_vane,63).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 374,
+      "statement": "born(osric_vane,22).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 374,
+      "statement": "died(osric_vane,70).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 375,
+      "statement": "born(maud_vane,20).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 375,
+      "statement": "died(maud_vane,88).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 376,
+      "statement": "born(aldric_vane,44).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 376,
+      "statement": "died(aldric_vane,?t_flood).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 377,
+      "statement": "born(bettany_vane,70).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 377,
+      "statement": "died(bettany_vane,140).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 378,
+      "statement": "born(tobin_vane,122).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 378,
+      "statement": "died(tobin_vane,190).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 379,
+      "statement": "born(cressida_vane,160).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 379,
+      "statement": "died(cressida_vane,224).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 380,
+      "statement": "born(lucan_vane,186).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 380,
+      "statement": "died(lucan_vane,251).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 381,
+      "statement": "born(imogen_vane,214).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 381,
+      "statement": "died(imogen_vane,280).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 382,
+      "statement": "born(lys_vane,244).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 382,
+      "statement": "died(lys_vane,330).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 383,
+      "statement": "born(piers_vane,240).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 383,
+      "statement": "died(piers_vane,309).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 384,
+      "statement": "born(rosamund_vane,268).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 384,
+      "statement": "died(rosamund_vane,340).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 385,
+      "statement": "born(ambrose_vane,296).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 385,
+      "statement": "died(ambrose_vane,360).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 386,
+      "statement": "born(edric_vane,292).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 386,
+      "statement": "died(edric_vane,371).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 387,
+      "statement": "born(halcyon_vane,330).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 387,
+      "statement": "died(halcyon_vane,398).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 388,
+      "statement": "born(wren_vane,372).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 390,
+      "statement": "parent(ysolde_vane,corvin_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 391,
+      "statement": "parent(corvin_vane,osric_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 392,
+      "statement": "parent(corvin_vane,maud_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 393,
+      "statement": "parent(maud_vane,aldric_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 394,
+      "statement": "parent(aldric_vane,bettany_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 395,
+      "statement": "parent(bettany_vane,tobin_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 396,
+      "statement": "parent(tobin_vane,cressida_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 397,
+      "statement": "parent(cressida_vane,lucan_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 398,
+      "statement": "parent(lucan_vane,imogen_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 399,
+      "statement": "parent(imogen_vane,lys_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 400,
+      "statement": "parent(imogen_vane,piers_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 401,
+      "statement": "parent(piers_vane,rosamund_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 402,
+      "statement": "parent(rosamund_vane,ambrose_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 403,
+      "statement": "parent(rosamund_vane,edric_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 404,
+      "statement": "parent(edric_vane,halcyon_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 405,
+      "statement": "parent(halcyon_vane,wren_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 406,
+      "statement": "parent(?wren_parent,wren_vane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 408,
+      "statement": "of_house(ysolde_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 409,
+      "statement": "of_house(corvin_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 410,
+      "statement": "of_house(osric_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 411,
+      "statement": "of_house(maud_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 412,
+      "statement": "of_house(aldric_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 413,
+      "statement": "of_house(bettany_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 414,
+      "statement": "of_house(tobin_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 415,
+      "statement": "of_house(cressida_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 416,
+      "statement": "of_house(lucan_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 417,
+      "statement": "of_house(imogen_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 418,
+      "statement": "of_house(lys_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 419,
+      "statement": "of_house(piers_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 420,
+      "statement": "of_house(rosamund_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 421,
+      "statement": "of_house(ambrose_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 422,
+      "statement": "of_house(edric_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 423,
+      "statement": "of_house(halcyon_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 424,
+      "statement": "of_house(wren_vane,house_vane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 426,
+      "statement": "bell_born(ysolde_vane).",
+      "reason": "fact of the guarded predicate bell_born"
+    },
+    {
+      "class": "B",
+      "line": 427,
+      "statement": "bell_born(aldric_vane).",
+      "reason": "fact of the guarded predicate bell_born"
+    },
+    {
+      "class": "B",
+      "line": 428,
+      "statement": "bell_born(wren_vane).",
+      "reason": "fact of the guarded predicate bell_born"
+    },
+    {
+      "class": "A",
+      "line": 432,
+      "statement": "entity oswin_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 433,
+      "statement": "entity liesel_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 434,
+      "statement": "entity bram_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 435,
+      "statement": "entity ottilie_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 436,
+      "statement": "entity marek_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 437,
+      "statement": "entity edwin_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 438,
+      "statement": "entity jory_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 439,
+      "statement": "entity cal_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 440,
+      "statement": "entity hester_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 441,
+      "statement": "entity mira_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 442,
+      "statement": "entity aurel_astel : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 444,
+      "statement": "founded(house_astel,oswin_astel,0).",
+      "reason": "fact of founded (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 446,
+      "statement": "born(oswin_astel,?b_oswin).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 446,
+      "statement": "died(oswin_astel,?d_oswin).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 447,
+      "statement": "born(liesel_astel,18).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 447,
+      "statement": "died(liesel_astel,92).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 448,
+      "statement": "born(bram_astel,48).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 448,
+      "statement": "died(bram_astel,110).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 449,
+      "statement": "born(ottilie_astel,85).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 449,
+      "statement": "died(ottilie_astel,170).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 450,
+      "statement": "born(marek_astel,130).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 450,
+      "statement": "died(marek_astel,214).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 451,
+      "statement": "born(edwin_astel,165).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 451,
+      "statement": "died(edwin_astel,230).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 452,
+      "statement": "born(jory_astel,200).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 452,
+      "statement": "died(jory_astel,280).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 453,
+      "statement": "born(cal_astel,232).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 453,
+      "statement": "died(cal_astel,300).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 454,
+      "statement": "born(hester_astel,270).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 454,
+      "statement": "died(hester_astel,345).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 455,
+      "statement": "born(mira_astel,315).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 455,
+      "statement": "died(mira_astel,375).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 456,
+      "statement": "born(aurel_astel,345).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 458,
+      "statement": "parent(oswin_astel,liesel_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 459,
+      "statement": "parent(liesel_astel,bram_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 460,
+      "statement": "parent(bram_astel,ottilie_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 461,
+      "statement": "parent(ottilie_astel,marek_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 462,
+      "statement": "parent(marek_astel,edwin_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 463,
+      "statement": "parent(edwin_astel,jory_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 464,
+      "statement": "parent(jory_astel,cal_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 465,
+      "statement": "parent(cal_astel,hester_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 466,
+      "statement": "parent(hester_astel,mira_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 467,
+      "statement": "parent(mira_astel,aurel_astel).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 469,
+      "statement": "of_house(oswin_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 470,
+      "statement": "of_house(liesel_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 471,
+      "statement": "of_house(bram_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 472,
+      "statement": "of_house(ottilie_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 473,
+      "statement": "of_house(marek_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 474,
+      "statement": "of_house(edwin_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 475,
+      "statement": "of_house(jory_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 476,
+      "statement": "of_house(cal_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 477,
+      "statement": "of_house(hester_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 478,
+      "statement": "of_house(mira_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 479,
+      "statement": "of_house(aurel_astel,house_astel).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 483,
+      "statement": "entity tiber_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 484,
+      "statement": "entity rook_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 485,
+      "statement": "entity wilm_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 486,
+      "statement": "entity sabine_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 487,
+      "statement": "entity petra_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 488,
+      "statement": "entity anselm_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 489,
+      "statement": "entity ilse_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 490,
+      "statement": "entity benedek_crane : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 492,
+      "statement": "founded(house_crane,tiber_crane,92).",
+      "reason": "fact of founded (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 494,
+      "statement": "born(tiber_crane,50).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 494,
+      "statement": "died(tiber_crane,131).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 495,
+      "statement": "born(rook_crane,80).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 495,
+      "statement": "died(rook_crane,150).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 496,
+      "statement": "born(wilm_crane,115).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 496,
+      "statement": "died(wilm_crane,190).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 497,
+      "statement": "born(sabine_crane,150).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 497,
+      "statement": "died(sabine_crane,248).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 498,
+      "statement": "born(petra_crane,185).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 498,
+      "statement": "died(petra_crane,262).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 499,
+      "statement": "born(anselm_crane,228).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 499,
+      "statement": "died(anselm_crane,301).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 500,
+      "statement": "born(ilse_crane,262).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 500,
+      "statement": "died(ilse_crane,330).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 501,
+      "statement": "born(benedek_crane,300).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 501,
+      "statement": "died(benedek_crane,380).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 503,
+      "statement": "parent(tiber_crane,rook_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 504,
+      "statement": "parent(rook_crane,wilm_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 505,
+      "statement": "parent(wilm_crane,sabine_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 506,
+      "statement": "parent(sabine_crane,petra_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 507,
+      "statement": "parent(petra_crane,anselm_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 508,
+      "statement": "parent(anselm_crane,ilse_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 509,
+      "statement": "parent(ilse_crane,benedek_crane).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 511,
+      "statement": "of_house(tiber_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 512,
+      "statement": "of_house(rook_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 513,
+      "statement": "of_house(wilm_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 514,
+      "statement": "of_house(sabine_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 515,
+      "statement": "of_house(petra_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 516,
+      "statement": "of_house(anselm_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 517,
+      "statement": "of_house(ilse_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 518,
+      "statement": "of_house(benedek_crane,house_crane).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 522,
+      "statement": "entity hamon_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 523,
+      "statement": "entity jessamy_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 524,
+      "statement": "entity garrick_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 525,
+      "statement": "entity gideon_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 526,
+      "statement": "entity ferris_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 527,
+      "statement": "entity ida_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 528,
+      "statement": "entity hollis_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 529,
+      "statement": "entity sabeth_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 530,
+      "statement": "entity conrad_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 531,
+      "statement": "entity talia_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 532,
+      "statement": "entity oriel_morrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 534,
+      "statement": "founded(house_morrow,hamon_morrow,0).",
+      "reason": "fact of founded (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 536,
+      "statement": "born(hamon_morrow,?b_hamon).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 536,
+      "statement": "died(hamon_morrow,?d_hamon).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 537,
+      "statement": "born(jessamy_morrow,25).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 537,
+      "statement": "died(jessamy_morrow,95).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 538,
+      "statement": "born(garrick_morrow,55).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 538,
+      "statement": "died(garrick_morrow,120).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 539,
+      "statement": "born(gideon_morrow,101).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 539,
+      "statement": "died(gideon_morrow,170).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 540,
+      "statement": "born(ferris_morrow,130).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 540,
+      "statement": "died(ferris_morrow,200).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 541,
+      "statement": "born(ida_morrow,165).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 541,
+      "statement": "died(ida_morrow,240).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 542,
+      "statement": "born(hollis_morrow,200).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 542,
+      "statement": "died(hollis_morrow,290).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 543,
+      "statement": "born(sabeth_morrow,255).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 543,
+      "statement": "died(sabeth_morrow,335).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 544,
+      "statement": "born(conrad_morrow,290).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 544,
+      "statement": "died(conrad_morrow,365).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 545,
+      "statement": "born(talia_morrow,325).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 545,
+      "statement": "died(talia_morrow,395).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 546,
+      "statement": "born(oriel_morrow,360).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 548,
+      "statement": "parent(hamon_morrow,jessamy_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 549,
+      "statement": "parent(jessamy_morrow,garrick_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 550,
+      "statement": "parent(garrick_morrow,gideon_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 551,
+      "statement": "parent(gideon_morrow,ferris_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 552,
+      "statement": "parent(ferris_morrow,ida_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 553,
+      "statement": "parent(ida_morrow,hollis_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 554,
+      "statement": "parent(hollis_morrow,sabeth_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 555,
+      "statement": "parent(sabeth_morrow,conrad_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 556,
+      "statement": "parent(conrad_morrow,talia_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 557,
+      "statement": "parent(talia_morrow,oriel_morrow).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 559,
+      "statement": "of_house(hamon_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 560,
+      "statement": "of_house(jessamy_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 561,
+      "statement": "of_house(garrick_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 562,
+      "statement": "of_house(gideon_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 563,
+      "statement": "of_house(ferris_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 564,
+      "statement": "of_house(ida_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 565,
+      "statement": "of_house(hollis_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 566,
+      "statement": "of_house(sabeth_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 567,
+      "statement": "of_house(conrad_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 568,
+      "statement": "of_house(talia_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 569,
+      "statement": "of_house(oriel_morrow,house_morrow).",
+      "reason": "fact of of_house (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 573,
+      "statement": "entity edda_reed : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 574,
+      "statement": "entity morwen_reed : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 575,
+      "statement": "entity gil_reed : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 576,
+      "statement": "entity tamas_reed : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 577,
+      "statement": "entity sorrel_reed : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 579,
+      "statement": "born(edda_reed,?b_edda).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 579,
+      "statement": "died(edda_reed,?d_edda).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 580,
+      "statement": "born(morwen_reed,225).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 580,
+      "statement": "died(morwen_reed,300).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 581,
+      "statement": "born(gil_reed,270).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 581,
+      "statement": "died(gil_reed,350).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 582,
+      "statement": "born(tamas_reed,330).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 582,
+      "statement": "died(tamas_reed,405).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 583,
+      "statement": "born(sorrel_reed,380).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 585,
+      "statement": "parent(morwen_reed,gil_reed).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 586,
+      "statement": "parent(gil_reed,tamas_reed).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 587,
+      "statement": "parent(tamas_reed,sorrel_reed).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 589,
+      "statement": "entity nell_vell : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 590,
+      "statement": "entity odo_fenn : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 591,
+      "statement": "entity tam_vell : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 592,
+      "statement": "entity ash_vell : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 593,
+      "statement": "entity corin_vell : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 594,
+      "statement": "entity dace_marrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 596,
+      "statement": "born(nell_vell,175).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 596,
+      "statement": "died(nell_vell,240).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 597,
+      "statement": "born(odo_fenn,180).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 597,
+      "statement": "died(odo_fenn,245).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 598,
+      "statement": "born(tam_vell,205).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 598,
+      "statement": "died(tam_vell,270).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 599,
+      "statement": "born(ash_vell,238).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 599,
+      "statement": "died(ash_vell,300).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 600,
+      "statement": "born(corin_vell,268).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 600,
+      "statement": "died(corin_vell,340).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 601,
+      "statement": "born(dace_marrow,258).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 601,
+      "statement": "died(dace_marrow,320).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 603,
+      "statement": "parent(nell_vell,tam_vell).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 604,
+      "statement": "parent(tam_vell,ash_vell).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 605,
+      "statement": "parent(ash_vell,corin_vell).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 607,
+      "statement": "entity orla_hythe : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 608,
+      "statement": "entity vey_hythe : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 609,
+      "statement": "entity aumery_dunn : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 610,
+      "statement": "entity calla_dunn : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 611,
+      "statement": "entity ezra_holm : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 613,
+      "statement": "born(orla_hythe,255).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 613,
+      "statement": "died(orla_hythe,330).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 614,
+      "statement": "born(vey_hythe,280).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 614,
+      "statement": "died(vey_hythe,340).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 615,
+      "statement": "born(aumery_dunn,300).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 615,
+      "statement": "died(aumery_dunn,368).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 616,
+      "statement": "born(calla_dunn,325).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 616,
+      "statement": "died(calla_dunn,400).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 617,
+      "statement": "born(ezra_holm,362).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 619,
+      "statement": "entity tobias_gall : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 620,
+      "statement": "entity brin_gall : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 621,
+      "statement": "entity hobb_sluys : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 622,
+      "statement": "entity pell_harrow : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 624,
+      "statement": "born(tobias_gall,170).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 624,
+      "statement": "died(tobias_gall,230).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 625,
+      "statement": "born(brin_gall,200).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 625,
+      "statement": "died(brin_gall,270).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 626,
+      "statement": "born(hobb_sluys,60).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 626,
+      "statement": "died(hobb_sluys,?t_flood).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 627,
+      "statement": "born(pell_harrow,340).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 627,
+      "statement": "died(pell_harrow,400).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 629,
+      "statement": "parent(tobias_gall,brin_gall).",
+      "reason": "fact of parent (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 633,
+      "statement": "joined(oswin_astel,carillon,0).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 634,
+      "statement": "joined(liesel_astel,carillon,30).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 635,
+      "statement": "joined(tiber_crane,carillon,66).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 636,
+      "statement": "joined(ottilie_astel,carillon,100).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 637,
+      "statement": "joined(marek_astel,carillon,148).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 638,
+      "statement": "joined(sabine_crane,carillon,172).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 639,
+      "statement": "joined(jory_astel,carillon,220).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 640,
+      "statement": "joined(anselm_crane,carillon,248).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 641,
+      "statement": "joined(lys_vane,carillon,265).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 642,
+      "statement": "joined(dace_marrow,carillon,280).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 643,
+      "statement": "quit(dace_marrow,carillon,290).",
+      "reason": "fact of quit (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 644,
+      "statement": "joined(ilse_crane,carillon,282).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 645,
+      "statement": "joined(hester_astel,carillon,290).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 646,
+      "statement": "joined(benedek_crane,carillon,320).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 647,
+      "statement": "joined(aurel_astel,carillon,364).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 649,
+      "statement": "joined(hamon_morrow,salt_compact,0).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 650,
+      "statement": "joined(jessamy_morrow,salt_compact,45).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 651,
+      "statement": "joined(garrick_morrow,salt_compact,80).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 652,
+      "statement": "joined(gideon_morrow,salt_compact,120).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 653,
+      "statement": "joined(ferris_morrow,salt_compact,170).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 654,
+      "statement": "joined(hollis_morrow,salt_compact,240).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 655,
+      "statement": "joined(sabeth_morrow,salt_compact,280).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 656,
+      "statement": "joined(conrad_morrow,salt_compact,320).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 657,
+      "statement": "joined(oriel_morrow,salt_compact,395).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 659,
+      "statement": "joined(edda_reed,reed_league,0).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 660,
+      "statement": "joined(morwen_reed,reed_league,245).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 661,
+      "statement": "joined(gil_reed,reed_league,290).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 662,
+      "statement": "joined(tamas_reed,reed_league,350).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 663,
+      "statement": "joined(sorrel_reed,reed_league,400).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 665,
+      "statement": "joined(nell_vell,grey_lantern,?t_lantern).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 666,
+      "statement": "joined(odo_fenn,grey_lantern,?t_lantern).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 667,
+      "statement": "joined(tam_vell,grey_lantern,230).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 668,
+      "statement": "joined(ash_vell,grey_lantern,260).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 669,
+      "statement": "joined(corin_vell,grey_lantern,288).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 670,
+      "statement": "joined(dace_marrow,grey_lantern,292).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 672,
+      "statement": "joined(orla_hythe,mirrow_order,285).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 673,
+      "statement": "joined(vey_hythe,mirrow_order,295).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 674,
+      "statement": "joined(aumery_dunn,mirrow_order,320).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 675,
+      "statement": "joined(calla_dunn,mirrow_order,350).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 676,
+      "statement": "joined(ezra_holm,mirrow_order,390).",
+      "reason": "fact of joined (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 680,
+      "statement": "took(sluicewarden,ysolde_vane,0).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 680,
+      "statement": "left(sluicewarden,ysolde_vane,?d_ysolde).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 681,
+      "statement": "took(sluicewarden,corvin_vane,?d_ysolde).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 681,
+      "statement": "left(sluicewarden,corvin_vane,63).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 682,
+      "statement": "took(sluicewarden,maud_vane,63).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 682,
+      "statement": "left(sluicewarden,maud_vane,88).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 683,
+      "statement": "took(sluicewarden,aldric_vane,88).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 683,
+      "statement": "left(sluicewarden,aldric_vane,?t_flood).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 684,
+      "statement": "took(sluicewarden,bettany_vane,?t_flood).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 684,
+      "statement": "left(sluicewarden,bettany_vane,140).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 685,
+      "statement": "took(sluicewarden,gideon_morrow,140).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 685,
+      "statement": "left(sluicewarden,gideon_morrow,151).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 686,
+      "statement": "took(sluicewarden,tobin_vane,151).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 686,
+      "statement": "left(sluicewarden,tobin_vane,190).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 687,
+      "statement": "took(sluicewarden,cressida_vane,190).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 687,
+      "statement": "left(sluicewarden,cressida_vane,224).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 688,
+      "statement": "took(sluicewarden,lucan_vane,224).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 688,
+      "statement": "left(sluicewarden,lucan_vane,251).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 689,
+      "statement": "took(sluicewarden,imogen_vane,251).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 689,
+      "statement": "left(sluicewarden,imogen_vane,280).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 690,
+      "statement": "took(sluicewarden,piers_vane,280).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 690,
+      "statement": "left(sluicewarden,piers_vane,309).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 691,
+      "statement": "took(sluicewarden,rosamund_vane,309).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 691,
+      "statement": "left(sluicewarden,rosamund_vane,340).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 692,
+      "statement": "took(sluicewarden,edric_vane,340).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 692,
+      "statement": "left(sluicewarden,edric_vane,371).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 693,
+      "statement": "took(sluicewarden,halcyon_vane,371).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 693,
+      "statement": "left(sluicewarden,halcyon_vane,398).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 694,
+      "statement": "took(sluicewarden,wren_vane,398).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 696,
+      "statement": "closed took(sluicewarden,_,_).",
+      "reason": "closure of took"
+    },
+    {
+      "class": "A",
+      "line": 699,
+      "statement": "made(sluice_key,ysolde_vane,0).",
+      "reason": "fact of made (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 700,
+      "statement": "passed(sluice_key,ysolde_vane,corvin_vane,?d_ysolde).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 701,
+      "statement": "passed(sluice_key,corvin_vane,maud_vane,63).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 702,
+      "statement": "passed(sluice_key,maud_vane,aldric_vane,88).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 703,
+      "statement": "passed(sluice_key,aldric_vane,bettany_vane,?t_flood).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 704,
+      "statement": "passed(sluice_key,bettany_vane,gideon_morrow,140).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 705,
+      "statement": "passed(sluice_key,gideon_morrow,tobin_vane,151).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 706,
+      "statement": "passed(sluice_key,tobin_vane,cressida_vane,190).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 707,
+      "statement": "passed(sluice_key,cressida_vane,lucan_vane,224).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 708,
+      "statement": "passed(sluice_key,lucan_vane,imogen_vane,251).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 709,
+      "statement": "passed(sluice_key,imogen_vane,piers_vane,280).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 710,
+      "statement": "passed(sluice_key,piers_vane,rosamund_vane,309).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 711,
+      "statement": "passed(sluice_key,rosamund_vane,edric_vane,340).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 712,
+      "statement": "passed(sluice_key,edric_vane,halcyon_vane,371).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 713,
+      "statement": "passed(sluice_key,halcyon_vane,wren_vane,398).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 717,
+      "statement": "took(archcantor,oswin_astel,0).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 717,
+      "statement": "left(archcantor,oswin_astel,?d_oswin).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 718,
+      "statement": "took(archcantor,liesel_astel,?d_oswin).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 718,
+      "statement": "left(archcantor,liesel_astel,92).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 719,
+      "statement": "took(archcantor,tiber_crane,92).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 719,
+      "statement": "left(archcantor,tiber_crane,131).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 720,
+      "statement": "took(archcantor,ottilie_astel,131).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 720,
+      "statement": "left(archcantor,ottilie_astel,170).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 721,
+      "statement": "took(archcantor,marek_astel,170).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 721,
+      "statement": "left(archcantor,marek_astel,205).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 722,
+      "statement": "took(archcantor,sabine_crane,205).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 722,
+      "statement": "left(archcantor,sabine_crane,240).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 723,
+      "statement": "took(archcantor,jory_astel,240).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 723,
+      "statement": "left(archcantor,jory_astel,270).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 724,
+      "statement": "took(archcantor,anselm_crane,270).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 724,
+      "statement": "left(archcantor,anselm_crane,301).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 725,
+      "statement": "took(archcantor,hester_astel,301).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 725,
+      "statement": "left(archcantor,hester_astel,345).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 726,
+      "statement": "took(archcantor,benedek_crane,345).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 726,
+      "statement": "left(archcantor,benedek_crane,380).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 727,
+      "statement": "took(archcantor,aurel_astel,380).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 731,
+      "statement": "took(harbor_reeve,hamon_morrow,41).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 731,
+      "statement": "left(harbor_reeve,hamon_morrow,50).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 732,
+      "statement": "took(harbor_reeve,jessamy_morrow,60).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 732,
+      "statement": "left(harbor_reeve,jessamy_morrow,72).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 733,
+      "statement": "took(harbor_reeve,garrick_morrow,90).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 733,
+      "statement": "left(harbor_reeve,garrick_morrow,100).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 734,
+      "statement": "took(harbor_reeve,gideon_morrow,128).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 734,
+      "statement": "left(harbor_reeve,gideon_morrow,140).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 735,
+      "statement": "took(harbor_reeve,ferris_morrow,175).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 735,
+      "statement": "left(harbor_reeve,ferris_morrow,186).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 736,
+      "statement": "took(harbor_reeve,hollis_morrow,250).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 736,
+      "statement": "left(harbor_reeve,hollis_morrow,262).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 737,
+      "statement": "took(harbor_reeve,sabeth_morrow,296).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 737,
+      "statement": "left(harbor_reeve,sabeth_morrow,305).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 738,
+      "statement": "took(harbor_reeve,conrad_morrow,330).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 738,
+      "statement": "left(harbor_reeve,conrad_morrow,342).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 739,
+      "statement": "took(harbor_reeve,oriel_morrow,404).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 743,
+      "statement": "took(prior_of_mirrow,orla_hythe,290).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 743,
+      "statement": "left(prior_of_mirrow,orla_hythe,330).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 744,
+      "statement": "took(prior_of_mirrow,aumery_dunn,330).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 744,
+      "statement": "left(prior_of_mirrow,aumery_dunn,360).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 745,
+      "statement": "took(prior_of_mirrow,calla_dunn,360).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 745,
+      "statement": "left(prior_of_mirrow,calla_dunn,400).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 746,
+      "statement": "took(prior_of_mirrow,ezra_holm,400).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 750,
+      "statement": "attuned_by(oswin_astel,ysolde_vane,?t_oswin_attuned).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 751,
+      "statement": "attuned_by(liesel_astel,oswin_astel,34).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 752,
+      "statement": "attuned_by(tiber_crane,liesel_astel,70).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 753,
+      "statement": "attuned_by(ottilie_astel,tiber_crane,105).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 754,
+      "statement": "attuned_by(marek_astel,ottilie_astel,150).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 755,
+      "statement": "attuned_by(sabine_crane,marek_astel,175).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 756,
+      "statement": "attuned_by(jory_astel,sabine_crane,222).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 757,
+      "statement": "attuned_by(anselm_crane,jory_astel,250).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 758,
+      "statement": "attuned_by(lys_vane,jory_astel,266).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 759,
+      "statement": "attuned_by(dace_marrow,anselm_crane,281).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 760,
+      "statement": "attuned_by(ilse_crane,anselm_crane,284).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 761,
+      "statement": "attuned_by(hester_astel,anselm_crane,292).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 762,
+      "statement": "attuned_by(benedek_crane,hester_astel,322).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 763,
+      "statement": "attuned_by(aurel_astel,benedek_crane,366).",
+      "reason": "fact of attuned_by (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 767,
+      "statement": "cast(bell_ommer,oswin_astel,?t_ommer_cast).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 768,
+      "statement": "cast(bell_cardo,oswin_astel,20).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 769,
+      "statement": "cast(bell_hollin,liesel_astel,60).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 770,
+      "statement": "cast(bell_brisk,jessamy_morrow,65).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 771,
+      "statement": "cast(bell_tamsin,tiber_crane,100).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 772,
+      "statement": "cast(bell_saro,marek_astel,204).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 773,
+      "statement": "cast(bell_verity,anselm_crane,280).",
+      "reason": "fact of cast (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 775,
+      "statement": "closed bell(_).",
+      "reason": "closure of bell"
+    },
+    {
+      "class": "A",
+      "line": 778,
+      "statement": "made(clapper_of_ommer,oswin_astel,?t_ommer_cast).",
+      "reason": "fact of made (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 779,
+      "statement": "passed(clapper_of_ommer,oswin_astel,liesel_astel,?d_oswin).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 780,
+      "statement": "passed(clapper_of_ommer,liesel_astel,tiber_crane,92).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 781,
+      "statement": "passed(clapper_of_ommer,tiber_crane,ottilie_astel,131).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 782,
+      "statement": "passed(clapper_of_ommer,ottilie_astel,marek_astel,170).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 783,
+      "statement": "passed(clapper_of_ommer,marek_astel,sabine_crane,205).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 784,
+      "statement": "passed(clapper_of_ommer,sabine_crane,jory_astel,240).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 785,
+      "statement": "passed(clapper_of_ommer,jory_astel,anselm_crane,270).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 786,
+      "statement": "passed(clapper_of_ommer,anselm_crane,?burner,301).",
+      "reason": "mentions sealed ?burner"
+    },
+    {
+      "class": "B",
+      "line": 787,
+      "statement": "passed(clapper_of_ommer,?burner,orla_hythe,?t_return).",
+      "reason": "mentions sealed ?burner"
+    },
+    {
+      "class": "A",
+      "line": 788,
+      "statement": "passed(clapper_of_ommer,orla_hythe,hester_astel,?t_orla_gives).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 789,
+      "statement": "passed(clapper_of_ommer,hester_astel,benedek_crane,345).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 790,
+      "statement": "passed(clapper_of_ommer,benedek_crane,aurel_astel,380).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 794,
+      "statement": "entity ev_closing : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 795,
+      "statement": "entity ev_charter : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 796,
+      "statement": "entity ev_survey : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 797,
+      "statement": "entity ev_great_flood : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 798,
+      "statement": "entity ev_deposition : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 799,
+      "statement": "entity ev_lantern_founding : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 800,
+      "statement": "entity ev_raising_of_spire : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 801,
+      "statement": "entity ev_reed_council : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 802,
+      "statement": "entity ev_trial_of_dace : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 803,
+      "statement": "entity ev_burning : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 804,
+      "statement": "entity ev_installation_of_rosamund : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 805,
+      "statement": "entity ev_clapper_return : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 806,
+      "statement": "entity ev_masque : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 807,
+      "statement": "entity ev_wardens_oath : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 808,
+      "statement": "entity ev_vigil : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 811,
+      "statement": "happened(ev_closing,the_sluice,0).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 812,
+      "statement": "attended(ysolde_vane,ev_closing).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 813,
+      "statement": "attended(corvin_vane,ev_closing).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 814,
+      "statement": "attended(oswin_astel,ev_closing).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 815,
+      "statement": "attended(hamon_morrow,ev_closing).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 816,
+      "statement": "attended(edda_reed,ev_closing).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 817,
+      "statement": "rang(ysolde_vane,bell_ommer,ev_closing).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 818,
+      "statement": "secret_of(s_deep_chord,ev_closing).",
+      "reason": "fact of secret_of (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 819,
+      "statement": "witnessed(ysolde_vane,s_deep_chord).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 820,
+      "statement": "witnessed(oswin_astel,s_deep_chord).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 823,
+      "statement": "happened(ev_charter,warden_hall,41).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 824,
+      "statement": "attended(corvin_vane,ev_charter).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 825,
+      "statement": "attended(oswin_astel,ev_charter).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 826,
+      "statement": "attended(hamon_morrow,ev_charter).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 827,
+      "statement": "attended(edda_reed,ev_charter).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 828,
+      "statement": "closed attended(_,ev_charter).",
+      "reason": "closure of attended"
+    },
+    {
+      "class": "A",
+      "line": 829,
+      "statement": "rang(oswin_astel,bell_cardo,ev_charter).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 832,
+      "statement": "happened(ev_survey,the_sluice,?t_survey).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 833,
+      "statement": "attended(aldric_vane,ev_survey).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 834,
+      "statement": "attended(hobb_sluys,ev_survey).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 835,
+      "statement": "secret_of(s_sluice_flaw,ev_survey).",
+      "reason": "fact of secret_of (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 836,
+      "statement": "witnessed(aldric_vane,s_sluice_flaw).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 837,
+      "statement": "witnessed(hobb_sluys,s_sluice_flaw).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 838,
+      "statement": "told(aldric_vane,bettany_vane,s_sluice_flaw,?t_warned).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 839,
+      "statement": "told(aldric_vane,garrick_morrow,s_sluice_flaw,?t_warned).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 840,
+      "statement": "told(bettany_vane,tobin_vane,s_sluice_flaw,139).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 842,
+      "statement": "happened(ev_great_flood,drowned_quarter,?t_flood).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 843,
+      "statement": "attended(aldric_vane,ev_great_flood).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 844,
+      "statement": "attended(hobb_sluys,ev_great_flood).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 845,
+      "statement": "attended(bettany_vane,ev_great_flood).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 846,
+      "statement": "attended(tiber_crane,ev_great_flood).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 847,
+      "statement": "rang(aldric_vane,bell_ommer,ev_great_flood).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 848,
+      "statement": "sank(bell_ommer,ev_great_flood).",
+      "reason": "fact of sank (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 851,
+      "statement": "closed rang(_,bell_ommer,_).",
+      "reason": "closure of rang"
+    },
+    {
+      "class": "A",
+      "line": 854,
+      "statement": "happened(ev_deposition,saltgate,151).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 855,
+      "statement": "attended(gideon_morrow,ev_deposition).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 856,
+      "statement": "attended(tobin_vane,ev_deposition).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 857,
+      "statement": "attended(ottilie_astel,ev_deposition).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 858,
+      "statement": "attended(ferris_morrow,ev_deposition).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 859,
+      "statement": "rang(ottilie_astel,bell_hollin,ev_deposition).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 860,
+      "statement": "exiled(gideon_morrow,isle_orm,151).",
+      "reason": "fact of exiled (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 863,
+      "statement": "happened(ev_lantern_founding,lantern_cellars,?t_lantern).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 864,
+      "statement": "attended(nell_vell,ev_lantern_founding).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 865,
+      "statement": "attended(odo_fenn,ev_lantern_founding).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 868,
+      "statement": "happened(ev_raising_of_spire,carillon_spire,205).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 869,
+      "statement": "attended(marek_astel,ev_raising_of_spire).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 870,
+      "statement": "attended(sabine_crane,ev_raising_of_spire).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 871,
+      "statement": "attended(tobias_gall,ev_raising_of_spire).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 872,
+      "statement": "attended(cressida_vane,ev_raising_of_spire).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 873,
+      "statement": "rang(marek_astel,bell_saro,ev_raising_of_spire).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 874,
+      "statement": "secret_of(s_stair,ev_raising_of_spire).",
+      "reason": "fact of secret_of (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 875,
+      "statement": "witnessed(marek_astel,s_stair).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 876,
+      "statement": "witnessed(sabine_crane,s_stair).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 877,
+      "statement": "witnessed(tobias_gall,s_stair).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 880,
+      "statement": "made(tide_ledger,tobias_gall,206).",
+      "reason": "fact of made (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 881,
+      "statement": "passed(tide_ledger,tobias_gall,brin_gall,230).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 882,
+      "statement": "passed(tide_ledger,brin_gall,hollis_morrow,262).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 883,
+      "statement": "passed(tide_ledger,hollis_morrow,sabeth_morrow,290).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 884,
+      "statement": "passed(tide_ledger,sabeth_morrow,conrad_morrow,335).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 885,
+      "statement": "passed(tide_ledger,conrad_morrow,talia_morrow,365).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 886,
+      "statement": "passed(tide_ledger,talia_morrow,oriel_morrow,395).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 887,
+      "statement": "read(sabeth_morrow,tide_ledger,299).",
+      "reason": "fact of read (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 888,
+      "statement": "read(oriel_morrow,tide_ledger,400).",
+      "reason": "fact of read (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 891,
+      "statement": "happened(ev_reed_council,reedmarch,260).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 892,
+      "statement": "attended(morwen_reed,ev_reed_council).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 893,
+      "statement": "attended(imogen_vane,ev_reed_council).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 894,
+      "statement": "attended(hollis_morrow,ev_reed_council).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 895,
+      "statement": "attended(jory_astel,ev_reed_council).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 896,
+      "statement": "rang(morwen_reed,bell_brisk,ev_reed_council).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 897,
+      "statement": "made(reed_crown,morwen_reed,260).",
+      "reason": "fact of made (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 898,
+      "statement": "passed(reed_crown,morwen_reed,gil_reed,300).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 899,
+      "statement": "passed(reed_crown,gil_reed,tamas_reed,350).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 900,
+      "statement": "passed(reed_crown,tamas_reed,sorrel_reed,405).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 903,
+      "statement": "told(oswin_astel,liesel_astel,s_deep_chord,40).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 904,
+      "statement": "told(liesel_astel,tiber_crane,s_deep_chord,91).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 905,
+      "statement": "told(tiber_crane,ottilie_astel,s_deep_chord,130).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 906,
+      "statement": "told(ottilie_astel,marek_astel,s_deep_chord,169).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 907,
+      "statement": "told(marek_astel,sabine_crane,s_deep_chord,204).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 908,
+      "statement": "told(sabine_crane,jory_astel,s_deep_chord,239).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 909,
+      "statement": "told(jory_astel,anselm_crane,s_deep_chord,269).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 910,
+      "statement": "told(anselm_crane,hester_astel,s_deep_chord,298).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 911,
+      "statement": "told(hester_astel,benedek_crane,s_deep_chord,344).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 912,
+      "statement": "told(benedek_crane,aurel_astel,s_deep_chord,379).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 913,
+      "statement": "told(aurel_astel,wren_vane,s_deep_chord,399).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 916,
+      "statement": "told(sabine_crane,jory_astel,s_stair,238).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 917,
+      "statement": "told(jory_astel,imogen_vane,s_stair,255).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 918,
+      "statement": "told(jory_astel,anselm_crane,s_stair,266).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 919,
+      "statement": "told(imogen_vane,piers_vane,s_stair,279).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 920,
+      "statement": "told(anselm_crane,dace_marrow,s_stair,286).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 921,
+      "statement": "told(anselm_crane,ilse_crane,s_stair,288).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 922,
+      "statement": "told(dace_marrow,corin_vell,s_stair,295).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 925,
+      "statement": "happened(ev_trial_of_dace,warden_hall,299).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 926,
+      "statement": "attended(dace_marrow,ev_trial_of_dace).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 927,
+      "statement": "attended(piers_vane,ev_trial_of_dace).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 928,
+      "statement": "attended(anselm_crane,ev_trial_of_dace).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 929,
+      "statement": "attended(sabeth_morrow,ev_trial_of_dace).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 930,
+      "statement": "exiled(dace_marrow,isle_orm,299).",
+      "reason": "fact of exiled (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 933,
+      "statement": "happened(ev_burning,carillon_spire,301).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 934,
+      "statement": "attended(anselm_crane,ev_burning).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 935,
+      "statement": "attended(hester_astel,ev_burning).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 936,
+      "statement": "attended(lys_vane,ev_burning).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 937,
+      "statement": "attended(piers_vane,ev_burning).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 938,
+      "statement": "attended(vey_hythe,ev_burning).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 939,
+      "statement": "rang(hester_astel,bell_cardo,ev_burning).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 940,
+      "statement": "requires_secret(ev_burning,s_stair).",
+      "reason": "fact of requires_secret (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 941,
+      "statement": "culprit(ev_burning,?burner).",
+      "reason": "mentions sealed ?burner"
+    },
+    {
+      "class": "A",
+      "line": 944,
+      "statement": "happened(ev_installation_of_rosamund,warden_hall,309).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 945,
+      "statement": "attended(rosamund_vane,ev_installation_of_rosamund).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 946,
+      "statement": "attended(hester_astel,ev_installation_of_rosamund).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 947,
+      "statement": "attended(ilse_crane,ev_installation_of_rosamund).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 948,
+      "statement": "attended(conrad_morrow,ev_installation_of_rosamund).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 949,
+      "statement": "rang(hester_astel,bell_tamsin,ev_installation_of_rosamund).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 952,
+      "statement": "happened(ev_clapper_return,mirrow_abbey,?t_return).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 953,
+      "statement": "attended(orla_hythe,ev_clapper_return).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 954,
+      "statement": "attended(vey_hythe,ev_clapper_return).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 957,
+      "statement": "happened(ev_masque,drowned_quarter,371).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 958,
+      "statement": "attended(halcyon_vane,ev_masque).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 959,
+      "statement": "attended(tamas_reed,ev_masque).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 960,
+      "statement": "attended(aurel_astel,ev_masque).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 961,
+      "statement": "rang(tamas_reed,bell_brisk,ev_masque).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 962,
+      "statement": "secret_of(s_wren_parent,ev_masque).",
+      "reason": "fact of secret_of (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 963,
+      "statement": "witnessed(halcyon_vane,s_wren_parent).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 964,
+      "statement": "witnessed(?wren_parent,s_wren_parent).",
+      "reason": "fact of witnessed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 965,
+      "statement": "told(halcyon_vane,calla_dunn,s_wren_parent,397).",
+      "reason": "fact of told (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 968,
+      "statement": "happened(ev_wardens_oath,warden_hall,398).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 969,
+      "statement": "attended(wren_vane,ev_wardens_oath).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 970,
+      "statement": "attended(aurel_astel,ev_wardens_oath).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 971,
+      "statement": "attended(calla_dunn,ev_wardens_oath).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 972,
+      "statement": "rang(wren_vane,bell_hollin,ev_wardens_oath).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 975,
+      "statement": "happened(ev_vigil,the_sluice,412).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 976,
+      "statement": "attended(wren_vane,ev_vigil).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 977,
+      "statement": "attended(aurel_astel,ev_vigil).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 978,
+      "statement": "attended(oriel_morrow,ev_vigil).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 979,
+      "statement": "attended(sorrel_reed,ev_vigil).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 980,
+      "statement": "attended(ezra_holm,ev_vigil).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 981,
+      "statement": "rang(aurel_astel,bell_cardo,ev_vigil).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 985,
+      "statement": "wrote(vey_hythe,testimony_of_vey,303).",
+      "reason": "fact of wrote (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 986,
+      "statement": "testifies_to(testimony_of_vey,ev_burning).",
+      "reason": "fact of testifies_to (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 987,
+      "statement": "wrote(aumery_dunn,chronicle_of_aumery,350).",
+      "reason": "fact of wrote (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 988,
+      "statement": "wrote(pell_harrow,song_of_the_ninth_bell,380).",
+      "reason": "fact of wrote (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 989,
+      "statement": "heard_from(song_of_the_ninth_bell,pell_harrow,395).",
+      "reason": "fact of heard_from (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 990,
+      "statement": "holds_belief(sorrel_reed,song_of_the_ninth_bell,395).",
+      "reason": "fact of holds_belief (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 991,
+      "statement": "heard_from(lantern_whisper,calla_dunn,399).",
+      "reason": "fact of heard_from (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 992,
+      "statement": "holds_belief(ezra_holm,lantern_whisper,399).",
+      "reason": "fact of holds_belief (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 993,
+      "statement": "heard_from(wren_parent_belief,tamas_reed,404).",
+      "reason": "fact of heard_from (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 994,
+      "statement": "holds_belief(wren_vane,wren_parent_belief,404).",
+      "reason": "fact of holds_belief (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 1002,
+      "statement": "@continuity unburnt from trunk",
+      "reason": "new continuity"
+    },
+    {
+      "class": "A",
+      "line": 1005,
+      "statement": "entity ev_quenching : event.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 1006,
+      "statement": "unknown ?d_anselm_unburnt : time in [318,326].",
+      "reason": "unsealed unknown"
+    },
+    {
+      "class": "A",
+      "line": 1008,
+      "statement": "happened(ev_quenching,carillon_spire,301).",
+      "reason": "fact of happened (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1009,
+      "statement": "attended(anselm_crane,ev_quenching).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1010,
+      "statement": "attended(hester_astel,ev_quenching).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1011,
+      "statement": "attended(ilse_crane,ev_quenching).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1012,
+      "statement": "attended(vey_hythe,ev_quenching).",
+      "reason": "fact of attended (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1013,
+      "statement": "rang(hester_astel,bell_cardo,ev_quenching).",
+      "reason": "fact of rang (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1014,
+      "statement": "died(anselm_crane,?d_anselm_unburnt).",
+      "reason": "fact of died (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1015,
+      "statement": "left(archcantor,anselm_crane,?d_anselm_unburnt).",
+      "reason": "fact of left (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1016,
+      "statement": "took(archcantor,hester_astel,?d_anselm_unburnt).",
+      "reason": "fact of took (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "A",
+      "line": 1017,
+      "statement": "passed(clapper_of_ommer,anselm_crane,hester_astel,?d_anselm_unburnt).",
+      "reason": "fact of passed (the predicate itself is new in this contribution)"
+    },
+    {
+      "class": "B",
+      "line": 1019,
+      "statement": "happened(ev_burning,carillon_spire,301).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1020,
+      "statement": "culprit(ev_burning,?burner).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1021,
+      "statement": "died(anselm_crane,301).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1022,
+      "statement": "left(archcantor,anselm_crane,301).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1023,
+      "statement": "took(archcantor,hester_astel,301).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1024,
+      "statement": "passed(clapper_of_ommer,anselm_crane,?burner,301).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1025,
+      "statement": "passed(clapper_of_ommer,?burner,orla_hythe,?t_return).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1026,
+      "statement": "passed(clapper_of_ommer,orla_hythe,hester_astel,?t_orla_gives).",
+      "reason": "exclusion from unburnt"
+    },
+    {
+      "class": "B",
+      "line": 1027,
+      "statement": "happened(ev_clapper_return,mirrow_abbey,?t_return).",
+      "reason": "exclusion from unburnt"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 1,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "ancestor(ysolde_vane,wren_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_1: ancestor(ysolde_vane,wren_vane).\n  1: fact parent(ysolde_vane,corvin_vane).\n  2: fact parent(corvin_vane,maud_vane).\n  3: fact parent(maud_vane,aldric_vane).\n  4: fact parent(aldric_vane,bettany_vane).\n  5: fact parent(bettany_vane,tobin_vane).\n  6: fact parent(tobin_vane,cressida_vane).\n  7: fact parent(cressida_vane,lucan_vane).\n  8: fact parent(lucan_vane,imogen_vane).\n  9: fact parent(imogen_vane,piers_vane).\n  10: fact parent(piers_vane,rosamund_vane).\n  11: fact parent(rosamund_vane,edric_vane).\n  12: fact parent(edric_vane,halcyon_vane).\n  13: fact parent(halcyon_vane,wren_vane).\n  14: derive ancestor(halcyon_vane,wren_vane) with A = halcyon_vane, C = wren_vane from 13.\n  15: derive ancestor(edric_vane,wren_vane) with A = edric_vane, C = wren_vane, B = halcyon_vane from 12, 14.\n  16: derive ancestor(rosamund_vane,wren_vane) with A = rosamund_vane, C = wren_vane, B = edric_vane from 11, 15.\n  17: derive ancestor(piers_vane,wren_vane) with A = piers_vane, C = wren_vane, B = rosamund_vane from 10, 16.\n  18: derive ancestor(imogen_vane,wren_vane) with A = imogen_vane, C = wren_vane, B = piers_vane from 9, 17.\n  19: derive ancestor(lucan_vane,wren_vane) with A = lucan_vane, C = wren_vane, B = imogen_vane from 8, 18.\n  20: derive ancestor(cressida_vane,wren_vane) with A = cressida_vane, C = wren_vane, B = lucan_vane from 7, 19.\n  21: derive ancestor(tobin_vane,wren_vane) with A = tobin_vane, C = wren_vane, B = cressida_vane from 6, 20.\n  22: derive ancestor(bettany_vane,wren_vane) with A = bettany_vane, C = wren_vane, B = tobin_vane from 5, 21.\n  23: derive ancestor(aldric_vane,wren_vane) with A = aldric_vane, C = wren_vane, B = bettany_vane from 4, 22.\n  24: derive ancestor(maud_vane,wren_vane) with A = maud_vane, C = wren_vane, B = aldric_vane from 3, 23.\n  25: derive ancestor(corvin_vane,wren_vane) with A = corvin_vane, C = wren_vane, B = maud_vane from 2, 24.\n  26: derive ancestor(ysolde_vane,wren_vane) with A = ysolde_vane, C = wren_vane, B = corvin_vane from 1, 25.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,piers_vane,301).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 3,
+      "continuity": "trunk",
+      "expectation": "in_office(archcantor,aurel_astel,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 4,
+      "continuity": "trunk",
+      "expectation": "in_office(sluicewarden,wren_vane,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 5,
+      "continuity": "trunk",
+      "expectation": "holder(sluice_key,wren_vane,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 6,
+      "continuity": "trunk",
+      "expectation": "holder(clapper_of_ommer,aurel_astel,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 7,
+      "continuity": "trunk",
+      "expectation": "holder(tide_ledger,oriel_morrow,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 8,
+      "continuity": "trunk",
+      "expectation": "holder(reed_crown,sorrel_reed,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 9,
+      "continuity": "trunk",
+      "expectation": "in_office(harbor_reeve,oriel_morrow,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 10,
+      "continuity": "trunk",
+      "expectation": "in_office(prior_of_mirrow,ezra_holm,412).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 11,
+      "continuity": "trunk",
+      "expectation": "may_ring(wren_vane,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_11: may_ring(wren_vane,412).\n  1: fact bell_born(wren_vane).\n  2: fact attended(aurel_astel,ev_vigil).\n  3: fact happened(ev_vigil,the_sluice,412).\n  4: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 2, 3.\n  5: derive moment(412) with T = 412 from 4.\n  6: derive may_ring(wren_vane,412) with P = wren_vane, T = 412 from 1, 5.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 12,
+      "continuity": "trunk",
+      "expectation": "knew(wren_vane,s_deep_chord,412).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_12: knew(wren_vane,s_deep_chord,412).\n  1: fact told(aurel_astel,wren_vane,s_deep_chord,399).\n  2: derive learned(wren_vane,s_deep_chord,399) with P = wren_vane, S = s_deep_chord, T = 399 from 1.\n  3: fact attended(aurel_astel,ev_vigil).\n  4: fact happened(ev_vigil,the_sluice,412).\n  5: derive active(aurel_astel,412) with P = aurel_astel, T = 412, E = ev_vigil from 3, 4.\n  6: derive moment(412) with T = 412 from 5.\n  7: derive knew(wren_vane,s_deep_chord,412) with P = wren_vane, S = s_deep_chord, T = 412, L = 399 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 13,
+      "continuity": "trunk",
+      "expectation": "knew(ilse_crane,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_13: knew(ilse_crane,s_stair,301).\n  1: fact told(anselm_crane,ilse_crane,s_stair,288).\n  2: derive learned(ilse_crane,s_stair,288) with P = ilse_crane, S = s_stair, T = 288 from 1.\n  3: fact attended(anselm_crane,ev_burning).\n  4: fact happened(ev_burning,carillon_spire,301).\n  5: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 3, 4.\n  6: derive moment(301) with T = 301 from 5.\n  7: derive knew(ilse_crane,s_stair,301) with P = ilse_crane, S = s_stair, T = 301, L = 288 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 14,
+      "continuity": "trunk",
+      "expectation": "knew(sabeth_morrow,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_14: knew(sabeth_morrow,s_stair,301).\n  1: fact read(sabeth_morrow,tide_ledger,299).\n  2: fact records(tide_ledger,s_stair).\n  3: derive learned(sabeth_morrow,s_stair,299) with P = sabeth_morrow, S = s_stair, T = 299, O = tide_ledger from 1, 2.\n  4: fact attended(anselm_crane,ev_burning).\n  5: fact happened(ev_burning,carillon_spire,301).\n  6: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 4, 5.\n  7: derive moment(301) with T = 301 from 6.\n  8: derive knew(sabeth_morrow,s_stair,301) with P = sabeth_morrow, S = s_stair, T = 301, L = 299 from 3, 7.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 15,
+      "continuity": "trunk",
+      "expectation": "knew(corin_vell,s_stair,301).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_15: knew(corin_vell,s_stair,301).\n  1: fact told(dace_marrow,corin_vell,s_stair,295).\n  2: derive learned(corin_vell,s_stair,295) with P = corin_vell, S = s_stair, T = 295 from 1.\n  3: fact attended(anselm_crane,ev_burning).\n  4: fact happened(ev_burning,carillon_spire,301).\n  5: derive active(anselm_crane,301) with P = anselm_crane, T = 301, E = ev_burning from 3, 4.\n  6: derive moment(301) with T = 301 from 5.\n  7: derive knew(corin_vell,s_stair,301) with P = corin_vell, S = s_stair, T = 301, L = 295 from 2, 6.\nqed.\n"
+    },
+    {
+      "entry": 1,
+      "index": 16,
+      "continuity": "trunk",
+      "expectation": "member_at(dace_marrow,grey_lantern,295).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 17,
+      "continuity": "trunk",
+      "expectation": "not member_at(dace_marrow,carillon,295).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 18,
+      "continuity": "trunk",
+      "expectation": "not culprit(ev_burning,dace_marrow).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 19,
+      "continuity": "trunk",
+      "expectation": "not rang(_,bell_ommer,ev_vigil).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 20,
+      "continuity": "unburnt",
+      "expectation": "in_office(archcantor,anselm_crane,309).",
+      "holds": true,
+      "assurance": "checked"
+    },
+    {
+      "entry": 1,
+      "index": 21,
+      "continuity": "unburnt",
+      "expectation": "not culprit(ev_burning,_).",
+      "holds": true,
+      "assurance": "checked"
+    }
+  ],
+  "claims": [
+    {
+      "claim_set": "testimony_of_vey",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "happened(ev_burning,carillon_spire,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(vey_hythe,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "rang(hester_astel,bell_cardo,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(anselm_crane,301)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "chronicle_of_aumery",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "took(sluicewarden,rosamund_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(piers_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_installation_of_rosamund)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_installation_of_rosamund)",
+          "status": "refuted",
+          "assurance": "proved",
+          "note": "adding it violates dead_actor(anselm_crane,309)"
+        },
+        {
+          "fact": "exiled(dace_marrow,isle_orm,299)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(ilse_crane,ev_trial_of_dace)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "lantern_whisper",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "culprit(ev_burning,sabeth_morrow)",
+          "status": "open",
+          "hangs_on": [
+            "?burner"
+          ],
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "passed(clapper_of_ommer,anselm_crane,sabeth_morrow,301)",
+          "status": "open",
+          "hangs_on": [
+            "?burner"
+          ],
+          "note": "conflicts only with something canon has not recorded (missing)"
+        }
+      ]
+    },
+    {
+      "claim_set": "song_of_the_ninth_bell",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "bell(bell_ninth)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "cast(bell_ninth,ysolde_vane,0)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "rang(ysolde_vane,bell_ninth,ev_closing)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        }
+      ]
+    },
+    {
+      "claim_set": "wren_parent_belief",
+      "entry": 1,
+      "continuity": "trunk",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "parent(tamas_reed,wren_vane)",
+          "status": "open",
+          "hangs_on": [
+            "?wren_parent"
+          ],
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "testimony_of_vey",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "accurate",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "happened(ev_burning,carillon_spire,301)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(vey_hythe,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "rang(hester_astel,bell_cardo,ev_burning)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(anselm_crane,301)",
+          "status": "open",
+          "note": "conflicts only with something canon has not recorded (missing)"
+        }
+      ]
+    },
+    {
+      "claim_set": "chronicle_of_aumery",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "mistaken",
+      "standing_holds": false,
+      "facts": [
+        {
+          "fact": "took(sluicewarden,rosamund_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "died(piers_vane,309)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(hester_astel,ev_installation_of_rosamund)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(anselm_crane,ev_installation_of_rosamund)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "exiled(dace_marrow,isle_orm,299)",
+          "status": "entailed",
+          "assurance": "proved",
+          "note": "stated in canon"
+        },
+        {
+          "fact": "attended(ilse_crane,ev_trial_of_dace)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    },
+    {
+      "claim_set": "lantern_whisper",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "culprit(ev_burning,sabeth_morrow)",
+          "status": "open",
+          "note": "neither stated nor contradicted by canon"
+        },
+        {
+          "fact": "passed(clapper_of_ommer,anselm_crane,sabeth_morrow,301)",
+          "status": "open",
+          "note": "conflicts only with something canon has not recorded (missing)"
+        }
+      ]
+    },
+    {
+      "claim_set": "song_of_the_ninth_bell",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "bell(bell_ninth)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "cast(bell_ninth,ysolde_vane,0)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        },
+        {
+          "fact": "rang(ysolde_vane,bell_ninth,ev_closing)",
+          "status": "alleged",
+          "note": "names bell_ninth, declared only inside the claim set: canon has no such thing"
+        }
+      ]
+    },
+    {
+      "claim_set": "wren_parent_belief",
+      "entry": 1,
+      "continuity": "unburnt",
+      "declared_in": "trunk",
+      "standing": "unsettled",
+      "standing_holds": true,
+      "facts": [
+        {
+          "fact": "parent(tamas_reed,wren_vane)",
+          "status": "open",
+          "hangs_on": [
+            "?wren_parent"
+          ],
+          "note": "neither stated nor contradicted by canon"
+        }
+      ]
+    }
+  ],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

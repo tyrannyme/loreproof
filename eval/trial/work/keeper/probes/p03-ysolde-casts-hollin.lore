@@ -1,0 +1,8 @@
+@contribution
+title: probe p03-ysolde-casts-hollin
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+cast(bell_hollin, ysolde_vane, 300).

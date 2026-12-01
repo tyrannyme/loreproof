@@ -1,0 +1,9 @@
+@contribution
+title: The tide-readers
+author: agent:juno
+base: {HEAD}
+summary: A new kind of record keeper.
+
+@in trunk
+pred tide_reader(person).
+tide_reader(oriel_morrow).

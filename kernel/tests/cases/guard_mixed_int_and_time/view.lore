@@ -1,0 +1,3 @@
+pred event(time). pred gap(int).
+event(10). event(25). gap(10).
+constraint too_close(A, B) :- event(A), event(B), gap(G), A < B, B - A < G + 6.

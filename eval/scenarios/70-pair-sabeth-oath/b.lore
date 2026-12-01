@@ -1,0 +1,8 @@
+@contribution
+title: Sabeth sworn
+author: agent:juno
+base: {HEAD}
+summary: Harbor Reeve Sabeth Morrow is sworn to the Carillon in 296.
+
+@in trunk
+joined(sabeth_morrow, carillon, 296).

@@ -1,0 +1,6 @@
+% entry 21, chordbook.md
+made(chord_book, aurel_astel, 408).
+records(chord_book, s_deep_chord).
+passed(chord_book, aurel_astel, rook_sluys, 408).
+read(rook_sluys, chord_book, 408).
+knew(rook_sluys, s_deep_chord, 408).

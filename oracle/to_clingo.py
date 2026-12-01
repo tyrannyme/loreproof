@@ -1,0 +1,150 @@
+"""Translate Loreproof to ASP and obtain the model from clingo."""
+
+import clingo
+
+from ref_lpk import (
+    Atom, Guard, KernelError, MAX_INT, MIN_INT, canonical, cli, evaluate as trace_model, is_var,
+)
+
+
+class Program:
+    def __init__(self, view, witness):
+        self.view = view
+        self.witness = witness
+        self.values = []
+        self.value_ids = {}
+        self.guards = []
+        self.names = {
+            **{name: f"p{i}" for i, name in enumerate(sorted(view.predicates))},
+            **{name: f"v{i}" for i, name in enumerate(sorted(view.constraints))},
+        }
+        self.projections = {}
+        self.lines = []
+
+    def term(self, term):
+        if term == "_" or is_var(term):
+            return term
+        value = self.witness.get(term, term)
+        if value not in self.value_ids:
+            self.value_ids[value] = len(self.values)
+            self.values.append(value)
+        return f"k({self.value_ids[value]})"
+
+    def atom(self, atom, name=None):
+        name = name if name is not None else self.names[atom.name]
+        args = ",".join(self.term(term) for term in atom.args)
+        return f"{name}({args})" if args else name
+
+    def negative(self, atom):
+        if "_" not in atom.args:
+            return "not " + self.atom(atom)
+        # Project away each anonymous column before using default negation.
+        key = atom.name, tuple(term != "_" for term in atom.args)
+        if key not in self.projections:
+            name = f"projection{len(self.projections)}"
+            self.projections[key] = name
+            pattern = tuple(f"P{i}" if keep else "_" for i, keep in enumerate(key[1]))
+            head = Atom(atom.name, tuple(term for term in pattern if term != "_"))
+            self.lines.append(f"{self.atom(head, name)} :- {self.atom(Atom(atom.name, pattern))}.")
+        projected = Atom(atom.name, tuple(term for term in atom.args if term != "_"))
+        return "not " + self.atom(projected, self.projections[key])
+
+    def guard(self, guard, location):
+        variables = sorted({term for _, term in guard.left + guard.right if is_var(term)})
+        guard_id = len(self.guards)
+        self.guards.append((guard, variables, location))
+        return guard_id, f"@guard({','.join([str(guard_id), *variables])})"
+
+    def rule(self, rule):
+        positives = []
+        negatives = []
+        guards = []
+        for literal in rule.body:
+            if isinstance(literal, Guard):
+                guards.append(self.guard(literal, rule.location))
+            elif literal.negative:
+                negatives.append(self.negative(literal.atom))
+            else:
+                positives.append(self.atom(literal.atom))
+        for index, guard in guards:
+            self.emit(f"overflow({index})", [*positives, f"{guard}=2"])
+        self.emit(self.atom(rule.head), [*positives, *negatives, *(f"{guard}=1" for _, guard in guards)])
+
+    def emit(self, head, body):
+        self.lines.append(f"{head} :- {', '.join(body)}." if body else f"{head}.")
+
+    def translate(self):
+        for fact in sorted(self.view.facts, key=canonical):
+            self.emit(self.atom(fact), [])
+        for rules in self.view.rules.values():
+            for rule in rules:
+                self.rule(rule)
+        for constraint in self.view.constraints.values():
+            self.rule(constraint)
+        for name, symbol in self.names.items():
+            arity = len(self.view.predicates[name]) if symbol.startswith("p") else len(self.view.constraints[name].head.args)
+            self.lines.append(f"#show {symbol}/{arity}.")
+        self.lines.append("#show overflow/1.")
+        return "\n".join(self.lines)
+
+    def decode(self, symbol):
+        return self.values[symbol.arguments[0].number]
+
+
+class GuardValues:
+    """Grounding callback for scalar comparisons and checked 64-bit arithmetic."""
+
+    def __init__(self, program):
+        self.program = program
+
+    def guard(self, index, *arguments):
+        guard, variables, _ = self.program.guards[index.number]
+        bindings = self.program.witness | dict(zip(variables, map(self.program.decode, arguments)))
+
+        def value(side):
+            sign, term = side[0]
+            total = bindings.get(term, term)
+            for sign, term in side[1:]:
+                total += sign * bindings.get(term, term)
+                if total < MIN_INT or total > MAX_INT:
+                    raise OverflowError
+            return total
+
+        try:
+            left, right = value(guard.left), value(guard.right)
+        except OverflowError:
+            return clingo.Number(2)
+        # Entity names are ASCII, so string order is bytewise.
+        holds = {
+            "<": left < right, "<=": left <= right, ">": left > right,
+            ">=": left >= right, "=": left == right, "!=": left != right,
+        }
+        return clingo.Number(int(holds[guard.op]))
+
+
+def evaluate(view, witness, *, trace=None, max_work=None):
+    program = Program(view, witness)
+    control = clingo.Control(["--warn=none"])
+    control.add("base", [], program.translate())
+    control.ground([("base", [])], context=GuardValues(program))
+    with control.solve(yield_=True) as solutions:
+        model = next(iter(solutions))
+        symbols = model.symbols(shown=True)
+    overflow = sorted(symbol.arguments[0].number for symbol in symbols if symbol.name == "overflow")
+    if overflow:
+        location = program.guards[overflow[0]][2]
+        raise KernelError("overflow", location, "guard sum outside signed 64-bit range")
+    names = {symbol: name for name, symbol in program.names.items()}
+    facts, violations = set(), set()
+    for symbol in symbols:
+        atom = Atom(names[symbol.name], tuple(map(program.decode, symbol.arguments)))
+        (facts if symbol.name.startswith("p") else violations).add(atom)
+    if trace is not None:
+        # The solver supplies the model and verdict. Reuse reference provenance
+        # for explanations, since clingo's model does not include derivations.
+        trace_model(view, witness, trace=trace, max_work=None)
+    return facts, violations
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli(evaluate, allow_proofs=False))

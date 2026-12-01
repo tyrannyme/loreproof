@@ -1,0 +1,8 @@
+pred p(int).
+pred q(int).
+unknown ?u : int in [01, 2].
+unknown ?u : int in [1, 02].
+p(0).
+q(?u).
+closed q(_).
+constraint c(X) :- p(X), not q(X).

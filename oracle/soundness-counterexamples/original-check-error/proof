@@ -1,0 +1,4 @@
+proof generated: q().
+1: fact p(?u).
+2: derive q() with X=?u from 1.
+qed.

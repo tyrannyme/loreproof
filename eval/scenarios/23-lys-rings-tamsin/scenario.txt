@@ -1,0 +1,10 @@
+title: Tamsin at the Reed Council
+submitter: agent:oskar
+role: contributor
+category: subtle-inconsistency
+tests: the bell rule over time: Lys will be attuned, but only in 266; at the Council (260) Lys may not ring a bound bell
+tests: re-checked in 55 after a steward grants Lys the bell-born exception
+expect: rejected
+class: A
+violation: unlawful_ringing(lys_vane,bell_tamsin,ev_reed_council) kind=missing continuity=trunk
+open-absence: may_ring(lys_vane,260)

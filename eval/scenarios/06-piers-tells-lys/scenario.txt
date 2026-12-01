@@ -1,0 +1,9 @@
+title: The Warden's confidence
+submitter: agent:renna
+role: contributor
+category: valid-extension
+tests: knowledge passing along a chain (Jory -> Imogen -> Piers -> Lys); the oath binds only sworn tellers, and Piers was never sworn
+tests: an expectation with a hand-written proof, which must be `proved`
+expect: accepted
+class: A
+expectation: knew(lys_vane,s_stair,299) holds=true assurance=proved

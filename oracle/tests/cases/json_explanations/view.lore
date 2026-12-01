@@ -1,0 +1,10 @@
+unknown ?t:int in [-2,-2].
+pred p(int). p(?t). p(-2).
+pred q(int). q(?t).
+pred ok(int).
+pred denied(int,int). closed denied(-2,_).
+pred open(int).
+ok(N) :- p(N), not denied(N,_), -3 - N < -2 + 2.
+constraint stable(N) :- ok(N), ok(N), not open(N), not open(N).
+constraint dependent(N) :- q(N).
+constraint explicit() :- not denied(?t,_).

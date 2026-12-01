@@ -1,0 +1,1 @@
+unknown ?a:int in [0,1]. pred at(int). at(?a). pred p(). p() :- at(A), A - A = 0.

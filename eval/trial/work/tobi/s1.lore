@@ -1,0 +1,9 @@
+@contribution
+title: Corin's uncertain end
+author: agent:tobi
+base: 7
+summary: Corin's uncertain end
+
+@in trunk
+unknown ?d_corin_rumoured : time in [296, 310].
+died(corin_vell, ?d_corin_rumoured).

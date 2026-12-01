@@ -1,0 +1,24 @@
+{
+  "artifact": "tally.md",
+  "artifact_sha256": "84d4539500ef276711016fe738bd92ca23ebdf4830f362eac6d0917c638973ee",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 9,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "records(pim_tally,s_deep_chord).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "knew(pim_sluys,s_deep_chord,412).",
+      "note": "knew(pim_sluys,s_deep_chord,412). does not fit the vocabulary as a base fact",
+      "result": "covered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

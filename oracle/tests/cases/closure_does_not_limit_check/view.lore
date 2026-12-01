@@ -1,0 +1,1 @@
+pred p(int). closed p(3). p(3). p(4).

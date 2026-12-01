@@ -1,0 +1,10 @@
+@contribution
+title: Neither Sabeth nor Ilse
+author: agent:tobi
+base: 7
+summary: Neither Sabeth nor Ilse
+
+@expect trunk
+not culprit(ev_burning, sabeth_morrow).
+not culprit(ev_burning, ilse_crane).
+culprit(ev_burning, corin_vell).

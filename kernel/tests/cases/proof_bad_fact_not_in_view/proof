@@ -1,0 +1,3 @@
+proof f: parent(cy, ann).
+  1: fact parent(cy, ann).
+qed.

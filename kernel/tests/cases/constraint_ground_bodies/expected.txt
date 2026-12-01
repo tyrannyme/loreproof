@@ -1,0 +1,4 @@
+status violations
+violation arith()
+violation has_a()
+violation lacks_b()

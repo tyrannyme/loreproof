@@ -1,0 +1,10 @@
+title: Benedek's quarrel
+submitter: agent:quill
+role: contributor
+category: subtle-inconsistency
+tests: faction membership as a persisting state: quit_by ignores which `joined` it ends, so rejoining does not restore membership (no second terms); Benedek takes the Archcantor's office in 345 unsworn
+tests: a second, hidden consequence: Hester told Benedek the Deep Chord in 344 (genesis); Benedek is no longer sworn in 344 and not the Warden
+expect: rejected
+class: A
+violation: unsworn_officer(archcantor,benedek_crane,345) kind=missing continuity=trunk
+violation: oathbreaker(hester_astel,benedek_crane,s_deep_chord,344) kind=missing continuity=trunk

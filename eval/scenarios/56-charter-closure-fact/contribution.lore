@@ -1,0 +1,8 @@
+@contribution
+title: Liesel at the Charter
+author: agent:renna
+base: {HEAD}
+summary: Liesel Astel was at the Charter of Bells beside Oswin.
+
+@in trunk
+attended(liesel_astel, ev_charter).

@@ -1,0 +1,6 @@
+% entry 13, orm.md
+exiled(sabeth_morrow, isle_orm, 300).
+exiled(corin_vell, isle_orm, 300).
+knew(sabeth_morrow, s_stair, 300).
+knew(corin_vell, s_stair, 300).
+happened(ev_trial_of_dace, warden_hall, 299).

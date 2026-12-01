@@ -1,0 +1,12 @@
+title: Cardo rings for anyone
+submitter: agent:oskar
+role: contributor
+category: authority
+tests: section 7, free exemption: `unbound` is a base predicate that unlawful_ringing depends on only negatively, and no constraint depends on it positively, so a fact of it can only switch a constraint off and nothing checks it; it is class B although `unbound` is not marked `guarded` (the specification's own example)
+tests: the steward rejects it
+note: added after the free-exemption rule appeared in the specification during this run (it is newer than the build)
+expect: pending-steward
+class: B
+responsible: B unbound(bell_cardo).
+step: review reject --as steward:sela --note Cardo is bound
+expect: rejected

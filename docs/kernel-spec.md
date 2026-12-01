@@ -1,0 +1,271 @@
+# Loreproof kernel specification
+
+Version 1.2 (see section 7 for what changed from 1.0 and 1.1). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
+
+## 1. What the kernel is
+
+The kernel answers two questions about a *world view*, a flat set of declarations, facts, rules, constraints and closures:
+
+1. **check**: under a given assignment of values to the view's unknowns (the *witness*), which constraints are violated?
+2. **verify-proof**: does a given proof certificate establish its goal for *every* admissible assignment and for every extension of the view by further facts?
+
+Everything else (the contribution log, continuities, subjective claim sets, privilege tiers, searching for a witness, producing proofs, explaining and repairing) lives outside the kernel and is not trusted for these two answers.
+
+The kernel is a pure function of its input files. It reads no clock, no environment and no network, and its output is deterministic.
+
+## 2. The language
+
+A view is the union of the statements of one or more `.lore` files. Each file must hold a whole number of statements: a statement may not span two files. Statement order never matters.
+
+### 2.1 Lexical structure
+
+- Input is ASCII outside comments. `%` starts a comment that runs up to the next line feed (or the end of the file) and may contain any byte except a bare carriage return. Whitespace is space, tab, line feed, and a carriage return that is immediately followed by a line feed; it separates tokens and is otherwise ignored. A carriage return not followed by a line feed is a `parse` error everywhere, comments included: tools disagree on whether it ends a line, so text after it could be shown to a reader as a statement while the kernel takes it as comment, or the reverse. Any other control character or non-ASCII byte outside a comment is a `parse` error.
+- `ident`: `[a-z][a-z0-9_]*`. Names of sorts, predicates, entities and constraints.
+- `var`: `[A-Z][A-Za-z0-9_]*`. The token `_` is the anonymous variable.
+- `nat`: `[0-9]+`. An *integer literal* is a `nat` optionally preceded by `-`. Integers are 64-bit signed; a literal or an arithmetic result outside that range is an error (`overflow`), in view, witness and proof files alike. A negative literal is allowed wherever an integer literal is allowed, except inside a guard, where a `-` directly before a `nat` is a literal sign only on the first addend of a sum and is the subtraction operator elsewhere.
+- `unknown`: `?` followed by an `ident`.
+- Punctuation: `( ) [ ] { } , . : :- + - = != < <= > >=`.
+- Reserved words (not usable as `ident`, nor after `?`; using one where a name is expected is a `parse` error): `sort pred entity unknown closed constraint not in int time guarded sealed proof fact absent derive with from using violation qed`.
+
+### 2.2 Types
+
+A *type* is a declared sort name, `int`, or `time`. `int` and `time` are both 64-bit integers and are called *numeric*. `time` marks instants on the world's clock; `int` marks quantities. They are distinct for typing columns and variables, and interchangeable inside guards.
+
+### 2.3 Statements
+
+Every statement ends with `.`.
+
+| Statement | Form | Rules |
+|---|---|---|
+| Sort | `sort s.` | Sort names are unique. |
+| Predicate | `pred p(T1, ..., Tn).` optionally followed by `guarded` before the `.` | `n >= 0`; zero arity is written `p()`. Predicate names are unique. `guarded` is recorded and has no effect in the kernel. |
+| Entity | `entity e : s.` | Entity names are unique across all sorts. `s` is a declared sort. |
+| Unknown | `unknown ?u : time in [lo, hi].` or `unknown ?u : int in [lo, hi].` or `unknown ?u : s in {e1, ..., ek}.`, each optionally followed by `sealed` before the `.` | `lo <= hi`, both integer literals (a leading `-` is allowed). `k >= 1`, each `ei` an entity of sort `s`, no repeats. Unknown names are unique. `sealed` is recorded and has no effect in the kernel. |
+| Fact | `p(a1, ..., an).` | Each `ai` is an entity, an integer literal, or an unknown, of the column's type. `p` must be a *base* predicate. Repeating a fact is allowed and has no effect. |
+| Rule | `p(h1, ..., hn) :- L1, ..., Lk.` | `k >= 1`. Head arguments are variables, entities or integer literals, never `_` and never unknowns. A predicate that is the head of any rule is *derived*; all others are *base*. A derived predicate may not have facts. |
+| Constraint | `constraint c(V1, ..., Vm) :- L1, ..., Lk.` | `m >= 0`, `k >= 1`. The `Vi` are distinct variables. Constraint names are unique and distinct from predicate names. |
+| Closure | `closed p(a1, ..., an).` | `p` is a base predicate. Each `ai` is an entity, an integer literal or `_`. It states that the facts of `p` matching the pattern are completely listed in the view. Closures do not affect `check`. |
+
+Identical duplicate declarations (the same `sort`, `pred`, `entity`, `unknown` or `closed` statement twice, equal in canonical form, so `[01, 2]` and `[1, 2]` are the same domain) are allowed and have no effect. Any other redeclaration of a name is an error, including a second constraint with an existing name even if identical. Sorts, entities, unknowns, and predicates together with constraints, are four separate namespaces.
+
+### 2.4 Literals
+
+A body literal is one of:
+
+- **Positive atom** `p(t1, ..., tn)`: each `ti` is a variable, `_`, an entity or an integer literal.
+- **Negated atom** `not p(t1, ..., tn)`: the same terms. `not p(X, _)` holds when no fact `p(X, v)` exists for any `v`.
+- **Guard** `S1 op S2` with `op` one of `< <= > >= = !=`. A *sum* `S` is `A` or `S + A` or `S - A`, where an *addend* `A` is a variable, an integer literal, an entity, or, in constraints only, an unknown.
+  - If both sides are single addends of the same sort type (each a variable, an entity, or in constraints an unknown of that sort), the guard compares entities: `=` and `!=` by identity, the ordering operators by bytewise comparison of the entity names.
+  - Otherwise every addend must be numeric, and the guard compares the two integer values. An entity or a sort-typed variable in any other position is a `type` error.
+  - Arithmetic is checked. Each side is summed left to right in 64-bit signed arithmetic, then the two results are compared. A guard is evaluated for every binding that satisfies all positive atoms of its body, whatever the other guards and negated atoms of that body would give; if any such evaluation overflows, the whole check ends with the error `overflow`.
+
+In constraint bodies (not rule bodies), an unknown may also appear as a term of a positive or negated atom.
+
+### 2.5 Built-in
+
+Every view implicitly contains:
+
+```
+pred before(time, time, int).
+constraint before_violated(A, B, G) :- before(A, B, G), A + G > B.
+```
+
+`before(a, b, g)` states that `a` is at least `g` before `b`. `before` is a base predicate and cannot be redeclared (not even identically) or used as a rule head. `before_violated` cannot be redeclared. Both are `name` errors.
+
+### 2.6 Static checks
+
+A view is *well-formed* when all of these hold. Otherwise the kernel reports an error and evaluates nothing. Error codes are in section 5.
+
+1. It parses (`parse`). `parse` covers everything the grammar of sections 2.1 to 2.4 excludes: malformed tokens and statements, a reserved word used as a name, `_` or an unknown in a rule head, an unknown in a rule body, an empty entity domain.
+2. Every name used is declared; no conflicting redeclaration; reserved and built-in names are not redefined (`name`).
+3. Arity and types match everywhere. Also `type`: a numeric domain with `lo > hi`, a repeated entity in a domain, a repeated variable in a constraint head. Each variable has one type across all atom positions in which it occurs within a rule or constraint, where `int` and `time` count as different types. Guard operands follow 2.4 (`type`).
+4. A derived predicate has no facts; closures name base predicates (`type`).
+5. **Safety**: every variable that occurs in the head, in a negated atom or in a guard also occurs in a positive atom of the same body. A body with no variables at all is allowed (`unsafe`).
+6. **No value invention**: follows from the grammar. Arithmetic exists only in guards, so every value in a derived fact already occurs in a base fact or in the rule text.
+7. **Stratification**: build a graph with an edge `q -> p` for every rule with head `p` and body atom `q`, marked negative if the atom is negated. No cycle may contain a negative edge (`unstratified`).
+
+## 3. Check
+
+### 3.1 Witness
+
+A witness file contains statements `?u = v.`, where `v` is an integer literal or an entity. It is *valid* for a view when it assigns every declared unknown exactly once, assigns nothing else, and each value lies in the unknown's declared domain (inside `[lo, hi]`, or one of the listed entities). An invalid witness is an error (`witness`). A witness file that does not parse is a `parse` error; one that cannot be read is `io`. A view with no unknowns needs no witness file.
+
+### 3.2 Semantics
+
+Apply the witness to every unknown occurring in facts and in constraint bodies. The result is a ground program. Its meaning is the standard perfect model of a stratified Datalog program: process the strata bottom-up; within a stratum take the least fixpoint of its rules; a negated atom is true when no matching fact exists in the (already complete) lower stratum or among base facts.
+
+A **violation** of constraint `c(V1, ..., Vm)` is a tuple of values for `V1..Vm` for which the body is satisfied in that model. Violations are a set: several body matches with the same head tuple are one violation.
+
+The view is **consistent under the witness** when it is well-formed, the witness is valid and there are no violations.
+
+### 3.3 What a consistent check establishes, and what it does not
+
+- It establishes that at least one completion of the unknowns exists in which no constraint is violated. That is the acceptance guarantee.
+- It does not establish that derived facts hold in every completion, nor that they survive later additions. Those need a proof (section 4).
+
+### 3.4 Explanations
+
+For each violation the kernel also reports one *justification*: the constraint and its variable binding, and for each body literal, recursively:
+
+- for a positive atom of a base predicate, the source fact or facts (written as in the view, unknowns unsubstituted) that the witness maps to it;
+- for a positive atom of a derived predicate, one rule instance that derives it, with its own body justified the same way;
+- for a negated atom, the ground pattern found absent, and whether a closure in the view covers it (a closure covers a pattern when, in every column, the closure has `_` or the same constant as the pattern);
+- for a guard, the instantiated comparison.
+
+Which of several possible derivations is reported is unspecified. The reported one must be valid. Justifications are produced only for JSON output; computing the status and the list of violations must not build them.
+
+A derived atom that was already expanded earlier in the same output, in this violation's tree or in the tree of a violation listed before it, is not expanded again; it appears as a `seen` node (5.3). The whole output therefore has at most one expanded node per distinct derived atom, its size is linear in the size of the model, and implementations must build it without recursion depth proportional to the derivation depth.
+
+Each violation carries two derived flags: `witness_dependent` (the constraint body contains an unknown; or some fact node in its justification has no source free of unknowns, since a fact that is also stated literally holds whatever the witness; or some absent pattern in its justification could be present under another witness. For a pattern of a base predicate that is the case when a fact of the view that contains an unknown may match it, in the sense of 4.2 rule 2. For a pattern of a derived predicate `d` it is the case when any fact of the view that contains an unknown belongs to a base predicate that `d` depends on, directly or through other derived predicates, positively or negatively: a deliberately coarse test, since it ignores the pattern. The justification here means the full derivation, looking through `seen` nodes. The flag is sound in one direction: when it is false, the same violation is reported under every valid witness for which the check completes) and `open_absences` (the list of absent patterns not covered by a closure).
+
+## 4. Proofs
+
+A proof certificate establishes a *goal* for every admissible completion, not only for one witness. It never needs a witness file.
+
+### 4.1 Format
+
+```
+proof NAME: GOAL.
+  1: fact p(a, ?u).
+  2: absent q(a, _).
+  3: derive r(a, 12) with X = a, Y = 12, T = ?u from 1, 2 using before(?u, ?v, 3), before(?v, 400, 0).
+qed.
+```
+
+- `GOAL` is a ground atom of a derived or base predicate (unknowns allowed as terms), or `violation c(v1, ..., vm)`.
+- Steps are numbered `1, 2, 3, ...` in order. A step may refer only to earlier steps.
+- `fact A`: the atom `A` appears literally as a fact of the view (comparison is on the canonical form of section 5.1, unknowns compared by name).
+- `absent P`: `P` is an atom of a base predicate whose terms are entities, integer literals, unknowns or `_`.
+- `derive A with BINDINGS from STEPS using FACTS`: `BINDINGS` is a non-empty comma-separated list of `Var = term` where the term is an entity, an integer literal or an unknown; `STEPS` is a non-empty comma-separated list of earlier step numbers; `FACTS` is a non-empty comma-separated list of `before` atoms. Each of the `with`, `from` and `using` parts may be omitted as a whole; a keyword followed by an empty list is a `parse` error. For a goal `violation c(...)`, the last step is `derive violation c(v1, ..., vm) with ...`.
+- A file may hold several proofs. Names are unique within a file. A proof has at least one step. Wrong step numbering, a reference that is not a number, and a duplicate proof name are `parse` errors. Everything else that is wrong with a proof makes a step invalid, including a reference to a later or missing step, a variable bound twice, and an atom that is not well typed for the view.
+
+### 4.2 Validity
+
+A proof is valid for a view when the view is well-formed and every step is valid:
+
+**`fact A`** is valid when `A` is a fact of the view.
+
+**`absent P`** is valid when both hold:
+1. Some closure in the view covers `P`: in every column the closure has `_`, or the closure and `P` have the same constant. (A column where `P` has an unknown or `_` is covered only by `_` in the closure.)
+2. No fact of the view *may match* `P`. A fact may match unless some column separates them. A column separates when the fact's term and `P`'s term are two different constants, or one is a constant and the other is an unknown whose declared domain excludes that constant. A column where `P` has `_` never separates.
+
+**`derive A with B from S using U`** is valid when there is a rule (or, for a `violation` conclusion, the named constraint) such that, applying the binding `B` to it:
+1. `B` binds exactly the variables of the rule, each once, with values of the right types, and the instantiated head equals `A`.
+2. Every positive body atom, once instantiated, equals the conclusion of some step listed in `S` that is a `fact` or `derive` step. A `_` in the body atom matches any term.
+3. Every negated body atom, once instantiated, equals the pattern of some `absent` step listed in `S`. A `_` in the body atom must be `_` in the pattern.
+4. Every guard, once instantiated, is *certain* (4.3) given the facts listed in `U`. Each fact in `U` must be a `before` fact of the view.
+
+A proof is valid when all steps are valid, the last step is a `fact` or `derive` step, and its conclusion equals the goal.
+
+Unknowns in proofs are opaque symbols. Two terms are equal only when they are the same constant or the same unknown name.
+
+### 4.3 Certain guards
+
+An instantiated guard contains integer literals, entities and unknowns.
+
+- A guard over entities is certain when both sides are constants and the comparison holds. If either side is an unknown, it is certain only for `=` with the same unknown on both sides, or for `!=` when one side is an unknown and the other is a constant outside its domain, or both are unknowns with disjoint domains.
+- A numeric guard is rewritten as a set of *difference requirements* of the form `x - y <= c`, where each of `x` and `y` is an unknown or the constant zero point `z`:
+  - Move everything to one side and collect: the guard becomes `E op 0`, where `E` is an integer constant plus unknowns with integer coefficients. If any coefficient is outside `{-1, 0, 1}`, or more than one unknown has coefficient `+1`, or more than one has `-1`, the guard is not certain.
+  - With `E = x - y + k` (`x` or `y` replaced by `z` when absent): `E <= 0` requires `x - y <= -k`; `E < 0` requires `x - y <= -k - 1`; `E >= 0` requires `y - x <= k`; `E > 0` requires `y - x <= k - 1`; `E = 0` requires both the `<=` and the `>=` requirement; `E != 0` is certain when the `<` requirement or the `>` requirement is certain.
+  - If the instantiated guard has no unknowns it is evaluated exactly as in a check (2.4), in 64-bit arithmetic; if that overflows the guard is not certain. Guards with unknowns are rewritten using exact, unbounded integers.
+- A difference requirement `x - y <= c` is certain when the shortest-path distance from `y` to `x` is at most `c` in this graph: nodes are `z` and every numeric unknown mentioned in the guard or in `U`; for each such unknown `u` with domain `[lo, hi]`, an edge `z -> u` of weight `hi` and an edge `u -> z` of weight `-lo`; for each fact `before(a, b, g)` in `U`, an edge from `b` to `a` of weight `-g`, where an integer argument `n` stands for the node `z` with the weight adjusted (for `a = n`: edge `b -> z` weight `-g - n`; for `b = n`: edge `z -> a` weight `n - g`; both integers: no edge). A `before` fact whose third argument is an unknown contributes no edge. If the graph has a negative cycle, every requirement is certain (the facts are contradictory).
+
+### 4.4 What a valid proof establishes
+
+For every witness that is valid for the view, under which the check completes without error and `before_violated` has no violation, the goal (with the witness applied) is in the model, or is a violation, of the view. The same holds for every view obtained by adding facts, provided no added fact may match a pattern used in an `absent` step and the check of the extended view completes without error. (A proof reasons over exact integers; a check that overflows is an error, never a verdict, so the guarantee is stated only for checks that complete.)
+
+## 5. Command line and output
+
+Binary name `lpk`.
+
+```
+lpk check [--witness FILE] [--dump] [--json] [--max-work N] FILE...
+lpk verify-proof --proof FILE FILE...
+```
+
+Exit status: `0` success (consistent; all proofs valid), `1` violations found or some proof invalid, `2` error.
+
+### 5.1 Canonical atom form
+
+`p(a1,a2,...,an)` with no spaces; zero arity is `p()`. Integers in decimal without leading zeros or `+`; negative integers with a leading `-`. Unknowns keep their `?`.
+
+### 5.2 `check` text output
+
+Lines, in this order:
+
+```
+status consistent | status violations | status error
+error CODE MESSAGE            (only when status is error; exactly one line, for the first defect found)
+violation c(v1,...,vm)        (zero or more, sorted bytewise, no duplicates)
+fact p(a1,...,an)             (only with --dump: every fact of the model, base and derived, witness applied, sorted bytewise, no duplicates)
+```
+
+Error codes: `parse`, `name`, `type`, `unsafe`, `unstratified`, `witness`, `overflow`, `resource`, `io`. `MESSAGE` is free text on one line and should name the file, the line and the offending item; any control character in it (for instance from a file name) is replaced by `?`.
+
+**Work budget.** Rules are written by contributors, and a rule with many body atoms can demand work exponential in its width. `check` therefore counts candidate bindings examined during evaluation and stops with the error `resource` when the count exceeds the budget: `--max-work N`, default 2,000,000,000. What exactly is counted is implementation-defined, so the budget is a safety limit, not part of the semantics: a view that ends in `resource` has no verdict. Memory use must stay proportional to the size of the model plus the input, not to the number of bindings examined. Static checks and proof checking must take time polynomial of low degree in the input size, and near-linear for stratification. With `status error`, nothing else is printed.
+
+Two implementations agree on an input when their `status` lines are equal and, unless the status is `error`, their `violation` and `fact` lines are equal. For a view with exactly one defect, the `error` code must also be equal. An input on which either implementation reports `resource` is not compared. Usage errors (bad command line) go to standard error with exit status `2` and no output.
+
+### 5.3 `check --json` output
+
+One JSON object in place of the text output:
+
+```
+{"status": "...",
+ "errors": [{"code": "...", "message": "..."}],
+ "violations": [{"constraint": "c", "args": ["v1", ...], "atom": "c(v1,...)",
+                 "witness_dependent": false, "open_absences": ["p(a,_)"],
+                 "why": NODE}],
+ "facts": ["p(a,b)", ...]}            (only with --dump)
+```
+
+A `NODE` is one of:
+
+```
+{"kind": "constraint" | "rule", "atom": "...", "binding": {"X": "a", ...}, "body": [NODE, ...]}
+{"kind": "fact", "atom": "p(a,3)", "sources": ["p(a,?u)"]}
+{"kind": "absent", "pattern": "p(a,_)", "closed": true}
+{"kind": "guard", "text": "3 + 16 <= 20"}
+{"kind": "seen", "atom": "..."}
+```
+
+Every JSON value is a string, an array or an object, except the two booleans shown. `errors` and `violations` are always present, empty when there are none. `facts` is present exactly when `--dump` was given, and is empty when the status is `error`.
+
+### 5.4 `verify-proof` output
+
+One line per proof, in file order: `proof NAME ok` or `proof NAME invalid step N: MESSAGE`. Implementations agree when these lines are equal up to and including the step number; `MESSAGE` is free text. If the view is not well-formed or the proof file does not parse: `status error` and `error CODE MESSAGE` lines, exit `2`. The code for a malformed proof file is `parse`.
+
+## 6. Limits that are deliberate
+
+- No aggregates, no function symbols, no arithmetic in rule heads. Evaluation always terminates and is polynomial in the number of facts for a fixed rule set.
+- Sorts are flat; there are no subsorts.
+- Distinct entity names denote distinct things. Uncertain identity is expressed with an entity-valued unknown over a candidate set.
+- Proofs cannot use absence of a derived predicate, and cannot certify guards that are not difference constraints.
+- The kernel says nothing about whether a witness exists when the given one fails. Finding witnesses is the caller's job.
+- `verify-proof` depends only on parsing, the static checks and the proof checker, never on the evaluator. That is the whole trusted base for anything called proved.
+- Evaluation is polynomial in the number of facts only for a fixed rule set. Rule width is bounded by the work budget, not by the language.
+
+## 7. Changes from version 1.0
+
+Version 1.0 was implemented twice, independently, and the two implementations were compared. Each point below is a place where they disagreed or where a test showed the text to be wrong.
+
+- **Soundness statement (4.4).** The guarantee is now conditional on the check completing without error. A proof reasons over exact integers, so it could be valid for a view whose check overflows. Found by the reference implementation's soundness test.
+- **Entities in guards (2.4).** Entity constants are addends, so `X != alda` is legal.
+- **Overflow (2.4).** Fixed which guard evaluations count, so the error does not depend on evaluation order.
+- **Error codes (2.3, 2.6, 3.1).** Assigned for domain defects, repeated head variables, reserved words and malformed witness files.
+- **Files (2).** A statement may not span files.
+- **Negative literals (2.1).** Allowed wherever an integer literal is.
+- **`witness_dependent` (3.4).** A fact that is also stated without unknowns does not make a violation witness-dependent.
+- **Justification size (3.4, 5.3).** Repeated sub-derivations appear once, as `seen` nodes afterwards.
+- **Proof format (4.1, 4.2).** `with`, `from` and `using` are omitted when empty; bindings must be exact; proof atoms must be well typed; the last step is `fact` or `derive`; ground guards use checked arithmetic; a `before` fact with an unknown gap gives no edge.
+- **Output (5.2, 5.4).** Exactly one error line; proof messages are free text after the step number.
+- **After cross-fuzzing the two 1.1 implementations (2.1, 2.3, 5.3).** Duplicate declarations are compared in canonical form; an out-of-range literal is `overflow` in every kind of file; the JSON `facts` key follows `--dump` even on error.
+
+### From 1.1 to 1.2
+
+After an independent audit of the kernel, which found no unsound acceptance and no unsound proof:
+
+- **`witness_dependent` (3.4).** Now also set when an absence relied on could fail under another witness. Without this, a violation that vanishes under a different witness was reported as independent of the witness. The first 1.2 text covered only absences of base predicates; the reference implementation's witness-enumeration test then found the same gap for absences of derived predicates (`t(?n). picked() :- t(-2). constraint missing() :- not picked().`), and the rule was extended to them.
+- **Explanations (3.4, 5.3).** Built only for JSON output, and `seen` sharing spans the whole output. Previously one tree per violation, built eagerly, was quadratic on long derivation chains: a 73 KB view needed more than 3.6 GB.
+- **Work budget (5.2).** New error `resource` and `--max-work`, with stated bounds on memory and on the cost of static checks.
+- **Lexical (2.1, 5.2).** Whitespace is defined; error messages are one line. A bare carriage return is an error, after the two implementations were found to disagree on whether it ends a comment.

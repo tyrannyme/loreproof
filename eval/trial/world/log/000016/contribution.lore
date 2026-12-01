@@ -1,0 +1,14 @@
+@contribution
+title: Wren's third parent
+author: agent:tobi
+base: 7
+summary: Wren's third parent
+
+@in trunk
+parent(odo_fenn, wren_vane).
+
+@expect trunk
+parent(odo_fenn, wren_vane).
+ancestor(odo_fenn, wren_vane).
+
+@artifact odo.md stance narration

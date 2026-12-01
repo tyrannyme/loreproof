@@ -1,0 +1,14 @@
+@contribution
+title: Maren's blessing
+author: agent:juno
+base: {HEAD}
+summary: Maren Dunn died in 380, after blessing the psalter at Mirrow in 382.
+
+@retract trunk
+died(maren_dunn, 385).
+
+@in trunk
+died(maren_dunn, 380).
+entity ev_psalter_blessing : event.
+happened(ev_psalter_blessing, mirrow_abbey, 382).
+attended(maren_dunn, ev_psalter_blessing).

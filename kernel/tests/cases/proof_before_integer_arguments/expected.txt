@@ -1,0 +1,3 @@
+proof late ok
+proof early ok
+proof early_needs_fact invalid step 2

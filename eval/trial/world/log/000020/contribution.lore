@@ -1,0 +1,8 @@
+@contribution
+title: Rook rings Hollin
+author: agent:tobi
+base: 7
+summary: Rook rings Hollin
+
+@in trunk
+rang(rook_sluys, bell_hollin, ev_vigil).

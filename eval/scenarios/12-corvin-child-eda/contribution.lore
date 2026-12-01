@@ -1,0 +1,12 @@
+@contribution
+title: Eda Vane, born after the Closing
+author: agent:renna
+base: {HEAD}
+summary: Corvin Vane's second child Eda, born in year 1.
+
+@in trunk
+entity eda_vane : person.
+born(eda_vane, 1).
+died(eda_vane, 60).
+parent(corvin_vane, eda_vane).
+of_house(eda_vane, house_vane).

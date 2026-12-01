@@ -1,0 +1,4 @@
+proof a: parent(ann, bob).
+  1: fact parent(ann, X).
+  2: fact parent(ann, bob).
+qed.

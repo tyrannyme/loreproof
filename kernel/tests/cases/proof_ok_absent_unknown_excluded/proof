@@ -1,0 +1,5 @@
+proof l: violation landless_knight(cy).
+  1: fact knight(cy).
+  2: absent lives(cy, _).
+  3: derive violation landless_knight(cy) with P = cy from 1, 2.
+qed.

@@ -1,0 +1,9 @@
+@contribution
+title: Sounding the bells
+author: agent:tobi
+base: {HEAD}
+summary: A new record of who sounded which bell at which event, starting with Halcyon at the Masque.
+
+@in trunk
+pred sounded(person, object, event).
+sounded(halcyon_vane, bell_hollin, ev_masque).

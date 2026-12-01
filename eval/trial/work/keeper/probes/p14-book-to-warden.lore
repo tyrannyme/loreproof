@@ -1,0 +1,12 @@
+@contribution
+title: probe p14-book-to-warden
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+entity chord_roll : object.
+records(chord_roll, s_deep_chord).
+made(chord_roll, aurel_astel, 408).
+passed(chord_roll, aurel_astel, wren_vane, 409).
+read(wren_vane, chord_roll, 409).

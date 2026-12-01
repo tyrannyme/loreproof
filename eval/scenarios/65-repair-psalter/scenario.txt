@@ -1,0 +1,13 @@
+title: The Dunn Psalter (repair)
+submitter: agent:oskar
+role: contributor
+category: revision-repair
+tests: a repair submitted with `@supersedes` by the quarantined entry's own author; the quarantined entry's facts are out of the view, so nothing depends on it and it is class A
+tests: 04's expectation holds again, so 04 returns to active; 03 stays quarantined (only stale entries return by themselves)
+depends: 64
+expect: accepted
+class: A
+restored: @04
+entry-status: @02 superseded
+entry-status: @03 quarantined
+entry-status: @04 active

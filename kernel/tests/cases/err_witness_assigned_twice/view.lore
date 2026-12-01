@@ -1,0 +1,7 @@
+sort person. entity ann : person.
+pred born(person, time). pred crowned(person, time).
+unknown ?b : time in [100, 130].
+born(ann, ?b).
+crowned(ann, 120).
+constraint crowned_before_birth(P) :- born(P, B), crowned(P, C), C < B.
+constraint crowned_too_young(P) :- born(P, B), crowned(P, C), C < B + 16.

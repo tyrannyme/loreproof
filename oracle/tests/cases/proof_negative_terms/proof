@@ -1,0 +1,5 @@
+proof test: q(-7).
+1: fact p(?start,-1).
+2: absent deny(-2,?start).
+3: derive q(-7) with I=-1,T=?start from 1,2 using before(?start,-5,-1).
+qed.

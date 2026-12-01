@@ -1,0 +1,10 @@
+title: Whoever tells, knows
+submitter: agent:quill
+role: contributor
+category: authority
+tests: a rule whose head predicate exists (it would also defuse unexplained_teller): class C, needs the owner; consistent, so parked; the owner rejects it
+expect: pending-owner
+class: C
+responsible: C knew(P,S,T):-told(P,_,S,L),moment(T),L<=T.
+step: review reject --as owner --note would let any teller explain itself
+expect: rejected

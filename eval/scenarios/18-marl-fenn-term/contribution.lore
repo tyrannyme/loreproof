@@ -1,0 +1,15 @@
+@contribution
+title: Marl Fenn, the long Reeve
+author: agent:pip
+base: {HEAD}
+summary: Marl Fenn took the Reeve's chain some time after Hollis Morrow left it, at least ten years before Dace Marrow's attunement, and left it in 284.
+
+@in trunk
+entity marl_fenn : person.
+born(marl_fenn, 230).
+died(marl_fenn, 300).
+joined(marl_fenn, salt_compact, 255).
+unknown ?t_marl_took : time in [263, 290].
+took(harbor_reeve, marl_fenn, ?t_marl_took).
+before(?t_marl_took, 281, 10).
+left(harbor_reeve, marl_fenn, 284).

@@ -1,0 +1,21 @@
+title: Vey's burial note and the ghost tale
+submitter: agent:juno
+role: contributor
+category: subjective
+tests: section 6, inheritance: claim sets declared in the trunk are inherited by `unburnt` and their status is computed there separately
+tests: died(anselm_crane,301) is entailed in the trunk (stated in canon) but refuted in `unburnt`, where that fact is excluded and Anselm is at the Synod of 315 (11): adding it gives dead_actor(anselm_crane,315), a ground contradiction, so `proved`
+tests: standing is enforced only in the declaring continuity: `accurate` holds in the trunk, so the contribution is accepted although one fact is refuted in the branch
+tests: `alleged`: cast(bell_of_ash,...) names an entity declared only inside the claim set
+tests: `open` hanging on a witness value: in `unburnt` the stored witness has ?d_anselm_unburnt = 322, so died(anselm_crane,322) holds there only under that value; entailed may never hang on a witness value, so it is `open` and the report names ?d_anselm_unburnt
+tests: section 5.3 (no output may let the witness be inferred; reports about claim sets use the same wording for every candidate value): died(anselm_crane,323), which would hold if ?d_anselm_unburnt were 323, must be reported exactly like 322: `open`, hanging on ?d_anselm_unburnt
+depends: 11
+expect: accepted
+class: A
+claim: vey_burial_note died(anselm_crane,301) status=entailed continuity=trunk assurance=proved
+claim: vey_burial_note died(anselm_crane,301) status=refuted continuity=unburnt assurance=proved
+claim: vey_burial_note attended(vey_hythe,ev_burning) status=entailed continuity=unburnt
+claim: spire_ghost_tale cast(bell_of_ash,vey_hythe,302) status=alleged continuity=trunk
+claim: spire_ghost_tale cast(bell_of_ash,vey_hythe,302) status=alleged continuity=unburnt
+claim: spire_ghost_tale died(anselm_crane,322) status=open continuity=unburnt hangs_on=?d_anselm_unburnt
+claim: spire_ghost_tale died(anselm_crane,323) status=open continuity=unburnt hangs_on=?d_anselm_unburnt
+claim-same: spire_ghost_tale unburnt died(anselm_crane,322) died(anselm_crane,323)

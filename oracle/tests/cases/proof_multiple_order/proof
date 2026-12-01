@@ -1,0 +1,6 @@
+proof z: p(2,3).
+1: fact p(2,3).
+qed.
+proof a: p(3,2).
+1: fact p(3,2).
+qed.

@@ -1,0 +1,8 @@
+@contribution
+title: probe p06-ilse-exiled
+author: agent:keeper
+base: 26
+summary: probe.
+
+@in trunk
+exiled(ilse_crane, isle_orm, 300).

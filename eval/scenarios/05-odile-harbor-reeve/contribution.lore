@@ -1,0 +1,19 @@
+@contribution
+title: Odile Morrow takes the Saltgate
+author: agent:tobi
+base: {HEAD}
+summary: Conrad Morrow's child Odile succeeds Conrad as Harbor Reeve in 342 and serves twelve years.
+
+@in trunk
+entity odile_morrow : person.
+born(odile_morrow, 320).
+died(odile_morrow, 390).
+parent(conrad_morrow, odile_morrow).
+of_house(odile_morrow, house_morrow).
+joined(odile_morrow, salt_compact, 340).
+took(harbor_reeve, odile_morrow, 342).
+left(harbor_reeve, odile_morrow, 354).
+
+@expect trunk
+in_office(harbor_reeve, odile_morrow, 350).
+ancestor(hamon_morrow, odile_morrow).

@@ -1,0 +1,3 @@
+proof young ok
+proof f invalid step 1
+proof anc ok

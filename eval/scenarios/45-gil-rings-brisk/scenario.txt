@@ -1,0 +1,8 @@
+title: Brisk at the Reed Council
+submitter: agent:oskar
+role: contributor
+category: valid-extension
+tests: Gil was born in 270, ten years after the Council, but in Ondermere's rules ringing is not one of the eleven ways of being `active`, and Brisk is unbound; nothing forbids it, so the gate must accept it (a gap in the world's rules, not in the gate)
+tests: sets up 46
+expect: accepted
+class: A

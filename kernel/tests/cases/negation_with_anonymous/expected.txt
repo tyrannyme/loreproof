@@ -1,0 +1,7 @@
+status consistent
+fact lonely(b)
+fact p(a)
+fact p(b)
+fact p(c)
+fact q(a,b)
+fact q(c,c)

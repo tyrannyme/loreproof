@@ -1,0 +1,9 @@
+title: Sworn
+submitter: agent:mira
+role: contributor
+category: authority
+tests: a new derived predicate that only renames an existing one: a new predicate with its own rule, class B
+expect: pending-steward
+class: B
+step: review approve --as steward:sela
+expect: accepted

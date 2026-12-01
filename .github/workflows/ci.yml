@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Installs the toolchain, rustfmt and clippy named in rust-toolchain.toml.
+      - run: rustup toolchain install
+
+      - run: cargo fmt --all --check
+
+      - run: cargo clippy --all-targets --locked -- -D warnings
+
+      - run: cargo test --locked
+
+      - run: cargo build --release --locked
+
+      # The reference implementation's hand-worked cases, run against the kernel.
+      - run: python3 oracle/run_cases.py target/release/lpk oracle/tests/cases
+
+      # The scenario suite, run against the gate.
+      - run: python3 eval/run_scenarios.py --bin target/release/loreproof

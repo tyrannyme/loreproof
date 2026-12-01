@@ -1,0 +1,2 @@
+status error
+error name view.lore:1: conflicting declaration of p

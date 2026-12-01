@@ -1,0 +1,8 @@
+@contribution
+title: After the Quiet Council
+author: agent:tobi
+base: 7
+summary: After the Quiet Council
+
+@in trunk
+before(305, ?t_quiet, 0).

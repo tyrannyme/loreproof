@@ -1,0 +1,3 @@
+% entry 9, tally.md  (no year given in the text; the tally is the Vigil tally of entry 7 by my reading -> 412/413, but the text does not say)
+records(pim_tally, s_deep_chord).
+knew(pim_sluys, s_deep_chord, 412).

@@ -1,0 +1,54 @@
+@contribution
+title: The Bracing
+author: agent:mira
+base: 1
+summary: Hobb Sluys and Hobb's child Nettle brace the Saltgate before the Great Flood; Hobb tells Nettle the Sluice's flaw and, at the Flood, passes Nettle the surveyor's rod.
+
+@in trunk
+entity nettle_sluys : person.
+entity wenna_pike : person.
+entity ev_bracing : event.
+entity sluys_rod : object.
+unknown ?t_bracing : time in [100, 119].
+born(nettle_sluys, 96).
+parent(hobb_sluys, nettle_sluys).
+joined(wenna_pike, reed_league, 100).
+made(sluys_rod, hobb_sluys, 90).
+happened(ev_bracing, saltgate, ?t_bracing).
+before(?t_warned, ?t_bracing, 0).
+before(?t_bracing, ?t_flood, 1).
+attended(hobb_sluys, ev_bracing).
+attended(nettle_sluys, ev_bracing).
+attended(garrick_morrow, ev_bracing).
+attended(wenna_pike, ev_bracing).
+told(hobb_sluys, nettle_sluys, s_sluice_flaw, ?t_bracing).
+attended(nettle_sluys, ev_great_flood).
+attended(wenna_pike, ev_great_flood).
+passed(sluys_rod, hobb_sluys, nettle_sluys, ?t_flood).
+
+@expect trunk
+happened(ev_great_flood, drowned_quarter, ?t_flood).
+attended(hobb_sluys, ev_survey).
+witnessed(hobb_sluys, s_sluice_flaw).
+attended(aldric_vane, ev_survey).
+told(aldric_vane, bettany_vane, s_sluice_flaw, ?t_warned).
+told(aldric_vane, garrick_morrow, s_sluice_flaw, ?t_warned).
+knew(garrick_morrow, s_sluice_flaw, ?t_bracing).
+knew(hobb_sluys, s_sluice_flaw, ?t_bracing).
+knew(nettle_sluys, s_sluice_flaw, ?t_flood).
+left(harbor_reeve, garrick_morrow, 100).
+member_at(garrick_morrow, salt_compact, ?t_bracing).
+attended(aldric_vane, ev_great_flood).
+attended(bettany_vane, ev_great_flood).
+attended(tiber_crane, ev_great_flood).
+attended(hobb_sluys, ev_great_flood).
+rang(aldric_vane, bell_ommer, ev_great_flood).
+sank(bell_ommer, ev_great_flood).
+parent(aldric_vane, bettany_vane).
+died(hobb_sluys, ?t_flood).
+died(aldric_vane, ?t_flood).
+took(sluicewarden, bettany_vane, ?t_flood).
+took(archcantor, tiber_crane, 92).
+rang(ysolde_vane, bell_ommer, ev_closing).
+
+@artifact the-bracing.md stance narration

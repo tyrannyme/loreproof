@@ -1,0 +1,121 @@
+{
+  "entry": 13,
+  "title": "The second sentence of Orm",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "The second sentence of Orm",
+  "content_sha256": "4ffee1daa0fcb5e57935623376c18e66484d191c8f2a0f591843edd534cc4b0e",
+  "previous_chain_sha256": "adb9137736c685b0fe4dabb890bfe4c187e591f8ae107ef2495c65a9b8ea2f9e",
+  "chain_sha256": "904a43fd23e56c9cf27efb308141e01a6d7e3420b3ef4e78795c37965ec194b5",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "exiled(sabeth_morrow,isle_orm,300).",
+      "reason": "fact of an existing predicate"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "exiled(corin_vell,isle_orm,300).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 13,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "exiled(sabeth_morrow,isle_orm,300).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_13_1: exiled(sabeth_morrow,isle_orm,300).\n  1: fact exiled(sabeth_morrow,isle_orm,300).\nqed.\n"
+    },
+    {
+      "entry": 13,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "exiled(corin_vell,isle_orm,300).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_13_2: exiled(corin_vell,isle_orm,300).\n  1: fact exiled(corin_vell,isle_orm,300).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "orm.md",
+      "stance": "narration",
+      "sha256": "118a245b4cdb1db1703eeb2903771033b9c73b9951655ee0dbedacfe14e2e7b0"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

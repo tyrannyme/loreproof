@@ -1,0 +1,24 @@
+title: The Dunn Psalter
+submitter: agent:oskar
+role: contributor
+category: valid-extension
+tests: an object made and handed over (custody chain start), with a narration artifact
+tests: attestation run 1: covered (asserted, and in the model), uncovered, conflicting, and a fact whose addition is only `missing`
+depends: 01
+# Maren holds 370..395 (alive to 400), Ezra (born 362) from 395. No custody gap, no dead keeper.
+expect: accepted
+class: A
+step: attest @02 stories/psalter.md attest.facts --as reviewer:ines
+# asserted by the contribution
+attest: made(dunn_psalter,maren_dunn,370) covered
+attest: passed(dunn_psalter,maren_dunn,ezra_holm,395) covered
+# not asserted here but in the model (entry 01)
+attest: attended(maren_dunn,ev_masque) covered
+# consistent, not declared
+attest: read(maren_dunn,dunn_psalter,371) uncovered
+# adding it gives reader_without_book, which is `missing`, not a contradiction (section 11
+# defines conflicting as "adding it would be a contradiction")
+attest: read(ezra_holm,dunn_psalter,380) uncovered
+# unborn_actor(maren_dunn,41): a contradiction
+attest: attended(maren_dunn,ev_charter) conflicting
+contains: attested

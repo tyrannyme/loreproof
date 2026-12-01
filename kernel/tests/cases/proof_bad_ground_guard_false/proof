@@ -1,0 +1,4 @@
+proof a: adult(cy).
+  1: fact age(cy, 10).
+  2: derive adult(cy) with P = cy, N = 10 from 1.
+qed.

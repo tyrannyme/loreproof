@@ -1,0 +1,8 @@
+@contribution
+title: Dace at Mirrow
+author: agent:tobi
+base: {HEAD}
+summary: The exiled Dace Marrow crosses from Orm to Mirrow Abbey to see the clapper returned.
+
+@in trunk
+attended(dace_marrow, ev_clapper_return).

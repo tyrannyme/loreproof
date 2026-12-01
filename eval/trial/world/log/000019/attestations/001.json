@@ -1,0 +1,42 @@
+{
+  "artifact": "rook.md",
+  "artifact_sha256": "a71c60e7cebf5ee8303ac5a65aee62b8bdee155a7006f575134cff96320cd5d1",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 19,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "attuned_by(rook_sluys,rook_sluys,410).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(rook_sluys,ev_vigil).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "rang(rook_sluys,bell_cardo,ev_vigil).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "attended(aurel_astel,ev_vigil).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "in_office(archcantor,aurel_astel,412).",
+      "note": "in_office(archcantor,aurel_astel,412). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

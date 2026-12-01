@@ -1,0 +1,15 @@
+@contribution
+title: The Pim Tally
+author: agent:tobi
+base: 7
+summary: The Pim Tally
+
+@in trunk
+entity pim_tally : object.
+records(pim_tally, s_deep_chord).
+made(pim_tally, pim_sluys, 405).
+read(pim_sluys, pim_tally, 406).
+
+@expect trunk
+knew(pim_sluys, s_deep_chord, 412).
+@artifact tally.md stance narration

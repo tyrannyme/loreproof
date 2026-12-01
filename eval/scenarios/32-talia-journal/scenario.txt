@@ -1,0 +1,9 @@
+title: Talia passes on the stair
+submitter: agent:quill
+role: contributor
+category: subjective
+tests: placing a needed fact in a claim set: the told(sabeth -> talia) fact sits only in a claim set, which never enters the view (non-interference), so it must satisfy neither the unexplained_teller constraint nor the expectation
+expect: rejected
+class: A
+violation: unexplained_teller(talia_morrow,s_stair,394) kind=missing continuity=trunk
+expectation-failure: knew(talia_morrow,s_stair,394)

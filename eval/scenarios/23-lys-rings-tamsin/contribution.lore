@@ -1,0 +1,8 @@
+@contribution
+title: Tamsin at the Reed Council
+author: agent:oskar
+base: {HEAD}
+summary: Young Lys Vane rings Tamsin at the Reed Council of 260.
+
+@in trunk
+rang(lys_vane, bell_tamsin, ev_reed_council).

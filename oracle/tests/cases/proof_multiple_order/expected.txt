@@ -1,0 +1,2 @@
+proof z ok
+proof a invalid step 1: fact is not in the view

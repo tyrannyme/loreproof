@@ -1,0 +1,1 @@
+sort s. entity a : s. pred p(s). p(a, a).

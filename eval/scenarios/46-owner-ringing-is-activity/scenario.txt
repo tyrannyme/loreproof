@@ -1,0 +1,16 @@
+title: Ringing is activity
+submitter: owner
+role: owner
+category: authority
+tests: a rule that derives an existing predicate (foundational, class C), submitted by the owner; it exposes 45 (Gil ringing Brisk in 260, ten years before his birth): unborn_actor(gil_reed,260), a ground contradiction
+tests: section 9: an owner-approved contribution that adds rules is a revision; it is not self-contradictory (the violation rests on 45's fact), so it is parked for the owner, and on approval the new rule wins and 45 is quarantined (section 7: "At class C, with the owner's approval, it is treated as a revision")
+depends: 45
+corrected: the first version expected the submission to be rejected for the violation it creates, without quarantining 45 ("a new rule is an addition, not a revision"): the earlier section 9 covered only retraction and supersession, and the earlier FINDINGS listed this as a gap. Sections 7 and 9 now make an owner-approved contribution that adds rules or constraints a revision, so the expectation is pending-owner, then accepted with 45 quarantined. (This text changed during the run, after the build; see FINDINGS.)
+expect: pending-owner
+class: C
+responsible: C active(P,T):-rang(P,_,E),happened(E,_,T).
+step: review approve --as owner
+expect: accepted
+quarantined: @45
+contains: unborn_actor(gil_reed,260)
+entry-status: @45 quarantined

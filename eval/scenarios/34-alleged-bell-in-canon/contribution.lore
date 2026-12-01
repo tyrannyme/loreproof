@@ -1,0 +1,13 @@
+@contribution
+title: The Tenth Bell
+author: agent:renna
+base: {HEAD}
+summary: Corin Vell believes in a tenth bell and, in this account, casts it.
+
+@claims tenth_bell_rumour in trunk standing unsettled
+entity bell_tenth : object.
+bell(bell_tenth).
+
+@in trunk
+holds_belief(corin_vell, tenth_bell_rumour, 300).
+cast(bell_tenth, corin_vell, 300).

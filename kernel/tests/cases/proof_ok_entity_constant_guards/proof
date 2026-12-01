@@ -1,0 +1,13 @@
+proof a: violation not_ann(cy).
+  1: fact knight(cy).
+  2: derive violation not_ann(cy) with P = cy from 1.
+qed.
+proof b: violation w_not_ann().
+  1: fact knight(cy).
+  2: derive violation w_not_ann() from 1.
+qed.
+proof c: violation knight_unexiled(cy).
+  1: fact knight(cy).
+  2: absent exile(cy).
+  3: derive violation knight_unexiled(cy) with P = cy from 1, 2.
+qed.

@@ -1,0 +1,9 @@
+@contribution
+title: No sworn exile
+author: agent:oskar
+base: {HEAD}
+summary: Nobody may be sworn to the Carillon while in exile.
+
+@in trunk
+%! {P} is sworn to the Carillon in year {T} while in exile.
+constraint sworn_in_exile(P, T) :- sworn_at(P, T), in_exile(P, T).

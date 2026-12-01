@@ -1,0 +1,15 @@
+@contribution
+title: Old Ommer recast
+author: agent:tobi
+base: 7
+summary: Old Ommer recast
+
+@in trunk
+cast(bell_ommer, rook_sluys, 405).
+made(bell_ommer, rook_sluys, 405).
+
+@expect trunk
+cast(bell_ommer, rook_sluys, 405).
+holder(bell_ommer, rook_sluys, 412).
+
+@artifact ommer.md stance narration

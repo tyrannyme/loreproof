@@ -1,0 +1,42 @@
+# predicate | fact checked | class | decision | reasons above A (or the class A reason)
+attended | attended(sweep_person_0, sweep_event_1). | A | valid | fact of an existing predicate
+attuned_by | attuned_by(sweep_person_0, sweep_person_1, 202). | A | rejected | fact of an existing predicate
+before | before(200, 201, 1). | A | valid | before fact
+bell | bell(sweep_object_0). | B | pending | matches the closure closed bell(_)
+bell_born | bell_born(sweep_person_0). | B | pending | fact of bell_born, a free exemption: constraints depend on it only negatively (master_unattuned, unlawful_ringing), so a fact of it can only switch them off and nothing checks it
+bell_secret | bell_secret(sweep_secret_0). | A | valid | fact of an existing predicate
+born | born(sweep_person_0, 201). | A | valid | fact of an existing predicate
+cast | cast(sweep_object_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+claimset | claimset(sweep_claimset_0). | A | valid | fact of an existing predicate
+culprit | culprit(sweep_event_0, sweep_person_1). | A | valid | fact of an existing predicate
+died | died(sweep_person_0, 201). | A | valid | fact of an existing predicate
+exiled | exiled(sweep_person_0, sweep_place_1, 202). | A | valid | fact of an existing predicate
+faction_seat | faction_seat(sweep_faction_0, sweep_place_1). | A | valid | fact of an existing predicate
+founded | founded(sweep_house_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+happened | happened(sweep_event_0, sweep_place_1, 202). | A | valid | fact of an existing predicate
+heard_from | heard_from(sweep_claimset_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+holds_belief | holds_belief(sweep_person_0, sweep_claimset_1, 202). | A | valid | fact of an existing predicate
+joined | joined(sweep_person_0, sweep_faction_1, 202). | A | valid | fact of an existing predicate
+key_of | key_of(sweep_object_0, sweep_office_1). | A | valid | fact of an existing predicate
+left | left(sweep_office_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+made | made(sweep_object_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+max_term | max_term(sweep_office_0, 1). | A | valid | fact of an existing predicate
+of_house | of_house(sweep_person_0, sweep_house_1). | A | valid | fact of an existing predicate
+office_faction | office_faction(sweep_office_0, sweep_faction_1). | A | valid | fact of an existing predicate
+office_seat | office_seat(sweep_office_0, sweep_place_1). | A | valid | fact of an existing predicate
+parent | parent(sweep_person_0, sweep_person_1). | A | valid | fact of an existing predicate
+passed | passed(sweep_object_0, sweep_person_1, sweep_person_2, 203). | A | rejected | fact of an existing predicate
+quit | quit(sweep_person_0, sweep_faction_1, 202). | A | valid | fact of an existing predicate
+rang | rang(sweep_person_0, sweep_object_1, sweep_event_2). | A | valid | fact of an existing predicate
+read | read(sweep_person_0, sweep_object_1, 202). | A | rejected | fact of an existing predicate
+records | records(sweep_object_0, sweep_secret_1). | B | pending | fact of records, a free exemption: constraints depend on it only negatively (culprit_ignorant, unexplained_teller), so a fact of it can only switch them off and nothing checks it
+requires_secret | requires_secret(sweep_event_0, sweep_secret_1). | A | valid | fact of an existing predicate
+sank | sank(sweep_object_0, sweep_event_1). | A | valid | fact of an existing predicate
+secret_of | secret_of(sweep_secret_0, sweep_event_1). | A | valid | fact of an existing predicate
+testifies_to | testifies_to(sweep_claimset_0, sweep_event_1). | A | valid | fact of an existing predicate
+told | told(sweep_person_0, sweep_person_1, sweep_secret_2, 203). | A | rejected | fact of an existing predicate
+took | took(sweep_office_0, sweep_person_1, 202). | A | valid | fact of an existing predicate
+unbound | unbound(sweep_object_0). | B | pending | fact of unbound, a free exemption: constraints depend on it only negatively (unlawful_ringing), so a fact of it can only switch them off and nothing checks it
+within | within(sweep_place_0, sweep_place_1). | A | valid | fact of an existing predicate
+witnessed | witnessed(sweep_person_0, sweep_secret_1). | A | valid | fact of an existing predicate
+wrote | wrote(sweep_person_0, sweep_claimset_1, 202). | A | valid | fact of an existing predicate

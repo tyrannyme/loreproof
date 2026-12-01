@@ -1,0 +1,9 @@
+@contribution
+title: The clapper's winter with Lys
+author: agent:mira
+base: {HEAD}
+summary: Archcantor Hester Astel lends the clapper of Old Ommer to Lys Vane in 322 and has it back in 323.
+
+@in trunk
+passed(clapper_of_ommer, hester_astel, lys_vane, 322).
+passed(clapper_of_ommer, lys_vane, hester_astel, 323).

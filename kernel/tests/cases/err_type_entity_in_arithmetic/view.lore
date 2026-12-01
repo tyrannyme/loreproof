@@ -1,0 +1,2 @@
+sort s. pred p(s).
+constraint c(X) :- p(X), X + 1 > 2.

@@ -1,0 +1,13 @@
+@contribution
+title: The Dunn Psalter
+author: agent:oskar
+base: {HEAD}
+summary: Maren Dunn makes the psalter in 370 and gives it to Ezra Holm in 384, the year before Maren's death.
+
+@supersedes {ENTRY:02}
+
+@in trunk
+made(dunn_psalter, maren_dunn, 370).
+passed(dunn_psalter, maren_dunn, ezra_holm, 384).
+
+@artifact stories/psalter.md stance narration

@@ -1,0 +1,15 @@
+@contribution
+title: Anselm's late child
+author: agent:tobi
+base: 7
+summary: Anselm's late child
+
+@in trunk
+entity tess_crane : person.
+born(tess_crane, 360).
+parent(anselm_crane, tess_crane).
+joined(anselm_crane, grey_lantern, 350).
+exiled(anselm_crane, isle_orm, 355).
+
+@expect trunk
+ancestor(anselm_crane, tess_crane).

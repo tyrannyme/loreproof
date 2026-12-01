@@ -1,0 +1,1 @@
+unknown ?a:int in [1,2]. pred p(int). pred q(int). pred r(int). q(?a). r(X) :- q(X), not p(X).closed p(1).

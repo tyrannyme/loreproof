@@ -1,0 +1,1 @@
+proof test invalid step 3: missing absent premise q(1,_)

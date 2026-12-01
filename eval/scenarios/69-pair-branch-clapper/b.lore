@@ -1,0 +1,10 @@
+@contribution
+title: The Rededication
+author: agent:tobi
+base: {HEAD}
+summary: In the Unburnt Spire, old Anselm Crane attends the Rededication of the Spire in 324.
+
+@in unburnt
+entity ev_rededication : event.
+happened(ev_rededication, carillon_spire, 324).
+attended(anselm_crane, ev_rededication).

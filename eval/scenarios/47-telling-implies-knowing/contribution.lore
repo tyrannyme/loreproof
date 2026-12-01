@@ -1,0 +1,8 @@
+@contribution
+title: Whoever tells, knows
+author: agent:quill
+base: {HEAD}
+summary: Anyone recorded telling a secret knows it from then on.
+
+@in trunk
+knew(P, S, T) :- told(P, _, S, L), moment(T), L <= T.

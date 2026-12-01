@@ -1,0 +1,7 @@
+title: The Tenth Bell
+submitter: agent:renna
+role: contributor
+category: subjective
+tests: an alleged entity (declared only inside a claim set) named in a canon fact: section 6 makes this a kernel `name` error
+expect: rejected
+problem: name

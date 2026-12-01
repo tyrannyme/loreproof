@@ -1,0 +1,8 @@
+attestation of entry 8, artifact corin.md (narration), by reviewer:brann, against trunk at head 25
+  culprit(ev_burning,corin_vell).  uncovered    [may hold or not depending on values canon leaves open]
+  attended(corin_vell,ev_burning).  conflicting    [adding it violates exile_breach(corin_vell,ev_burning)]
+  passed(clapper_of_ommer,anselm_crane,corin_vell,301).  uncovered    [may hold or not depending on values canon leaves open]
+  holder(clapper_of_ommer,corin_vell,303).  covered    [holder(clapper_of_ommer,corin_vell,303). does not fit the vocabulary as a base fact]
+  died(anselm_crane,301).  covered    [stated in canon]
+  knew(corin_vell,s_stair,301).  uncovered    [knew(corin_vell,s_stair,301). does not fit the vocabulary as a base fact]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

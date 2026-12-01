@@ -1,0 +1,9 @@
+@contribution
+title: A season's loan
+author: agent:pip
+base: {HEAD}
+summary: In 298 Sabeth Morrow lends the Tide Ledger to Corin Vell, who gives it back before the year is out.
+
+@in trunk
+passed(tide_ledger, sabeth_morrow, corin_vell, 298).
+passed(tide_ledger, corin_vell, sabeth_morrow, 298).

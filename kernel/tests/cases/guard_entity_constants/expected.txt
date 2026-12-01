@@ -1,0 +1,6 @@
+status violations
+violation alda_first(alda)
+violation below_alda(a0)
+violation const_only()
+violation not_alda(a0)
+violation not_alda(bo)

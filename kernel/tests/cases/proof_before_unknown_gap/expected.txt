@@ -1,0 +1,2 @@
+proof gap invalid step 2
+proof zero ok

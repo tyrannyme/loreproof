@@ -1,0 +1,4 @@
+status consistent
+fact p(a)
+fact tagged(a,1)
+fact tagged(b,7)

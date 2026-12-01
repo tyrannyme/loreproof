@@ -1,0 +1,4 @@
+pred seed(int). pred r(int). pred stop().
+seed(9223372036854775807). stop().
+r(X) :- seed(X).
+r(-1) :- not stop(), r(X), X + 1 > 0.

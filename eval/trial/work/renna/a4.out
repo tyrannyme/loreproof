@@ -1,0 +1,4 @@
+REJECTED "a4" (verified against head 7)
+written against 3, verified against the current head 7
+problems:
+  in trunk: name error at this contribution, line 8: conflicting declaration of ?burner

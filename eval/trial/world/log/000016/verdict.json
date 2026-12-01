@@ -1,0 +1,115 @@
+{
+  "entry": 16,
+  "title": "Wren's third parent",
+  "author": "agent:tobi",
+  "base": 7,
+  "summary": "Wren's third parent",
+  "content_sha256": "1bd600f90b0c10c0a546cd1de929f336e50a075fece59ad0961455e06cf0bc13",
+  "previous_chain_sha256": "883fd7bba8dc031e1113c275a3b860462b4e7427ba3da4ec324e6a24c1a62362",
+  "chain_sha256": "0e6bf160cacfcacf286de2ba7efe3353f90e6158ea6d9414c0ae9c9b7d55b505",
+  "kernel": "loreproof-kernel (kernel spec 1.2)",
+  "rules_sha256": "988f672b3d34d37f3a485856799916c436c2fba7cd4355fa64f09d6917bd7c44",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "parent(odo_fenn,wren_vane).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    },
+    {
+      "continuity": "unburnt",
+      "parent": "trunk",
+      "witness": {
+        "?b_corvin": "-12",
+        "?b_edda": "-15",
+        "?b_hamon": "-22",
+        "?b_oswin": "-28",
+        "?b_ysolde": "-35",
+        "?burner": "corin_vell",
+        "?d_anselm_unburnt": "322",
+        "?d_edda": "58",
+        "?d_hamon": "61",
+        "?d_oswin": "52",
+        "?d_ysolde": "34",
+        "?t_bastian_leaves": "343",
+        "?t_bracing": "113",
+        "?t_flood": "116",
+        "?t_lantern": "208",
+        "?t_ommer_cast": "-4",
+        "?t_orla_gives": "318",
+        "?t_oswin_attuned": "-6",
+        "?t_peal": "312",
+        "?t_reckoning": "406",
+        "?t_return": "311",
+        "?t_survey": "112",
+        "?t_warned": "113",
+        "?wren_parent": "aurel_astel"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 16,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "parent(odo_fenn,wren_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_16_1: parent(odo_fenn,wren_vane).\n  1: fact parent(odo_fenn,wren_vane).\nqed.\n"
+    },
+    {
+      "entry": 16,
+      "index": 2,
+      "continuity": "trunk",
+      "expectation": "ancestor(odo_fenn,wren_vane).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_16_2: ancestor(odo_fenn,wren_vane).\n  1: fact parent(odo_fenn,wren_vane).\n  2: derive ancestor(odo_fenn,wren_vane) with A = odo_fenn, C = wren_vane from 1.\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "odo.md",
+      "stance": "narration",
+      "sha256": "5159e7dc3690c04476b9b91253007619bf213f08d1972f8abbc600dd0a2ec587"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

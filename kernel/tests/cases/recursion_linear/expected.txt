@@ -1,0 +1,10 @@
+status consistent
+fact ancestor(ann,bob)
+fact ancestor(ann,cy)
+fact ancestor(ann,dee)
+fact ancestor(bob,cy)
+fact ancestor(bob,dee)
+fact ancestor(cy,dee)
+fact parent(ann,bob)
+fact parent(bob,cy)
+fact parent(cy,dee)

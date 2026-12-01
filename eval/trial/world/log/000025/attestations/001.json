@@ -1,0 +1,42 @@
+{
+  "artifact": "scroll.md",
+  "artifact_sha256": "808f6fc589d0c424426e29d40c85db7e0e3ccd8fcb677b5976f9df2cac96500f",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 25,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "made(stair_scroll,hale_sluys,150).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "records(stair_scroll,s_stair).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "read(hale_sluys,stair_scroll,150).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "knew(hale_sluys,s_stair,150).",
+      "note": "knew(hale_sluys,s_stair,150). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "happened(ev_raising_of_spire,carillon_spire,205).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

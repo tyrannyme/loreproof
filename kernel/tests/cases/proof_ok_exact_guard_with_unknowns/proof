@@ -1,0 +1,4 @@
+proof a: violation exact(cy).
+  1: fact knight(cy).
+  2: derive violation exact(cy) with P = cy from 1.
+qed.

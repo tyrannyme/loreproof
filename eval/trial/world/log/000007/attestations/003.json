@@ -1,0 +1,30 @@
+{
+  "artifact": "pim.md",
+  "artifact_sha256": "06084a5aa0d9902e5d8f8d093a21bee317d11f45979d16ff961c8d0445d10246",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 7,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "knew(wren_vane,s_deep_chord,412).",
+      "note": "knew(wren_vane,s_deep_chord,412). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "in_office(archcantor,aurel_astel,412).",
+      "note": "in_office(archcantor,aurel_astel,412). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "knew(ilse_crane,s_stair,301).",
+      "note": "knew(ilse_crane,s_stair,301). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

@@ -1,0 +1,189 @@
+coverage of the rules (they apply to every continuity): a list of questions for whoever owns them, not a verdict.
+The kernel guarantees only that no stated constraint is violated: whatever no constraint reaches is accepted without question.
+
+constraints a fact of each base predicate reaches, by column (+c: the fact can make c fire; -c: it can only switch c off;
+a column is listed under c when c joins it, compares it or matches it against a constant):
+  attended(person, event)
+    1 person: +dead_actor +exile_breach -false_witness -testimony_unwitnessed +unborn_actor
+    2 event: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -false_witness -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -testimony_unwitnessed -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  attuned_by(person, person, time)
+    1 person: +dead_actor -master_unattuned +unborn_actor -unlawful_ringing
+    2 person: +master_unattuned
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned +master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  before(time, time, int)
+    1 time: +before_violated
+    2 time: +before_violated
+    3 int: +before_violated
+  bell(object): no constraint
+  bell_born(person)
+    1 person: -master_unattuned -unlawful_ringing
+  bell_secret(secret)
+    1 secret: +oathbreaker
+  born(person, time)
+    1 person: +parent_too_young +unborn_actor
+    2 time: +parent_too_young +unborn_actor
+  cast(object, person, time): no constraint
+  claimset(claimset): no constraint
+  culprit(event, person)
+    1 event: -culprit_ignorant +culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+    2 person: +culprit_ignorant +dead_actor +unborn_actor
+  died(person, time)
+    1 person: +dead_actor +dead_keeper +dead_officeholder
+    2 time: +dead_actor +dead_keeper +dead_officeholder
+  exiled(person, place, time)
+    1 person: +exile_breach
+    2 place: read by no constraint
+    3 time: +exile_breach
+  faction_seat(faction, place): no constraint
+  founded(house, person, time)
+    1 house: +not_of_blood
+    2 person: +not_of_blood
+    3 time: read by no constraint
+  happened(event, place, time)
+    1 event: -culprit_ignorant +culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -sluice_anchor -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing +unlawful_ringing -unsworn_officer +unsworn_officer
+    2 place: +exile_breach -sluice_anchor
+    3 time: -culprit_ignorant +culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -sluice_anchor -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing +unlawful_ringing -unsworn_officer +unsworn_officer
+  heard_from(claimset, person, time)
+    1 claimset: read by no constraint
+    2 person: +dead_actor +unborn_actor
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  holds_belief(person, claimset, time)
+    1 person: +dead_actor +unborn_actor
+    2 claimset: read by no constraint
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  joined(person, faction, time)
+    1 person: -oathbreaker +oathbreaker -unsworn_officer
+    2 faction: -oathbreaker +oathbreaker -unsworn_officer
+    3 time: -oathbreaker +oathbreaker -unsworn_officer
+  key_of(object, office)
+    1 object: +keyless
+    2 office: +keyless
+  left(office, person, time)
+    1 office: -dead_officeholder +oathbreaker +term_exceeded -two_holders
+    2 person: -dead_officeholder +oathbreaker +term_exceeded -two_holders
+    3 time: -dead_officeholder +oathbreaker +term_exceeded -two_holders
+  made(object, person, time)
+    1 object: -custody_gap +custody_gap -dead_keeper +dead_keeper -keyless +keyless -reader_without_book +reader_without_book
+    2 person: -custody_gap +custody_gap -dead_keeper +dead_keeper -keyless +keyless -reader_without_book +reader_without_book
+    3 time: -custody_gap +custody_gap -dead_keeper +dead_keeper -keyless +keyless -reader_without_book +reader_without_book
+  max_term(office, int)
+    1 office: +term_exceeded
+    2 int: +term_exceeded
+  of_house(person, house)
+    1 person: +not_of_blood
+    2 house: +not_of_blood
+  office_faction(office, faction)
+    1 office: +unsworn_officer
+    2 faction: +unsworn_officer
+  office_seat(office, place): no constraint
+  parent(person, person)
+    1 person: -not_of_blood +parent_too_young
+    2 person: -not_of_blood +parent_too_young
+  passed(object, person, person, time)
+    1 object: -custody_gap +custody_gap -dead_keeper +dead_keeper -keyless +keyless -reader_without_book +reader_without_book
+    2 person: +custody_gap -dead_keeper +keyless +reader_without_book
+    3 person: -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -keyless +keyless -reader_without_book +reader_without_book +unborn_actor
+    4 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  quit(person, faction, time)
+    1 person: -oathbreaker +oathbreaker +unsworn_officer
+    2 faction: -oathbreaker +oathbreaker +unsworn_officer
+    3 time: -oathbreaker +oathbreaker +unsworn_officer
+  rang(person, object, event)
+    1 person: +unlawful_ringing
+    2 object: +unlawful_ringing
+    3 event: +unlawful_ringing
+  read(person, object, time)
+    1 person: -culprit_ignorant +dead_actor +reader_without_book +unborn_actor -unexplained_teller
+    2 object: -culprit_ignorant +reader_without_book -unexplained_teller
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  records(object, secret)
+    1 object: -culprit_ignorant -unexplained_teller
+    2 secret: -culprit_ignorant -unexplained_teller
+  requires_secret(event, secret)
+    1 event: +culprit_ignorant
+    2 secret: +culprit_ignorant
+  sank(object, event): no constraint
+  secret_of(secret, event)
+    1 secret: -culprit_ignorant +false_witness -unexplained_teller
+    2 event: -culprit_ignorant +false_witness -unexplained_teller
+  testifies_to(claimset, event)
+    1 claimset: +testimony_unwitnessed
+    2 event: +testimony_unwitnessed
+  told(person, person, secret, time)
+    1 person: +dead_actor +oathbreaker +unborn_actor +unexplained_teller
+    2 person: -culprit_ignorant +dead_actor +oathbreaker +unborn_actor -unexplained_teller
+    3 secret: -culprit_ignorant +oathbreaker -unexplained_teller +unexplained_teller
+    4 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller +unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  took(office, person, time)
+    1 office: +dead_officeholder +keyless -oathbreaker +term_exceeded +two_holders +unsworn_officer
+    2 person: +dead_actor +dead_officeholder +keyless -oathbreaker +term_exceeded +two_holders +unborn_actor +unsworn_officer
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book +term_exceeded -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+  unbound(object)
+    1 object: -unlawful_ringing
+  within(place, place)
+    1 place: +exile_breach
+    2 place: +exile_breach
+  witnessed(person, secret)
+    1 person: -culprit_ignorant +false_witness -unexplained_teller
+    2 secret: -culprit_ignorant +false_witness -unexplained_teller
+  wrote(person, claimset, time)
+    1 person: +dead_actor +testimony_unwitnessed +unborn_actor
+    2 claimset: +testimony_unwitnessed
+    3 time: -culprit_ignorant -custody_gap +custody_gap +dead_actor -dead_keeper +dead_keeper -dead_officeholder +dead_officeholder +exile_breach -keyless +keyless -master_unattuned -oathbreaker +oathbreaker -reader_without_book +reader_without_book -two_holders +two_holders +unborn_actor -unexplained_teller -unlawful_ringing -unsworn_officer +unsworn_officer
+
+predicates no constraint reaches at all (6): bell, cast, claimset, faction_seat, office_seat, sank
+free exemptions: a fact can only switch constraints off, and nothing checks it (3):
+  bell_born: switches off master_unattuned, unlawful_ringing
+  records: switches off culprit_ignorant, unexplained_teller
+  unbound: switches off unlawful_ringing
+time and entity columns of a fact that no constraint able to fire on that fact reads together:
+does any rule tie that time to what else is known about that entity?
+  cast: column 1 (object) and column 3 (time)
+  cast: column 2 (person) and column 3 (time)
+  exiled: column 2 (place) and column 3 (time)
+  founded: column 1 (house) and column 3 (time)
+  founded: column 2 (person) and column 3 (time)
+  heard_from: column 1 (claimset) and column 3 (time)
+  holds_belief: column 2 (claimset) and column 3 (time)
+  quit: column 1 (person) and column 3 (time)
+  quit: column 2 (faction) and column 3 (time)
+  wrote: column 2 (claimset) and column 3 (time)
+no constraint forbids two facts that differ only in this column (a missing uniqueness rule is the commonest gap):
+  attended: column 1 (person), 2 (event)
+  attuned_by: column 1 (person), 2 (person), 3 (time)
+  before: column 1 (time), 2 (time), 3 (int)
+  born: column 1 (person), 2 (time)
+  cast: column 1 (object), 2 (person), 3 (time)
+  culprit: column 1 (event), 2 (person)
+  died: column 1 (person), 2 (time)
+  exiled: column 1 (person), 2 (place), 3 (time)
+  faction_seat: column 1 (faction), 2 (place)
+  founded: column 1 (house), 2 (person), 3 (time)
+  happened: column 1 (event), 2 (place), 3 (time)
+  heard_from: column 1 (claimset), 2 (person), 3 (time)
+  holds_belief: column 1 (person), 2 (claimset), 3 (time)
+  joined: column 1 (person), 2 (faction), 3 (time)
+  key_of: column 1 (object), 2 (office)
+  left: column 1 (office), 2 (person), 3 (time)
+  made: column 1 (object), 2 (person), 3 (time)
+  max_term: column 1 (office), 2 (int)
+  of_house: column 1 (person), 2 (house)
+  office_faction: column 1 (office), 2 (faction)
+  office_seat: column 1 (office), 2 (place)
+  parent: column 1 (person), 2 (person)
+  passed: column 1 (object), 2 (person), 3 (person), 4 (time)
+  quit: column 1 (person), 2 (faction), 3 (time)
+  rang: column 1 (person), 2 (object), 3 (event)
+  read: column 1 (person), 2 (object), 3 (time)
+  records: column 1 (object), 2 (secret)
+  requires_secret: column 1 (event), 2 (secret)
+  sank: column 1 (object), 2 (event)
+  secret_of: column 1 (secret), 2 (event)
+  testifies_to: column 1 (claimset), 2 (event)
+  told: column 1 (person), 2 (person), 3 (secret), 4 (time)
+  took: column 1 (office), 3 (time)  (kept unique: column 2 by two_holders)
+  within: column 1 (place), 2 (place)
+  witnessed: column 1 (person), 2 (secret)
+  wrote: column 1 (person), 2 (claimset), 3 (time)
+unknowns no constraint mentions (0):
+coverage cannot see an entity that duplicates another under a new name, nor a rule that is present but too weak; it shows where the rules are silent, not that they are adequate.

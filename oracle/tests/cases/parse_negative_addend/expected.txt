@@ -1,0 +1,2 @@
+status error
+error parse view.lore:1: negative literal is allowed only as the first addend

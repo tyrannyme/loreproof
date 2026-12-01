@@ -1,0 +1,9 @@
+title: Exiles may return
+submitter: agent:pip
+role: contributor
+category: authority
+tests: retracting a constraint: class C (a relaxation); the owner rejects it
+expect: pending-owner
+class: C
+step: review reject --as owner
+expect: rejected

@@ -1,0 +1,1291 @@
+"""Independent implementation of Loreproof kernel specification, version 1.2."""
+
+import argparse
+from collections import defaultdict
+from dataclasses import dataclass
+import json
+from pathlib import Path
+import operator
+import re
+from typing import NamedTuple
+import unicodedata
+
+MIN_INT, MAX_INT = -(2**63), 2**63 - 1
+DEFAULT_MAX_WORK = 2_000_000_000
+NUMERIC = {"int", "time"}
+RESERVED = set(
+    "sort pred entity unknown closed constraint not in int time guarded sealed "
+    "proof fact absent derive with from using violation qed".split()
+)
+BUILTINS = {"before", "before_violated"}
+COMPARE = {
+    "=": operator.eq, "!=": operator.ne, ">": operator.gt,
+    ">=": operator.ge, "<": operator.lt, "<=": operator.le,
+}
+IDENT = re.compile(r"[a-z][a-z0-9_]*\Z")
+VAR = re.compile(r"[A-Z][A-Za-z0-9_]*\Z")
+NAT = re.compile(r"[0-9]+\Z")
+UNKNOWN = re.compile(r"\?[a-z][a-z0-9_]*\Z")
+# Stop the comment match before CR so only the CRLF alternative can consume it.
+TOKEN = re.compile(
+    r"%[^\r\n]*|[ \t\n]+|\r\n|\?[a-z][a-z0-9_]*|[a-zA-Z_][a-zA-Z0-9_]*|"
+    r"[0-9]+|:-|!=|<=|>=|[()\[\]{},.:+\-=<>]"
+)
+WHITESPACE = " \t\r\n"
+Term = str | int
+Binding = dict[str, Term]
+
+
+class Location(NamedTuple):
+    file: str
+    line: int
+
+
+def control_character(char):
+    return unicodedata.category(char) in {"Cc", "Zl", "Zp"}
+
+
+class KernelError(Exception):
+    def __init__(self, code, location, message):
+        self.code = code
+        self.location = location
+        self.message = message
+        super().__init__(message)
+
+    def lines(self):
+        return ["status error", f"error {self.code} {self.description()}"]
+
+    def description(self):
+        raw = f"{self.location.file}:{self.location.line}: {self.message}"
+        return "".join("?" if control_character(char) else char for char in raw)
+
+
+@dataclass(frozen=True)
+class Atom:
+    name: str
+    args: tuple[Term, ...]
+
+
+@dataclass(frozen=True)
+class Literal:
+    atom: Atom
+    negative: bool = False
+
+
+@dataclass(frozen=True)
+class Guard:
+    left: tuple[tuple[int, Term], ...]
+    op: str
+    right: tuple[tuple[int, Term], ...]
+
+
+@dataclass(frozen=True)
+class Rule:
+    head: Atom
+    body: tuple[Literal | Guard, ...]
+    location: Location
+
+
+@dataclass(frozen=True)
+class Declaration:
+    kind: str
+    name: str
+    value: object
+    location: Location
+
+
+@dataclass(frozen=True)
+class Domain:
+    kind: str
+    values: tuple[int, int] | frozenset[str]
+
+    def contains(self, value):
+        if self.kind in NUMERIC:
+            lo, hi = self.values
+            return isinstance(value, int) and lo <= value <= hi
+        return value in self.values
+
+
+@dataclass(frozen=True)
+class Claim:
+    atom: Atom
+    violation: bool = False
+
+
+@dataclass(frozen=True)
+class Step:
+    kind: str
+    claim: Claim
+    bindings: tuple[tuple[str, Term], ...] = ()
+    premises: tuple[int, ...] = ()
+    using: tuple[Atom, ...] = ()
+
+
+@dataclass(frozen=True)
+class Proof:
+    name: str
+    goal: Claim
+    steps: tuple[Step, ...]
+
+
+def is_var(term):
+    return isinstance(term, str) and VAR.fullmatch(term) is not None
+
+
+def is_unknown(term):
+    return isinstance(term, str) and term.startswith("?")
+
+
+# §5.1
+def canonical(atom):
+    return f"{atom.name}({','.join(map(str, atom.args))})"
+
+
+# §2.1
+def tokenize(source, file):
+    offset, line = 0, 1
+    while offset < len(source):
+        location = Location(file, line)
+        match = TOKEN.match(source, offset)
+        if match is None:
+            char = source[offset]
+            message = f"unexpected character {char!r}" if char.isascii() else "non-ASCII input"
+            raise KernelError("parse", location, message)
+        token = match[0]
+        if token[0] in WHITESPACE:
+            line += token.count("\n")
+        elif token[0] != "%":
+            yield token, location
+        offset = match.end()
+    yield "", Location(file, line)
+
+
+def read_text(path):
+    try:
+        return Path(path).read_bytes().decode("latin-1")
+    except OSError as error:
+        raise KernelError("io", Location(str(path), 1), str(error)) from error
+
+
+class Parser:
+    def __init__(self, tokens):
+        self.tokens = iter(tokens)
+        self.token = ""
+        self.advance()
+
+    def advance(self):
+        previous = self.token
+        self.token, self.location = next(self.tokens)
+        return previous
+
+    def fail(self, message):
+        raise KernelError("parse", self.location, message)
+
+    def accept(self, token):
+        if self.token == token:
+            self.advance()
+            return True
+        return False
+
+    def expect(self, token):
+        if not self.accept(token):
+            self.fail(f"expected {token!r}, found {self.token or 'end of file'!r}")
+
+    def matching(self, pattern, label):
+        if not pattern.fullmatch(self.token):
+            self.fail(f"expected {label}, found {self.token or 'end of file'!r}")
+        return self.advance()
+
+    def name(self, pattern=IDENT):
+        if self.token.removeprefix("?") in RESERVED:
+            self.fail(f"reserved name {self.token}")
+        return self.matching(pattern, "unknown" if pattern is UNKNOWN else "identifier")
+
+    def type_name(self):
+        return self.advance() if self.token in NUMERIC else self.name()
+
+    def variable(self):
+        return self.matching(VAR, "variable")
+
+    def number(self):
+        location = self.location
+        negative = self.accept("-")
+        digits = self.matching(NAT, "integer").lstrip("0") or "0"
+        if len(digits) <= 19:
+            value = int(digits) * (-1 if negative else 1)
+            if MIN_INT <= value <= MAX_INT:
+                return value
+        raise KernelError("overflow", location, "integer literal outside signed 64-bit range")
+
+    def step_number(self):
+        negative = self.accept("-")
+        digits = self.matching(NAT, "step number").lstrip("0") or "0"
+        # A reference beyond any possible file's step count is a missing step.
+        number = int(digits) if len(digits) <= 19 else MAX_INT + 1
+        return -number if negative else number
+
+    def term(self, *, variables=False, anonymous=False, unknowns=False):
+        if self.token == "-" or NAT.fullmatch(self.token):
+            return self.number()
+        if variables and VAR.fullmatch(self.token):
+            return self.variable()
+        if anonymous and self.accept("_"):
+            return "_"
+        if UNKNOWN.fullmatch(self.token):
+            if unknowns:
+                return self.name(UNKNOWN)
+            if variables:
+                self.fail("unknown terms are not allowed in rule bodies")
+        return self.name()
+
+    def separated(self, item):
+        items = [item()]
+        while self.accept(","):
+            items.append(item())
+        return tuple(items)
+
+    def parens(self, item):
+        self.expect("(")
+        items = () if self.token == ")" else self.separated(item)
+        self.expect(")")
+        return items
+
+    def atom(self, name=None, **terms):
+        if name is None:
+            name = self.name()
+        return Atom(name, self.parens(lambda: self.term(**terms)))
+
+    # §2.4
+    def literal(self, unknowns):
+        if self.accept("not"):
+            return Literal(self.atom(variables=True, anonymous=True, unknowns=unknowns), True)
+        first = self.term(variables=True, unknowns=unknowns)
+        if isinstance(first, str) and IDENT.fullmatch(first) and self.token == "(":
+            return Literal(self.atom(first, variables=True, anonymous=True, unknowns=unknowns))
+        left = self.sum(first, unknowns)
+        if self.token not in COMPARE:
+            self.fail("expected guard comparison")
+        op = self.advance()
+        right = self.sum(self.term(variables=True, unknowns=unknowns), unknowns)
+        return Guard(left, op, right)
+
+    def sum(self, first, unknowns):
+        terms = [(1, first)]
+        while self.token in {"+", "-"}:
+            sign = 1 if self.advance() == "+" else -1
+            if self.token == "-":
+                self.fail("negative literal is allowed only as the first addend")
+            terms.append((sign, self.term(variables=True, unknowns=unknowns)))
+        return tuple(terms)
+
+    # §2.3
+    def statement(self):
+        location = self.location
+        name = self.advance() if self.token in {
+            "sort", "pred", "entity", "unknown", "closed", "constraint"
+        } else self.name()
+        match name:
+            case "sort":
+                statement = Declaration(name, self.name(), None, location)
+            case "pred":
+                predicate = self.name()
+                types = self.parens(self.type_name)
+                statement = Declaration(name, predicate, (types, self.accept("guarded")), location)
+            case "entity":
+                entity = self.name()
+                self.expect(":")
+                statement = Declaration(name, entity, self.name(), location)
+            case "unknown":
+                unknown = self.name(UNKNOWN)
+                self.expect(":")
+                kind = self.type_name()
+                self.expect("in")
+                if kind in NUMERIC:
+                    self.expect("[")
+                    lo = self.number()
+                    self.expect(",")
+                    values = (lo, self.number())
+                    self.expect("]")
+                else:
+                    self.expect("{")
+                    values = self.separated(self.name)
+                    self.expect("}")
+                statement = Declaration(name, unknown, (kind, values, self.accept("sealed")), location)
+            case "closed":
+                statement = Declaration(name, "", self.atom(anonymous=True), location)
+            case "constraint":
+                head = Atom(self.name(), self.parens(self.variable))
+                self.expect(":-")
+                statement = Declaration(name, head.name, Rule(
+                    head, self.separated(lambda: self.literal(True)), location
+                ), location)
+            case _:
+                head = self.atom(name, variables=True, anonymous=True, unknowns=True)
+                if self.accept(":-"):
+                    if any(term == "_" or is_unknown(term) for term in head.args):
+                        raise KernelError("parse", location, f"invalid rule head {canonical(head)}")
+                    statement = Declaration("rule", name, Rule(
+                        head, self.separated(lambda: self.literal(False)), location
+                    ), location)
+                else:
+                    if any(term == "_" or is_var(term) for term in head.args):
+                        raise KernelError("parse", location, f"invalid fact {canonical(head)}")
+                    statement = Declaration("fact", name, head, location)
+        self.expect(".")
+        return statement
+
+    # §3.1
+    def assignment(self):
+        location = self.location
+        name = self.name(UNKNOWN)
+        self.expect("=")
+        value = self.term()
+        self.expect(".")
+        return name, value, location
+
+    # §4.1
+    def claim(self):
+        violation = self.accept("violation")
+        return Claim(self.atom(unknowns=True), violation)
+
+    def proof_step(self, number):
+        location = self.location
+        if self.step_number() != number:
+            raise KernelError("parse", location, f"expected step {number}")
+        self.expect(":")
+        kind = self.advance() if self.token in {"fact", "absent", "derive"} else ""
+        if kind in {"fact", "absent"}:
+            step = Step(kind, Claim(self.atom(unknowns=True, anonymous=kind == "absent")))
+        elif kind == "derive":
+            claim = self.claim()
+            bindings = self.separated(self.proof_binding) if self.accept("with") else ()
+            premises = self.separated(self.step_number) if self.accept("from") else ()
+            using = self.separated(lambda: self.atom(unknowns=True)) if self.accept("using") else ()
+            step = Step(kind, claim, bindings, premises, using)
+        else:
+            self.fail("expected a proof step (fact, absent, or derive)")
+        self.expect(".")
+        return step
+
+    def proof_binding(self):
+        variable = self.variable()
+        self.expect("=")
+        return variable, self.term(unknowns=True)
+
+    def proof(self):
+        self.expect("proof")
+        name = self.name()
+        self.expect(":")
+        goal = self.claim()
+        self.expect(".")
+        steps = []
+        while self.token not in {"qed", ""}:
+            steps.append(self.proof_step(len(steps) + 1))
+        if not steps:
+            self.fail("a proof must have at least one step")
+        self.expect("qed")
+        self.expect(".")
+        return Proof(name, goal, tuple(steps))
+
+
+def parse_view(sources):
+    declarations = []
+    for file, source in sources:
+        parser = Parser(tokenize(source, file))
+        while parser.token:
+            declarations.append(parser.statement())
+    return build_view(declarations)
+
+
+class View:
+    def __init__(self):
+        self.sorts = set()
+        self.predicates = {}
+        self.guarded = set()
+        self.entities = {}
+        self.domains = {}
+        self.sealed = set()
+        self.facts = set()
+        self.closures = defaultdict(set)
+        self.rules = defaultdict(list)
+        self.constraints = {}
+        self.strata = {}
+
+    def term_has_type(self, term, kind):
+        if isinstance(term, int):
+            return kind in NUMERIC
+        if is_unknown(term):
+            domain = self.domains.get(term)
+            return domain is not None and domain.kind == kind
+        return self.entities.get(term) == kind
+
+
+BUILTIN_LOCATION = Location("<builtin>", 1)
+BEFORE_VIOLATED = Rule(
+    Atom("before_violated", ("A", "B", "G")),
+    (Literal(Atom("before", ("A", "B", "G"))),
+     Guard(((1, "A"), (1, "G")), ">", ((1, "B"),))),
+    BUILTIN_LOCATION,
+)
+
+
+# §2.6.2–4
+def build_view(declarations):
+    view = View()
+    predicates = {"before": (("time", "time", "int"), False)}
+    domains = {}
+    declared = {}
+    for declaration in declarations:
+        kind, name, value, location = (
+            declaration.kind, declaration.name, declaration.value, declaration.location
+        )
+        if kind in {"pred", "constraint"} and name in BUILTINS:
+            raise KernelError("name", location, f"reserved name {name}")
+        if kind in {"sort", "pred", "entity", "unknown"}:
+            key = kind, name
+            if declared.setdefault(key, value) != value:
+                raise KernelError("name", location, f"conflicting declaration of {name}")
+        if kind == "sort":
+            view.sorts.add(name)
+        elif kind == "pred":
+            predicates[name] = value
+        elif kind == "entity":
+            view.entities[name] = value
+        elif kind == "unknown":
+            domain_type, values, sealed = value
+            if domain_type not in NUMERIC:
+                if len(set(values)) != len(values):
+                    raise KernelError("type", location, f"invalid domain of {name}")
+                values = frozenset(values)
+            domains[name] = Domain(domain_type, values), sealed
+        elif kind == "constraint":
+            if name in view.constraints:
+                raise KernelError("name", location, f"duplicate constraint {name}")
+            view.constraints[name] = value
+        elif kind == "rule":
+            if name == "before":
+                raise KernelError("name", location, "before cannot be derived")
+            view.rules[name].append(value)
+
+    view.predicates = {name: types for name, (types, _) in predicates.items()}
+    view.guarded = {name for name, (_, guarded) in predicates.items() if guarded}
+    view.domains = {name: domain for name, (domain, _) in domains.items()}
+    view.sealed = {name for name, (_, sealed) in domains.items() if sealed}
+    for declaration in declarations:
+        kind, name, location = declaration.kind, declaration.name, declaration.location
+        if kind == "constraint" and name in view.predicates:
+            raise KernelError("name", location, f"constraint shares predicate name {name}")
+        if kind == "pred":
+            for column in view.predicates[name]:
+                check_type_name(view, column, location)
+        if kind == "entity":
+            if view.entities[name] not in view.sorts:
+                raise KernelError("name", location, f"undeclared sort {view.entities[name]}")
+        if kind == "unknown":
+            domain = view.domains[name]
+            check_type_name(view, domain.kind, location)
+            if domain.kind in NUMERIC:
+                lo, hi = domain.values
+                if lo > hi:
+                    raise KernelError("type", location, f"empty interval for {name}")
+            else:
+                for entity in sorted(domain.values):
+                    check_term(view, entity, domain.kind, {}, location)
+
+    view.constraints["before_violated"] = BEFORE_VIOLATED
+    for item in declarations:
+        if item.kind in {"fact", "closed"}:
+            atom = item.value
+            check_atom(view, atom, {}, item.location)
+            if atom.name in view.rules:
+                raise KernelError("type", item.location, f"{item.kind} on derived predicate {atom.name}")
+            if item.kind == "fact":
+                view.facts.add(atom)
+            else:
+                view.closures[atom.name].add(atom.args)
+        elif item.kind in {"rule", "constraint"}:
+            check_rule(view, item.value, item.kind == "constraint")
+
+    view.strata = stratify(view)
+    return view
+
+
+def check_type_name(view, kind, location):
+    if kind not in NUMERIC and kind not in view.sorts:
+        raise KernelError("name", location, f"undeclared type {kind}")
+
+
+def check_term(view, term, kind, variables, location):
+    if term == "_":
+        return
+    if is_var(term):
+        if variables.setdefault(term, kind) != kind:
+            raise KernelError("type", location, f"incompatible types for {term}")
+        return
+    if isinstance(term, str):
+        names = view.domains if is_unknown(term) else view.entities
+        if term not in names:
+            raise KernelError("name", location, f"undeclared term {term}")
+    if not view.term_has_type(term, kind):
+        raise KernelError("type", location, f"{term} is not of type {kind}")
+
+
+def check_atom(view, atom, variables, location):
+    if atom.name not in view.predicates:
+        raise KernelError("name", location, f"undeclared predicate {atom.name}")
+    types = view.predicates[atom.name]
+    if len(types) != len(atom.args):
+        raise KernelError("type", location, f"wrong arity for {canonical(atom)}")
+    for term, kind in zip(atom.args, types):
+        check_term(view, term, kind, variables, location)
+
+
+# §2.4, §2.6.3 and §2.6.5
+def check_rule(view, rule, constraint):
+    location = rule.location
+    variables = {}
+    if constraint:
+        if len(set(rule.head.args)) != len(rule.head.args):
+            raise KernelError("type", location, f"repeated head variable in {rule.head.name}")
+    else:
+        check_atom(view, rule.head, variables, location)
+    needed = {term for term in rule.head.args if is_var(term)}
+    positive = set()
+    for literal in rule.body:
+        if isinstance(literal, Literal):
+            check_atom(view, literal.atom, variables, location)
+            destination = needed if literal.negative else positive
+            destination.update(term for term in literal.atom.args if is_var(term))
+        else:
+            needed.update(term for _, term in literal.left + literal.right if is_var(term))
+    for guard in rule.body:
+        if not isinstance(guard, Guard):
+            continue
+        types = []
+        for _, term in guard.left + guard.right:
+            if isinstance(term, int):
+                types.append("int")
+            elif is_var(term):
+                types.append(variables.get(term))
+            else:
+                table = view.domains if is_unknown(term) else view.entities
+                if term not in table:
+                    raise KernelError("name", location, f"undeclared guard term {term}")
+                value = table[term]
+                types.append(value.kind if is_unknown(term) else value)
+        known = [kind for kind in types if kind is not None]
+        entities = len(guard.left) == len(guard.right) == 1 and len(set(known)) == 1
+        if not entities and any(kind not in NUMERIC for kind in known):
+            raise KernelError("type", location, f"invalid operand types in guard of {rule.head.name}")
+    if needed - positive:
+        raise KernelError("unsafe", location, f"variables without positive atoms: {', '.join(sorted(needed - positive))}")
+    return variables
+
+
+# §2.6.7: each negative edge requires a strictly higher stratum.
+def stratify(view):
+    outgoing = defaultdict(list)
+    incoming = defaultdict(list)
+    for head, rules in view.rules.items():
+        for rule in rules:
+            for literal in rule.body:
+                if isinstance(literal, Literal):
+                    body = literal.atom.name
+                    outgoing[body].append((head, literal.negative, rule.location))
+                    incoming[head].append(body)
+
+    # First collect DFS finish order, then find strongly connected
+    # components in the reversed graph, in dependency order.
+    visited = set()
+    finished = []
+    for name in view.predicates:
+        if name in visited:
+            continue
+        visited.add(name)
+        pending = [(name, iter(outgoing[name]))]
+        while pending:
+            source, edges = pending[-1]
+            edge = next(edges, None)
+            if edge is None:
+                finished.append(source)
+                pending.pop()
+            elif edge[0] not in visited:
+                target = edge[0]
+                visited.add(target)
+                pending.append((target, iter(outgoing[target])))
+
+    component = {}
+    groups = []
+    for name in reversed(finished):
+        if name in component:
+            continue
+        group = [name]
+        index = component[name] = len(groups)
+        for target in group:
+            for source in incoming[target]:
+                if source not in component:
+                    component[source] = index
+                    group.append(source)
+        groups.append(group)
+
+    levels = [0] * len(groups)
+    for index, group in enumerate(groups):
+        for source in group:
+            for target, negative, location in outgoing[source]:
+                other = component[target]
+                if index != other:
+                    levels[other] = max(levels[other], levels[index] + negative)
+                elif negative:
+                    raise KernelError("unstratified", location, f"negative dependency cycle involving {target}")
+    return {name: levels[index] for name, index in component.items()}
+
+
+# §3.1
+def read_witness(view, source=None, file="<witness>"):
+    witness = {}
+    if source is not None:
+        parser = Parser(tokenize(source, file))
+        assignments = []
+        while parser.token:
+            assignments.append(parser.assignment())
+        for name, value, location in assignments:
+            if name in witness or name not in view.domains or not view.domains[name].contains(value):
+                raise KernelError("witness", location, f"invalid assignment {name} = {value}")
+            witness[name] = value
+    missing = view.domains.keys() - witness.keys()
+    if missing:
+        raise KernelError("witness", Location(file, 1), f"missing {', '.join(sorted(missing))}")
+    return witness
+
+
+def instantiate(atom, binding):
+    return Atom(atom.name, tuple(binding.get(term, term) for term in atom.args))
+
+
+def instantiate_guard(guard, binding):
+    def terms(side):
+        return tuple((sign, binding.get(term, term)) for sign, term in side)
+    return Guard(terms(guard.left), guard.op, terms(guard.right))
+
+
+def body_terms(rule):
+    for literal in rule.body:
+        if isinstance(literal, Guard):
+            yield from (term for _, term in literal.left + literal.right)
+        else:
+            yield from literal.atom.args
+
+
+def checked_sum(terms, location):
+    total = terms[0][1]
+    for sign, value in terms[1:]:
+        total += sign * value
+        if not MIN_INT <= total <= MAX_INT:
+            raise KernelError("overflow", location, "guard sum outside signed 64-bit range")
+    return total
+
+
+# §2.4; at this point all terms have been instantiated by the witness/binding.
+def evaluate_guard(guard, location):
+    left, right = guard.left[0][1], guard.right[0][1]
+    if isinstance(left, int):
+        left = checked_sum(guard.left, location)
+        right = checked_sum(guard.right, location)
+    return COMPARE[guard.op](left, right)
+
+
+def match_atom(pattern, args, binding):
+    added = []
+    for term, value in zip(pattern.args, args):
+        if term == "_":
+            continue
+        if is_var(term) and term not in binding:
+            binding[term] = value
+            added.append(term)
+        elif binding.get(term, term) != value:
+            for name in added:
+                del binding[name]
+            return None
+    return added
+
+
+class WorkBudget:
+    def __init__(self, limit):
+        self.remaining = limit
+
+    def spend(self, location):
+        if self.remaining is not None:
+            if self.remaining == 0:
+                raise KernelError("resource", location, "work budget exceeded")
+            self.remaining -= 1
+
+
+class Model:
+    def __init__(self):
+        self.rows = defaultdict(dict)
+        self.columns = defaultdict(lambda: defaultdict(dict))
+
+    def add(self, atom):
+        if atom.args in self.rows[atom.name]:
+            return False
+        self.rows[atom.name][atom.args] = None
+        for column, value in enumerate(atom.args):
+            self.columns[atom.name][column, value][atom.args] = None
+        return True
+
+    def matches(self, atom, binding, budget, location):
+        candidates = self.rows[atom.name]
+        for column, term in enumerate(atom.args):
+            if term == "_" or (is_var(term) and term not in binding):
+                continue
+            rows = self.columns[atom.name].get((column, binding.get(term, term)), ())
+            if len(rows) < len(candidates):
+                candidates = rows
+        for row in candidates:
+            budget.spend(location)
+            added = match_atom(atom, row, binding)
+            if added is not None:
+                yield row
+                for name in added:
+                    del binding[name]
+
+    def atoms(self):
+        return {Atom(name, row) for name, rows in self.rows.items() for row in rows}
+
+
+# §2.4: all guards run on the positive join, before the anti-joins.
+def applications(rule, model, witness, budget, *, trace):
+    positives = [literal.atom for literal in rule.body if isinstance(literal, Literal) and not literal.negative]
+    negatives = [literal.atom for literal in rule.body if isinstance(literal, Literal) and literal.negative]
+    guards = [literal for literal in rule.body if isinstance(literal, Guard)]
+
+    # Each join iterator owns the variables it adds until it advances. The
+    # model stays unchanged until the entire scan of this rule is complete.
+    budget.spend(rule.location)
+    binding = {term: witness[term] for term in body_terms(rule) if is_unknown(term)} if witness else {}
+    rows = [None] * len(positives) if trace is not None else None
+    pending = [iter(((),))]
+    while pending:
+        row = next(pending[-1], None)
+        if row is None:
+            pending.pop()
+            continue
+        index = len(pending) - 1
+        if index and rows is not None:
+            rows[index - 1] = row
+        if index < len(positives):
+            pending.append(model.matches(positives[index], binding, budget, rule.location))
+            continue
+        outcomes = [evaluate_guard(instantiate_guard(guard, binding), rule.location) for guard in guards]
+        # A safe negated atom has no unbound variables to add.
+        if all(outcomes) and not any(
+            next(model.matches(atom, binding, budget, rule.location), None) is not None for atom in negatives
+        ):
+            yield instantiate(rule.head, binding), binding, rows
+
+
+def provenance(rule, binding, rows):
+    premises = tuple(
+        Atom(literal.atom.name, row)
+        for literal, row in zip(
+            (literal for literal in rule.body if isinstance(literal, Literal) and not literal.negative), rows
+        )
+    )
+    return rule, dict(binding), premises
+
+
+# §3.2
+def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK):
+    model = Model()
+    budget = WorkBudget(max_work)
+    for fact in sorted(view.facts, key=canonical):
+        grounded = instantiate(fact, witness)
+        model.add(grounded)
+        if trace is not None:
+            trace.setdefault(Claim(grounded), fact)
+    groups = defaultdict(list)
+    for name, rules in view.rules.items():
+        groups[view.strata[name]].extend(rules)
+    for stratum in sorted(groups):
+        changed = True
+        while changed:
+            changed = False
+            for rule in groups[stratum]:
+                additions = {}
+                for fact, binding, rows in applications(rule, model, {}, budget, trace=trace):
+                    if fact.args not in model.rows[fact.name] and fact not in additions:
+                        additions[fact] = provenance(rule, binding, rows) if trace is not None else None
+                for fact, reason in additions.items():
+                    model.add(fact)
+                    if trace is not None:
+                        trace[Claim(fact)] = reason
+                changed |= bool(additions)
+    violations = set()
+    for constraint in view.constraints.values():
+        for fact, binding, rows in applications(constraint, model, witness, budget, trace=trace):
+            if fact not in violations:
+                violations.add(fact)
+                if trace is not None:
+                    trace[Claim(fact, True)] = provenance(constraint, binding, rows)
+    return model.atoms(), violations
+
+
+# §5.2
+def check_output(facts, violations, dump):
+    lines = ["status violations" if violations else "status consistent"]
+    lines.extend(f"violation {atom}" for atom in sorted(map(canonical, violations)))
+    if dump:
+        lines.extend(f"fact {atom}" for atom in sorted(map(canonical, facts)))
+    return int(bool(violations)), lines
+
+
+# §3.4 and §5.3
+def guard_text(guard):
+    def side(terms):
+        return str(terms[0][1]) + "".join(
+            f" {'+' if sign == 1 else '-'} {term}" for sign, term in terms[1:]
+        )
+    return f"{side(guard.left)} {guard.op} {side(guard.right)}"
+
+
+def open_patterns(branch):
+    patterns = set()
+    visited = set()
+    pending = [branch]
+    while pending:
+        child = pending.pop()
+        if isinstance(child, str):
+            patterns.add(child)
+        elif child is not None and id(child) not in visited:
+            visited.add(id(child))
+            pending.extend(child)
+    return sorted(patterns)
+
+
+def derived_with_unknown_dependencies(view, unknown_facts):
+    dependents = defaultdict(set)
+    for head, rules in view.rules.items():
+        for rule in rules:
+            for literal in rule.body:
+                if isinstance(literal, Literal):
+                    dependents[literal.atom.name].add(head)
+
+    derived = set()
+    pending = list(unknown_facts)
+    while pending:
+        for head in dependents[pending.pop()]:
+            if head not in derived:
+                derived.add(head)
+                pending.append(head)
+    return derived
+
+
+def justification(view, trace, sources, unknown_facts, unknown_derived, violation, expanded):
+    root = []
+    flags = []
+    pending = [(root, flags, Claim(violation, True), None)]
+    while pending:
+        siblings, summaries, item, children = pending.pop()
+        if children is not None:
+            # Keep the union as shared branches until the root needs the
+            # patterns. Copying a set into every ancestor can be quadratic.
+            branches = tuple(branch for _, branch in children if branch is not None)
+            branch = branches[0] if len(branches) == 1 else branches or None
+            summary = any(dependent for dependent, _ in children), branch
+            if not item.violation:
+                expanded[item.atom] = summary
+            summaries.append(summary)
+            continue
+        if isinstance(item, Guard):
+            siblings.append({"kind": "guard", "text": guard_text(item)})
+            continue
+        if isinstance(item, Literal):
+            pattern = canonical(item.atom)
+            closed = any(covers(closure, item.atom.args) for closure in view.closures.get(item.atom.name, ()))
+            siblings.append({"kind": "absent", "pattern": pattern, "closed": closed})
+            dependent = item.atom.name in unknown_derived or any(
+                may_match(view, fact, item.atom) for fact in unknown_facts.get(item.atom.name, ())
+            )
+            summaries.append((dependent, None if closed else pattern))
+            continue
+        atom = canonical(item.atom)
+        if item.atom in sources and not item.violation:
+            raw = sources[item.atom]
+            siblings.append({"kind": "fact", "atom": atom, "sources": list(map(canonical, raw))})
+            summaries.append((all(any(map(is_unknown, fact.args)) for fact in raw), None))
+            continue
+        if not item.violation and item.atom in expanded:
+            siblings.append({"kind": "seen", "atom": atom})
+            summaries.append(expanded[item.atom])
+            continue
+        rule, binding, premises = trace[item]
+        children = []
+        if item.violation and any(map(is_unknown, binding)):
+            children.append((True, None))
+        body = []
+        siblings.append({
+            "kind": "constraint" if item.violation else "rule",
+            "atom": atom,
+            "binding": {var: str(value) for var, value in sorted(binding.items()) if is_var(var)},
+            "body": body,
+        })
+        grounded = []
+        positive = iter(premises)
+        for literal in rule.body:
+            if isinstance(literal, Guard):
+                grounded.append(instantiate_guard(literal, binding))
+            elif literal.negative:
+                grounded.append(Literal(instantiate(literal.atom, binding), True))
+            else:
+                grounded.append(Claim(next(positive)))
+        pending.append((siblings, summaries, item, children))
+        pending.extend((body, children, child, None) for child in reversed(grounded))
+    [(dependent, absences)] = flags
+    return root[0], dependent, open_patterns(absences)
+
+
+def check_json_output(view, witness, facts, violations, trace, dump):
+    result = {
+        "status": "violations" if violations else "consistent",
+        "errors": [],
+        "violations": [],
+    }
+    if violations:
+        sources = defaultdict(list)
+        unknown_facts = defaultdict(list)
+        expanded = {}
+        for fact in sorted(view.facts, key=canonical):
+            sources[instantiate(fact, witness)].append(fact)
+            if any(map(is_unknown, fact.args)):
+                unknown_facts[fact.name].append(fact)
+        unknown_derived = derived_with_unknown_dependencies(view, unknown_facts)
+        for violation in sorted(violations, key=canonical):
+            why, dependent, absences = justification(
+                view, trace, sources, unknown_facts, unknown_derived, violation, expanded,
+            )
+            result["violations"].append({
+                "constraint": violation.name, "args": list(map(str, violation.args)),
+                "atom": canonical(violation), "witness_dependent": dependent,
+                "open_absences": absences, "why": why,
+            })
+    if dump:
+        result["facts"] = sorted(map(canonical, facts))
+    return result
+
+
+def json_line(document):
+    # The standard encoder recurses through nested bodies, even if the tree was
+    # assembled iteratively. Encode containers with an explicit work stack.
+    chunks = []
+    pending = [(False, document)]
+    while pending:
+        literal, value = pending.pop()
+        if literal:
+            chunks.append(value)
+        elif isinstance(value, dict):
+            chunks.append("{")
+            pending.append((True, "}"))
+            for index, (key, member) in enumerate(reversed(value.items())):
+                if index:
+                    pending.append((True, ","))
+                pending.extend(((False, member), (True, ":"), (False, key)))
+        elif isinstance(value, list):
+            chunks.append("[")
+            pending.append((True, "]"))
+            for index, member in enumerate(reversed(value)):
+                if index:
+                    pending.append((True, ","))
+                pending.append((False, member))
+        else:
+            chunks.append(json.dumps(value))
+    return "".join(chunks)
+
+
+# §4.1
+def parse_proofs(source, file):
+    seen = set()
+    proofs = []
+    parser = Parser(tokenize(source, file))
+    while parser.token:
+        location = parser.location
+        proof = parser.proof()
+        if proof.name in seen:
+            raise KernelError("parse", location, f"duplicate proof name {proof.name}")
+        seen.add(proof.name)
+        proofs.append(proof)
+    return proofs
+
+
+# §4.2: closure coverage and conservative column-wise separation.
+def covers(closure, pattern):
+    return all(
+        closed == "_" or (closed == term and not is_unknown(term))
+        for closed, term in zip(closure, pattern)
+    )
+
+
+def may_match(view, fact, pattern):
+    for term, target in zip(fact.args, pattern.args):
+        if target == "_":
+            continue
+        if is_unknown(term):
+            if not is_unknown(target) and not view.domains[term].contains(target):
+                return False
+        elif is_unknown(target):
+            if not view.domains[target].contains(term):
+                return False
+        elif term != target:
+            return False
+    return True
+
+
+def absent_valid(view, atom):
+    types = view.predicates.get(atom.name)
+    if types is None or atom.name in view.rules:
+        return "absence must name a base predicate"
+    if len(atom.args) != len(types) or not all(
+        term == "_" or view.term_has_type(term, kind) for term, kind in zip(atom.args, types)
+    ):
+        return "invalid absence pattern"
+    if not any(covers(closure, atom.args) for closure in view.closures.get(atom.name, ())):
+        return "no closure covers the pattern"
+    if any(fact.name == atom.name and may_match(view, fact, atom) for fact in view.facts):
+        return "a view fact may match the pattern"
+    return None
+
+
+# §4.3: shortest paths over exact integer edge weights.
+def difference_graph(view, unknowns, using):
+    nodes = {None, *unknowns}
+    edges = []
+    for fact in using:
+        a, b, gap = fact.args
+        nodes.update(term for term in fact.args if is_unknown(term))
+        if not isinstance(gap, int):
+            # A symbolic gap does not have a specified difference-edge translation.
+            continue
+        if is_unknown(a) and is_unknown(b):
+            edges.append((b, a, -gap))
+        elif is_unknown(b):
+            edges.append((b, None, -gap - a))
+        elif is_unknown(a):
+            edges.append((None, a, b - gap))
+    for term in sorted(nodes - {None}):
+        lo, hi = view.domains[term].values
+        edges.extend(((None, term, hi), (term, None, -lo)))
+    return nodes, edges
+
+
+def shortest_paths(nodes, edges, source):
+    distances = {source: 0}
+    for _ in nodes:
+        changed = False
+        for start, end, weight in edges:
+            if start in distances:
+                candidate = distances[start] + weight
+                if end not in distances or candidate < distances[end]:
+                    distances[end] = candidate
+                    changed = True
+        if not changed:
+            return distances
+    return None  # Domains connect all nodes, so a negative cycle is always reachable.
+
+
+def certain_entity(view, left, op, right):
+    if not is_unknown(left) and not is_unknown(right):
+        return COMPARE[op](left, right)
+    if op == "=":
+        return left == right
+    if op != "!=":
+        return False
+    if is_unknown(left) and is_unknown(right):
+        return view.domains[left].values.isdisjoint(view.domains[right].values)
+    unknown, constant = (left, right) if is_unknown(left) else (right, left)
+    return not view.domains[unknown].contains(constant)
+
+
+def certain_guard(view, guard, using, location):
+    left, right = guard.left[0][1], guard.right[0][1]
+    if any(
+        isinstance(term, str) and (not is_unknown(term) or view.domains[term].kind not in NUMERIC)
+        for term in (left, right)
+    ):
+        return certain_entity(view, left, guard.op, right)
+
+    constant = 0
+    coefficients = defaultdict(int)
+    for outer_sign, side in ((1, guard.left), (-1, guard.right)):
+        for sign, term in side:
+            if isinstance(term, int):
+                constant += outer_sign * sign * term
+            else:
+                coefficients[term] += outer_sign * sign
+    if any(coefficient not in {-1, 0, 1} for coefficient in coefficients.values()):
+        return False
+    positive = [term for term, coefficient in coefficients.items() if coefficient == 1]
+    negative = [term for term, coefficient in coefficients.items() if coefficient == -1]
+    if len(positive) > 1 or len(negative) > 1:
+        return False
+    if not coefficients:
+        try:
+            return evaluate_guard(guard, location)
+        except KernelError:
+            return False
+
+    upper = (negative or [None])[0]
+    lower = (positive or [None])[0]
+    nodes, edges = difference_graph(view, coefficients.keys(), using)
+    forward = shortest_paths(nodes, edges, upper)
+    if forward is None:
+        return True
+    backward = shortest_paths(nodes, edges, lower)
+    at_most = forward[lower] <= -constant
+    below = forward[lower] <= -constant - 1
+    at_least = backward[upper] <= constant
+    above = backward[upper] <= constant - 1
+    return {
+        "<=": at_most, "<": below, ">=": at_least, ">": above,
+        "=": at_most and at_least, "!=": below or above,
+    }[guard.op]
+
+
+# §4.2: a derive step can use any rule for its head.
+def derive_error(view, step, previous):
+    if any(index < 1 or index > len(previous) for index in step.premises):
+        return "premise must reference an earlier step"
+    if any(fact.name != "before" or fact not in view.facts for fact in step.using):
+        return "using entry is not a view before fact"
+    binding = dict(step.bindings)
+    if len(binding) != len(step.bindings):
+        return "duplicate variable binding"
+    head = step.claim.atom
+    if step.claim.violation:
+        constraint = view.constraints.get(head.name)
+        candidates = [constraint] if constraint is not None else []
+    else:
+        candidates = view.rules.get(head.name, ())
+    if not candidates:
+        return "no rule or constraint for conclusion"
+
+    premises = [previous[index - 1] for index in step.premises]
+    problems = []
+    for rule in candidates:
+        problem = rule_instance_error(view, rule, step, binding, premises)
+        if problem is None:
+            return None
+        problems.append(problem)
+    return problems[0] if len(set(problems)) == 1 else "no rule supports this derivation"
+
+
+def rule_instance_error(view, rule, step, binding, premises):
+    types = check_rule(view, rule, step.claim.violation)
+    if binding.keys() != types.keys():
+        return "binding must assign exactly the rule variables"
+    if any(not view.term_has_type(term, types[var]) for var, term in binding.items()):
+        return "binding has the wrong type"
+    if instantiate(rule.head, binding) != step.claim.atom:
+        return "instantiated head differs from conclusion"
+    for literal in rule.body:
+        if isinstance(literal, Guard):
+            if not certain_guard(view, instantiate_guard(literal, binding), step.using, rule.location):
+                return "guard is not certain"
+        else:
+            atom = instantiate(literal.atom, binding)
+            if literal.negative:
+                if not any(premise.kind == "absent" and premise.claim.atom == atom for premise in premises):
+                    return f"missing absent premise {canonical(atom)}"
+            elif not any(
+                premise.kind != "absent" and not premise.claim.violation
+                and premise.claim.atom.name == atom.name
+                and all(a == "_" or a == b for a, b in zip(atom.args, premise.claim.atom.args))
+                for premise in premises
+            ):
+                return f"missing positive premise {canonical(atom)}"
+    return None
+
+
+def proof_error(view, proof):
+    for number, step in enumerate(proof.steps, 1):
+        if step.kind == "fact":
+            problem = None if step.claim.atom in view.facts else "fact is not in the view"
+        elif step.kind == "absent":
+            problem = absent_valid(view, step.claim.atom)
+        else:
+            problem = derive_error(view, step, proof.steps[:number - 1])
+        if problem is not None:
+            return number, problem
+    if proof.steps[-1].kind == "absent" or proof.steps[-1].claim != proof.goal:
+        return len(proof.steps), "last conclusion differs from goal"
+    return None
+
+
+# §5.4
+def verify_output(view, proofs):
+    lines = []
+    for proof in proofs:
+        failure = proof_error(view, proof)
+        if failure is None:
+            lines.append(f"proof {proof.name} ok")
+        else:
+            number, reason = failure
+            lines.append(f"proof {proof.name} invalid step {number}: {reason}")
+    return int(any(" invalid step " in line for line in lines)), lines
+
+
+# §5
+def work_limit(text):
+    try:
+        if NAT.fullmatch(text):
+            return int(text)
+    except ValueError:
+        pass
+    raise argparse.ArgumentTypeError("expected a nonnegative integer")
+
+
+def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    check = commands.add_parser("check")
+    check.add_argument("--witness")
+    check.add_argument("--dump", action="store_true")
+    check.add_argument("--json", action="store_true")
+    check.add_argument("--max-work", type=work_limit, default=DEFAULT_MAX_WORK)
+    check.add_argument("files", nargs="+")
+    if allow_proofs:
+        verify = commands.add_parser("verify-proof")
+        verify.add_argument("--proof", required=True)
+        verify.add_argument("files", nargs="+")
+    args = parser.parse_args(argv)
+    try:
+        view = parse_view((file, read_text(file)) for file in args.files)
+        if args.command == "check":
+            witness = read_witness(
+                view, read_text(args.witness), args.witness
+            ) if args.witness else read_witness(view)
+            if args.json:
+                trace = {}
+                facts, violations = evaluator(view, witness, trace=trace, max_work=args.max_work)
+                result = check_json_output(view, witness, facts, violations, trace, args.dump)
+                status, lines = int(bool(violations)), [json_line(result)]
+            else:
+                status, lines = check_output(*evaluator(view, witness, max_work=args.max_work), args.dump)
+        else:
+            status, lines = verify_output(view, parse_proofs(read_text(args.proof), args.proof))
+    except KernelError as error:
+        status = 2
+        if args.command == "check" and args.json:
+            result = {"status": "error", "errors": [
+                {"code": error.code, "message": error.description()}
+            ], "violations": []}
+            if args.dump:
+                result["facts"] = []
+            lines = [json_line(result)]
+        else:
+            lines = error.lines()
+    for line in lines:
+        output(line)
+    return status
+
+
+if __name__ == "__main__":
+    raise SystemExit(cli())

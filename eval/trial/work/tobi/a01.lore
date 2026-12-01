@@ -1,0 +1,11 @@
+@contribution
+title: Corin's year at the Spire
+author: agent:tobi
+base: 7
+summary: Corin's year at the Spire
+
+@expect trunk
+active(corin_vell, 301).
+holder(clapper_of_ommer, corin_vell, 303).
+
+@artifact corin.md stance narration

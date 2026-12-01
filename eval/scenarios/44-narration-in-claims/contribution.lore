@@ -1,0 +1,11 @@
+@contribution
+title: A night in the Lantern Cellars
+author: agent:mira
+base: {HEAD}
+summary: A story told as fact about Corin Vell and the Ledger; its contribution records the story's assertions only as a claim set.
+
+@claims lantern_night in trunk standing unsettled
+read(corin_vell, tide_ledger, 298).
+told(corin_vell, ash_vell, s_stair, 299).
+
+@artifact stories/lantern-night.md stance narration

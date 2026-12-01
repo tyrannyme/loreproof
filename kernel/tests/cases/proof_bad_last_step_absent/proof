@@ -1,0 +1,4 @@
+proof a: knight(cy).
+  1: fact knight(cy).
+  2: absent exile(cy).
+qed.

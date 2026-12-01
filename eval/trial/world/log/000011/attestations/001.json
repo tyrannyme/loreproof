@@ -1,0 +1,36 @@
+{
+  "artifact": "attune.md",
+  "artifact_sha256": "5ea954fd514c2e192af84e6fde2ccf0d817ce276bc321827a29cd663d639c8f2",
+  "assurance": "attested",
+  "continuity": "trunk",
+  "entry": 11,
+  "head": 25,
+  "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical.",
+  "results": [
+    {
+      "fact": "attuned_by(pim_sluys,ysolde_vane,400).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "active(ysolde_vane,400).",
+      "note": "active(ysolde_vane,400). does not fit the vocabulary as a base fact",
+      "result": "uncovered",
+      "status_in_canon": "open"
+    },
+    {
+      "fact": "founded(house_vane,ysolde_vane,0).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    },
+    {
+      "fact": "took(sluicewarden,ysolde_vane,0).",
+      "note": "stated in canon",
+      "result": "covered",
+      "status_in_canon": "entailed"
+    }
+  ],
+  "reviewer": "reviewer:brann"
+}

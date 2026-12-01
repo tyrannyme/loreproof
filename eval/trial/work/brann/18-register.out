@@ -1,0 +1,6 @@
+attestation of entry 18, artifact register.md (in-world orm_register), by reviewer:brann, against trunk at head 25
+  exiled(sabeth_morrow,isle_orm,300).  covered    [stated in canon]
+  exiled(corin_vell,isle_orm,300).  covered    [stated in canon]
+  culprit(ev_burning,ilse_crane).  uncovered    [may hold or not depending on values canon leaves open]
+  happened(ev_burning,carillon_spire,301).  covered    [stated in canon]
+assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.

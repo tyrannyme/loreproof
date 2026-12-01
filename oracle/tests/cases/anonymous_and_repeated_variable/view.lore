@@ -1,0 +1,5 @@
+pred p(int,int). pred diagonal(int). pred any().
+p(1,2). p(2,2). p(2,3).
+diagonal(X) :- p(X,X).
+any() :- p(_,_).
+constraint duplicate(X) :- p(X,_).

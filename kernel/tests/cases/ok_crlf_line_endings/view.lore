@@ -1,0 +1,6 @@
+sort s.
+% a comment
+entity a : s.
+
+pred p(s).
+p(a). % trailing
