@@ -1,0 +1,9 @@
+sort person. entity a:person. entity z:person.
+same z = a.
+unknown ?u:time in [4,7].
+choice ?c:int in [1,2].
+choice ?person:person in {a}.
+pred sample(person,time). pred passes(person).
+sample(?person,?u+1).
+before(5,?u+1,?c+1).
+passes(X) :- sample(X,T), T >= 7.

@@ -1,0 +1,12 @@
+proof constants ok
+proof adjusted_domain ok
+proof reverse_domain ok
+proof same_symbol ok
+proof domain_overlap invalid step 1: a view fact may match the pattern
+proof identical_offset invalid step 1: a view fact may match the pattern
+proof distinct_symbols invalid step 1: a view fact may match the pattern
+proof bare_symbol invalid step 1: a view fact may match the pattern
+proof wildcard invalid step 1: a view fact may match the pattern
+proof bare_is_zero ok
+proof constant_match invalid step 1: a view fact may match the pattern
+proof reverse_overlap invalid step 1: a view fact may match the pattern

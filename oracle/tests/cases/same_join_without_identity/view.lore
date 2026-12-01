@@ -1,0 +1,5 @@
+sort person.
+entity alda:person. entity zerra:person.
+pred knight(person). pred exile(person).
+knight(alda). exile(zerra).
+constraint disallowed(X) :- knight(X), exile(X).

@@ -1,0 +1,4 @@
+status violations
+violation disallowed(alda)
+fact exile(alda)
+fact knight(alda)

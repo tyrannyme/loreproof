@@ -1,0 +1,3 @@
+proof selected: p(?c+1).
+1: fact p(?c+1).
+qed.

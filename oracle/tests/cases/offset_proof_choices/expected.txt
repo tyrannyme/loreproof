@@ -1,0 +1,2 @@
+choices ?c=1,?person=a
+proof selected ok

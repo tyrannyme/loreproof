@@ -1,0 +1,5 @@
+unknown ?u:int in [3,3].
+choice ?c:int in [1,2].
+pred q(int). pred r(int).
+q(?u-1). r(?c+1).
+unreachable skip(V) :- q(?c+1), r(V), not r(?u+1).

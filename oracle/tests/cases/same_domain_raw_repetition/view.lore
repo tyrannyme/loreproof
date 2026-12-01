@@ -1,0 +1,4 @@
+sort person.
+entity a:person. entity z:person.
+same a = z.
+unknown ?u:person in {a,z,z}.

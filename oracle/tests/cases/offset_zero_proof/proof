@@ -1,0 +1,3 @@
+proof zero: p(?u).
+1: fact p(?u+0).
+qed.

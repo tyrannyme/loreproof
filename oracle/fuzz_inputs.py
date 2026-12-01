@@ -15,6 +15,7 @@ class Input:
     line_ending: str = "\n"
     choices: tuple[str, ...] | None = None
     dump: bool = True
+    offset_boundary: bool = False
 
 
 def sample_view(rng, size, *, defects=True):
@@ -179,10 +180,63 @@ def sample_view(rng, size, *, defects=True):
                 ]))
     elif rng.random() < 0.25:
         lore.append("unreachable ignored() :- score(_).")
+    offset_boundary = False
+    named = chosen[0]
+    if rng.random() < 0.55:
+        person = chosen[0]
+        alias = f"z_{person}"
+        aliases = [alias]
+        lore.extend([f"entity {alias}:person.", f"same {alias} = {person}."])
+        if rng.random() < 0.7:
+            alias = f"zz_{person}"
+            lore.extend([f"entity {alias}:person.", f"same {alias} = {aliases[0]}."])
+            aliases.append(alias)
+        lore = [line.replace("{" + person + ",", "{" + person + "," + alias + ",")
+                if line.startswith(("unknown ?who:", "choice ?pick:")) else line for line in lore]
+        lore.extend([f"closed deny({rng.choice(aliases)},_).", f"edge({alias},{chosen[1]})."])
+        named = rng.choice(aliases)
+        assignments["?who"] = rng.choice(aliases)
+        if choice_values:
+            choice_values["?pick"] = rng.choice(aliases)
+
+    if rng.random() < 0.65:
+        offset = rng.randint(1, 5)
+        amount = f"?amount + {offset}"
+        other = f"?other_amount - {offset}"
+        lore.extend([
+            "pred adjusted(int,int).", f"adjusted({amount},{other}).",
+            f"before(?t - {offset},?end + {offset},?amount - {offset}).",
+            f"constraint offset_hit() :- adjusted({amount},_), not adjusted(_,{amount}).",
+            "pred signal(person,time,time).", "pred barred_time(person,time).", "pred shifted_safe(person,time).",
+            f"signal({named},?t-1,?end+1).", f"barred_time({chosen[0]},?t+1).", f"closed barred_time({named},_).",
+            f"before(?t-{offset},?end+{offset},0).",
+            f"shifted_safe(X,A) :- signal(X,A,B), not barred_time(X,A), A - B <= {2 * offset - 2}.",
+        ])
+        if choice_values:
+            lore.extend([
+                f"adjusted(?weight + {offset},?weight - {offset}).",
+                f"unreachable offset_skip() :- adjusted({amount},?weight - {offset}),"
+                f" not adjusted(_,?weight + {offset}), ?weight = {high}.",
+            ])
+        if rng.random() < 0.12:
+            offset_boundary = True
+            top = rng.random() < 0.5
+            start = MAX_INT - 1 if top else MIN_INT
+            end = start + 1
+            direction = "+" if top else "-"
+            symbol = "choice" if choice_values and rng.random() < 0.5 else "unknown"
+            (choice_values if symbol == "choice" else assignments)["?limit"] = rng.randint(start, end)
+            lore.extend([f"{symbol} ?limit:int in [{start},{end}].", "pred bound(int)."])
+            lore.append(rng.choice([
+                f"bound(?limit {direction} 1).",
+                f"constraint bound_hit() :- bound(?limit {direction} 1).",
+                f"unreachable bound_skip() :- not bound(?limit {direction} 1).",
+            ]))
+
     choice_file = choice_values.copy() if choice_values and rng.random() < 0.4 else None
     extra_choices = []
     defect = None
-    if defects and rng.random() < 0.14:
+    if defects and not offset_boundary and rng.random() < 0.14:
         defects_to_sample = [
             ("parse", ["pred broken(int).", "broken(1)"]),
             ("parse", ["unknown ?broken:person in {}."]),
@@ -216,6 +270,11 @@ def sample_view(rng, size, *, defects=True):
             ("name", ["unreachable path() :- path(_,_)."]),
             ("type", ["unreachable broken() :- score(p0)."]),
             ("unsafe", ["unreachable broken(X) :- not deny(X,_)."]),
+            ("name", ["same p0 = no_such_entity."]),
+            ("type", ["same p0 = l0."]),
+            ("type", ["deny(?who + 1,l0)."]),
+            ("parse", ["unknown ?bad:int in [?amount + 1,2]."]),
+            ("parse", ["score(?amount + -1)."]),
         ]
         if choice_values:
             defects_to_sample.extend([
@@ -265,4 +324,4 @@ def sample_view(rng, size, *, defects=True):
     line_ending = "\r\n" if rng.random() < 0.1 else "\n"
     return Input(tuple(lore), tuple(witness), defect=defect, missing_view=defect == "io",
                  line_ending=line_ending, choices=None if choices is None else tuple(choices),
-                 dump=choices is not None or not choice_values)
+                 dump=choices is not None or not choice_values, offset_boundary=offset_boundary)

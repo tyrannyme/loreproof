@@ -1,0 +1,4 @@
+proof selected: passes(z).
+1: fact sample(?person,?u+1).
+2: derive passes(a) with X=z, T=?u+1 from 1 using before(5,?u+1,?c+1).
+qed.

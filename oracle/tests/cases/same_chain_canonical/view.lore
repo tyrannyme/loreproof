@@ -1,0 +1,10 @@
+same z = b.
+same b = a0.
+same a0 = a0.
+sort person.
+entity a0:person. entity a_:person. entity b:person. entity z:person.
+pred name(person). pred ordered(person).
+name(z). name(a_). name(b).
+ordered(b) :- name(z), b < a_.
+constraint order_changed(X) :- name(X), X > z.
+constraint no_strict_order() :- b < z.

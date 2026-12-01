@@ -1,0 +1,6 @@
+unknown ?u:int in [1,2].
+unknown ?v:int in [4,5].
+pred shifted(int). pred fixed(int). pred none().
+shifted(?u+2). fixed(0). none() :- not shifted(2).
+closed shifted(_). closed fixed(_).
+pred unshifted(int). unshifted(?u). closed unshifted(_).

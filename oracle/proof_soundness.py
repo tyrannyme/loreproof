@@ -12,9 +12,9 @@ from fuzz import shrink, source
 from fuzz_inputs import Input
 from proof_candidates import claim_text, proof_text, trace_proof
 from ref_lpk import (
-    Atom, Claim, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, check_output, cli,
-    evaluate, instantiate, is_unknown, parse_proofs, parse_view, read_assignment, read_witness,
-    specialize_view, substitute_proof,
+    Atom, Claim, KernelError, MAX_INT, MIN_INT, NUMERIC, Offset, canonical, check_output, cli,
+    evaluate, instantiate, is_unknown, map_proof, parse_proofs, parse_view, read_assignment, read_witness,
+    specialize_view, substitute_proof, symbol_name,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -28,6 +28,7 @@ class Trial:
     additions: tuple[str, ...] = ()
     randomize_extension: bool = True
     restricted: dict | None = None
+    features_15: bool = False
 
 
 def atom(name, *args):
@@ -71,7 +72,12 @@ def check_lines(view, witness):
 
 
 def missing_goal(witness, proof, lines):
-    goal = Claim(instantiate(proof.goal.atom, witness), proof.goal.violation)
+    try:
+        goal = Claim(instantiate(proof.goal.atom, witness), proof.goal.violation)
+    except KernelError as error:
+        if error.code != "overflow":
+            raise
+        return True
     target = ("violation " if goal.violation else "fact ") + canonical(goal.atom)
     return target not in lines
 
@@ -83,13 +89,18 @@ def eligible_check(lines):
 
 
 def extension_allowed(view, fact, absent_patterns):
+    def amount(term):
+        return term.amount if isinstance(term, Offset) else 0
+
     def compatible(left, right):
-        if right == "_" or (is_unknown(left) and is_unknown(right)):
+        if right == "_":
             return True
+        if is_unknown(left) and is_unknown(right):
+            return symbol_name(left) != symbol_name(right) or amount(left) == amount(right)
         if is_unknown(left):
-            return view.domains[left].contains(right)
+            left, right = right, left
         if is_unknown(right):
-            return view.domains[right].contains(left)
+            return view.domains[symbol_name(right)].contains(left - amount(right) if isinstance(left, int) else left)
         return left == right
 
     return not any(
@@ -112,6 +123,8 @@ def random_additions(view, patterns, choices, rng):
             options.extend(term for term, domain in view.domains.items() if domain.kind == kind
                            and (kind not in NUMERIC or all(MIN_INT + 10 < value < MAX_INT - 10
                                                            for value in domain.values)))
+            if kind in NUMERIC:
+                options.extend(Offset(term, rng.choice((-2, -1, 1, 2))) for term in tuple(options) if is_unknown(term))
             if not options:
                 break
             args.append(rng.choice(options))
@@ -266,6 +279,88 @@ def restricted_trial(rng, number):
     return Trial(lore, atom("hit"), restricted={"?n": chosen})
 
 
+def offset_trial(rng, number):
+    family = number % 8
+    low = rng.randint(-10, 10)
+    delta = rng.randint(1, 6)
+    wide = family == 0 and rng.random() < 0.25
+    if wide:
+        low = rng.choice((MIN_INT, MAX_INT - 1))
+        delta = -delta if low > 0 else delta
+    shifted = f"?u{delta:+d}"
+    common = (
+        "sort s.", "entity a:s.", "entity b:s.", "entity z:s.", "entity zz:s.",
+        "same zz = z.", "same a = z.", "unknown ?who:s in {zz,a}.",
+        "choice ?other:s in {z,b,zz}.", "pred keep(s).", "keep(?who).", "keep(?other).",
+        "pred result(s).",
+    )
+
+    def trial(lore, proof, *, additions=(), restricted=None):
+        return Trial((*common, *lore), atom("result", "zz"), (
+            "proof generated: result(zz).", *proof, "qed.",
+        ), additions=additions, restricted=restricted, features_15=True)
+
+    if family in (0, 1, 2, 3):
+        lore = (f"unknown ?u:int in [{low},{low + 1}].", "pred sample(s,int).", "closed sample(z,_).")
+        if family == 0:
+            # Equal symbol, distinct offsets. One boundary witness can overflow
+            # while applying the bare check to an extension with another offset.
+            source_term, absent_term = shifted, f"?u{2 * delta:+d}"
+            added_term = "?u+1" if delta < 0 else "?u-1"
+        elif family == 1:
+            source_term, absent_term = shifted, str(low + delta - 1)
+            added_term = f"?u{delta + 2:+d}"
+        elif family == 2:
+            source_term, absent_term = str(low + delta + 2), shifted
+            added_term = f"?u{delta + 3:+d}"
+        else:
+            source_term, absent_term = str(low + delta), str(low + delta + 1)
+            added_term = str(low + delta + 2)
+        if absent_term.startswith("?"):
+            # To place a symbolic offset in a rule's negation, lift its
+            # variable from a separate positive atom.
+            lore += ("pred query(int).", f"query({absent_term}).",
+                     "result(a) :- keep(_), query(V), not sample(zz,V).")
+            proof = ("1: fact keep(?who).", f"2: fact query({absent_term}).", f"3: absent sample(a,{absent_term}).",
+                     f"4: derive result(z) with V={absent_term} from 1,2,3.")
+        else:
+            lore += (f"result(z) :- keep(_), not sample(a,{absent_term}).",)
+            proof = ("1: fact keep(?who).", f"2: absent sample(zz,{absent_term}).", "3: derive result(a) from 1,2.")
+        if family == 3:
+            lore += ("pred extra(int).", f"extra({shifted}).")
+        return trial((*lore, f"sample(zz,{source_term})."), proof, additions=(f"sample(z,{added_term}).",))
+
+    if family == 4:
+        lore = (f"unknown ?u:int in [{low},{low + 2}].", "pred pair(int,int).", f"pair(?u,{shifted}).",
+                f"result(zz) :- pair(X,Y), Y - X = {delta}.")
+        proof = (f"1: fact pair(?u,{shifted}).", f"2: derive result(a) with X=?u,Y={shifted} from 1.")
+        return trial(lore, proof)
+
+    if family == 5:
+        gap = rng.randint(0, 2)
+        diff = delta + gap + 1
+        before = f"before({shifted},?v-1,{gap})"
+        lore = (f"unknown ?u:time in [{low},{low + 2}].", f"choice ?v:time in [{low + diff - 1},{low + diff + 1}].",
+                "pred pair(time,time).", "pair(?u,?v).", before + ".",
+                f"result(zz) :- pair(X,Y), Y - X >= {diff}.")
+        proof = ("1: fact pair(?u,?v).", f"2: derive result(z) with X=?u,Y=?v from 1 using {before}.")
+        return trial(lore, proof)
+
+    if family == 6:
+        bound = low + delta + 1
+        before = f"before({shifted},{bound},0)"
+        lore = (f"unknown ?u:time in [{low},{low + 2}].", "pred point(time).", "point(?u).", before + ".",
+                f"result(a) :- point(X), X <= {low + 1}.")
+        proof = ("1: fact point(?u).", f"2: derive result(zz) with X=?u from 1 using {before}.")
+        return trial(lore, proof)
+
+    before = f"before({low},?u+1,?gap+{delta})"
+    lore = (f"unknown ?u:time in [{low},{low + 3}].", "choice ?gap:int in [0,1].", "pred point(time).",
+            "point(?u+1).", before + ".", f"result(z) :- point(X), X >= {low + 1 + delta}.")
+    proof = ("1: fact point(?u+1).", f"2: derive result(zz) with X=?u+1 from 1 using {before}.")
+    return trial(lore, proof, restricted={"?other": "zz", "?gap": 1})
+
+
 def verify_files(directory, lore, proof, choices):
     files = {"view.lore": lore, "proof": proof}
     args = ["verify-proof", "--proof", str(directory / "proof")]
@@ -282,7 +377,8 @@ def verify_files(directory, lore, proof, choices):
 def evaluate_trial(trial, rng, totals, directory):
     view = parse_view([("view.lore", source(trial.lore))])
     restricted = trial.restricted is not None
-    proof_choices = trial.restricted if restricted else {}
+    choice_lines = assignment_lines(trial.restricted) if restricted else None
+    proof_choices = read_assignment(view.choices, source(choice_lines), "choices", aliases=view.aliases) if restricted else {}
     assignments = (proof_choices,) if restricted else assignment_product(view.choices)
     completions = list(product(assignment_product(view.unknowns), assignments))
     lift_view = specialize_view(view, proof_choices) if restricted else view
@@ -301,11 +397,12 @@ def evaluate_trial(trial, rng, totals, directory):
     if proof_lines is None:
         raise RuntimeError(f"no certificate for {claim_text(trial.target)} in {trial.lore}")
     [proof] = parse_proofs(source(proof_lines), "proof")
-    choice_lines = assignment_lines(proof_choices) if restricted else None
+    proof = map_proof(proof, view.canonical_term)
     verdict, lines = verify_files(directory, trial.lore, proof_lines, choice_lines)
     if verdict:
         raise RuntimeError(f"soundness generator produced an invalid certificate: {lines}")
     totals["certificates"] += 1
+    totals["features_15"] += trial.features_15
     totals["restricted"] += restricted
     patterns = [instantiate(step.claim.atom, proof_choices) for step in proof.steps if step.kind == "absent"]
     generated = random_additions(view, patterns, proof_choices, rng) if trial.randomize_extension else ()
@@ -347,8 +444,9 @@ def reduce_failure(case, additions, deadline, *, restricted, directory):
         try:
             view = parse_view([("view.lore", source(candidate.lore))])
             witness = read_witness(view, source(candidate.witness))
-            choices = read_assignment(view.choices, source(candidate.choices), "choices")
+            choices = read_assignment(view.choices, source(candidate.choices), "choices", aliases=view.aliases)
             [proof] = parse_proofs(source(candidate.proof), "proof")
+            proof = map_proof(proof, view.canonical_term)
             if verify_files(directory, candidate.lore, candidate.proof, candidate.choices if restricted else None)[0]:
                 return None
             if extra:
@@ -399,17 +497,19 @@ def main():
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--cases", type=int, default=6000, help="random views")
     parser.add_argument("--restricted-cases", type=int, default=3000, help="views checked with verify-proof --choices")
+    parser.add_argument("--offset-cases", type=int, default=6000, help="views with both aliases and offsets")
     parser.add_argument("--time-limit", type=float, default=120, help="seconds")
     parser.add_argument("--include-overflow-probes", action="store_true")
     parser.add_argument("--save-to", type=Path, default=HERE / "soundness-counterexamples")
     args = parser.parse_args()
-    if args.cases < 0 or args.restricted_cases < 0 or args.time_limit <= 0:
+    if min(args.cases, args.restricted_cases, args.offset_cases) < 0 or args.time_limit <= 0:
         parser.error("cases must be nonnegative and time limit must be positive")
     deadline = time.monotonic() + args.time_limit
     rng = Random(args.seed)
-    totals = dict(certificates=0, restricted=0, restricted_checks=0, completions=0, original_checks=0,
+    totals = dict(certificates=0, features_15=0, restricted=0, restricted_checks=0, completions=0, original_checks=0,
                   extension_checks=0, original_errors=0, extension_errors=0, vacuous=0, failures=0)
-    trials = chain((restricted_trial(rng, index) for index in range(args.restricted_cases)),
+    trials = chain((offset_trial(rng, index) for index in range(args.offset_cases)),
+                   (restricted_trial(rng, index) for index in range(args.restricted_cases)),
                    (random_trial(rng, index) for index in range(args.cases)))
     if args.include_overflow_probes:
         trials = chain(overflow_trials(), trials)
@@ -429,14 +529,16 @@ def main():
                                              restricted=restricted, directory=directory)
                     save_failure(args.save_to, kind, *reduced)
     print(
-        f"{totals['certificates']} certificates ({totals['restricted']} verified with --choices, "
+        f"{totals['certificates']} certificates ({totals['features_15']} with aliases and offsets, "
+        f"{totals['restricted']} verified with --choices, "
         f"{totals['restricted_checks']} eligible restricted witness checks), "
         f"{totals['completions']} witness/choice pairs enumerated, "
         f"{totals['original_checks']} original and {totals['extension_checks']} extended checks met §4.5, "
         f"{totals['original_errors']} original and {totals['extension_errors']} extended check errors excluded, "
         f"{totals['vacuous']} certificates with no eligible check, {totals['failures']} counterexamples"
     )
-    return int(bool(totals["failures"]))
+    requested = args.cases + args.restricted_cases + args.offset_cases + 2 * args.include_overflow_probes
+    return int(bool(totals["failures"]) or totals["certificates"] != requested)
 
 
 if __name__ == "__main__":

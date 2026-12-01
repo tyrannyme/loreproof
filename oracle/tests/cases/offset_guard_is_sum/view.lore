@@ -1,0 +1,3 @@
+unknown ?u:int in [1,2]. pred p().
+p().
+constraint sum_guard() :- p(), ?u+1-1 = ?u.

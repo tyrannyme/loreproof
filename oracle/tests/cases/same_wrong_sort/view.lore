@@ -1,0 +1,3 @@
+sort person. sort place.
+entity a:person. entity b:place.
+same a = b.

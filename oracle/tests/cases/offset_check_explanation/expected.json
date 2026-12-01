@@ -1,0 +1,16 @@
+{
+  "status": "violations",
+  "choices": {"?c": "7"},
+  "errors": [],
+  "violations": [{
+    "constraint": "mismatch", "args": ["a"], "atom": "mismatch(a)",
+    "witness_dependent": true, "choice_dependent": true, "open_absences": [],
+    "why": {
+      "kind": "constraint", "atom": "mismatch(a)", "binding": {"X": "a"},
+      "body": [
+        {"kind": "fact", "atom": "quantity(a,7)", "sources": ["quantity(a,?u+5)"]},
+        {"kind": "absent", "pattern": "missing(a,8)", "closed": true}
+      ]
+    }
+  }]
+}

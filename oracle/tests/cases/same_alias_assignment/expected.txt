@@ -1,0 +1,4 @@
+status unreachable
+choices ?c=a
+unreachable skipped(a)
+fact picked(a,a)

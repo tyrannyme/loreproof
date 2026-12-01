@@ -1,0 +1,6 @@
+unknown ?a:time in [1,4].
+unknown ?b:time in [3,8].
+pred times(time,time). pred ordered().
+times(?a,?b).
+before(?a+2,?b-1,1).
+ordered() :- times(A,B), A + 4 <= B.

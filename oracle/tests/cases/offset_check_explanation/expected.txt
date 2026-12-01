@@ -1,0 +1,5 @@
+status violations
+choices ?c=7
+violation mismatch(a)
+fact missing(a,5)
+fact quantity(a,7)

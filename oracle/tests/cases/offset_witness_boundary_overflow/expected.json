@@ -1,0 +1,5 @@
+{
+  "status": "error",
+  "errors": [{"code": "overflow", "message": "view.lore:3: offset ?n+1 outside signed 64-bit range"}],
+  "violations": []
+}

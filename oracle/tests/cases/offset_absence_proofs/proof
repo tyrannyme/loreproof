@@ -1,0 +1,48 @@
+proof constants: fixed(0).
+1: absent fixed(1).
+2: fact fixed(0).
+qed.
+proof adjusted_domain: none().
+1: absent shifted(2).
+2: derive none() from 1.
+qed.
+proof reverse_domain: fixed(0).
+1: absent fixed(?u-3).
+2: fact fixed(0).
+qed.
+proof same_symbol: fixed(0).
+1: absent shifted(?u+1).
+2: fact fixed(0).
+qed.
+proof domain_overlap: fixed(0).
+1: absent shifted(3).
+2: fact fixed(0).
+qed.
+proof identical_offset: fixed(0).
+1: absent shifted(?u+02).
+2: fact fixed(0).
+qed.
+proof distinct_symbols: fixed(0).
+1: absent shifted(?v+9).
+2: fact fixed(0).
+qed.
+proof bare_symbol: fixed(0).
+1: absent shifted(?v).
+2: fact fixed(0).
+qed.
+proof wildcard: fixed(0).
+1: absent shifted(_).
+2: fact fixed(0).
+qed.
+proof bare_is_zero: fixed(0).
+1: absent unshifted(?u+2).
+2: fact fixed(0).
+qed.
+proof constant_match: fixed(0).
+1: absent fixed(0).
+2: fact fixed(0).
+qed.
+proof reverse_overlap: fixed(0).
+1: absent fixed(?u-1).
+2: fact fixed(0).
+qed.

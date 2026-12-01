@@ -1,0 +1,3 @@
+unknown ?n:int in [-9223372036854775808,-9223372036854775808].
+pred p(int).
+unreachable ignored() :- not p(?n-1).

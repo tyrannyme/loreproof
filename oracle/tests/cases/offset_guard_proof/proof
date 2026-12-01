@@ -1,0 +1,7 @@
+proof certain: q(?u + 002).
+1: fact p(?u+2, ?u-003).
+2: derive q(?u+2) with X=?u+2, Y=?u-3 from 1.
+qed.
+proof wrong_term: p(?u+2,?u-2).
+1: fact p(?u+2,?u-2).
+qed.
