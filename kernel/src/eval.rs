@@ -1,6 +1,6 @@
 //! Semi-naive bottom-up evaluation of the ground program, stratum by stratum (spec 3.2), within a work budget
 //! (spec 5.2), recording for each derived fact the rule and body facts that first derived it.
-use crate::check::{sum, RAtom, RLit, Rule, Val, View, T};
+use crate::check::{sum, RAtom, RLit, Rule, Val, View, ON_CHOICE, T};
 use crate::witness::{ground_atom, ground_rule};
 use crate::Error;
 use std::collections::HashMap;
@@ -46,15 +46,17 @@ pub(crate) struct Rel {
     n: u32,
     data: Vec<Val>,
     idx: Vec<Index>,
-    /// Derived rows: start in `pool` of [rule, body row...]. Base rows: whether a fact without symbols gave it.
+    /// Derived rows: start in `pool` of [rule, body row...]. Base rows: whether a fact without symbols gave it, and
+    /// the facts with unknowns or choices that gave it, as indices into `View::facts`.
     why: Vec<u32>,
     pool: Vec<u32>,
     literal: Vec<bool>,
+    sources: HashMap<u32, Vec<usize>>,
 }
 
 impl Rel {
     fn new(arity: usize) -> Rel {
-        let mut r = Rel { arity, n: 0, data: vec![], idx: vec![], why: vec![], pool: vec![], literal: vec![] };
+        let mut r = Rel { arity, n: 0, data: vec![], idx: vec![], why: vec![], pool: vec![], literal: vec![], sources: HashMap::new() };
         r.index((0..arity).collect());
         r
     }
@@ -289,7 +291,7 @@ impl Run<'_> {
     }
 }
 
-/// The perfect model of a view under a witness.
+/// The perfect model of a view under a witness and a choice assignment.
 pub struct Model<'v> {
     /// The view.
     pub view: &'v View,
@@ -298,29 +300,96 @@ pub struct Model<'v> {
     /// The view's rules and constraints with those values applied.
     pub(crate) rules: Vec<Rule>,
     pub(crate) rels: Vec<Rel>,
-    /// For a base row given by facts with unknowns or choices: those facts, as indices into `View::facts`.
-    pub(crate) sources: HashMap<(usize, u32), Vec<usize>>,
 }
 
 /// Computes the model of a well-formed view under a value for each unknown and choice, examining at most `work`
-/// candidate bindings; `work` is decreased by the number examined.
+/// candidate bindings; `work` is decreased by the number examined. Everything is evaluated afresh.
 pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Model<'v>, Error> {
-    let rules: Vec<Rule> = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
-    let mut rels: Vec<Rel> = view.preds.iter().map(|p| Rel::new(p.cols.len())).collect();
-    let mut sources: HashMap<(usize, u32), Vec<usize>> = HashMap::new();
+    let rules = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
+    let mut m = Model { view, rules, rels: view.preds.iter().map(|p| Rel::new(p.cols.len())).collect(), vals };
+    compute(view, &m.rules, &mut m.rels, &m.vals, &vec![true; view.preds.len()], work)?;
+    Ok(m)
+}
+
+/// The predicates, constraints and `unreachable` statements that a choice can affect (spec 3.5), by predicate index.
+pub fn affected(view: &View) -> Vec<bool> {
+    // A predicate is affected when one of its facts holds a choice, or a rule for it reads an affected predicate,
+    // positively or negatively; a constraint or `unreachable` statement also when its body mentions a choice (no rule
+    // can, spec 2.4). Strata come after those they read, and within one every head reads every other, so one pass in
+    // stratum order, marking a whole stratum at once, reaches the fixpoint.
+    let mut a = vec![false; view.preds.len()];
+    for f in &view.facts {
+        a[f.pred] |= view.bits(&f.args) & ON_CHOICE != 0;
+    }
+    for stratum in &view.strata {
+        let hit = stratum.iter().flat_map(|&ri| &view.rules[ri].body).any(|l| match l {
+            RLit::Pos(x) | RLit::Neg(x) => a[x.pred] || view.bits(&x.args) & ON_CHOICE != 0,
+            RLit::Guard(x, _, y, _) => view.bits(x.iter().chain(y).map(|t| &t.1)) & ON_CHOICE != 0,
+        });
+        for &ri in stratum {
+            a[view.rules[ri].head.pred] |= hit;
+        }
+    }
+    a
+}
+
+/// The model under `vals`, reusing from `prev` the predicates that `affected` (from `affected(view)`) leaves unmarked
+/// and computing only the marked ones afresh. `prev` must come from this function, for the same view, witness and
+/// `affected`; without it, the unmarked predicates are computed first.
+//
+// Why this gives the model of `evaluate`: by induction over the strata, an unmarked predicate has the same facts under
+// every choice assignment, since its facts hold no choice and its rules read only unmarked predicates. So computing it
+// once computes it for every assignment; and as unmarked strata read only unmarked predicates, computing them before
+// the marked strata, which then follow in their own order, keeps a valid stratum order. Rows, their order and their
+// recorded derivations depend only on what a stratum reads, so they match too. An error in an unmarked stratum would
+// arise under every assignment, and arises at the first; only the work counted differs (spec 5.2).
+pub fn reevaluate<'v>(
+    view: &'v View,
+    prev: Option<Model<'v>>,
+    vals: Vec<Val>,
+    affected: &[bool],
+    work: &mut u64,
+) -> Result<Model<'v>, Error> {
+    let mut m = match prev {
+        Some(m) => m,
+        None => {
+            let rules = view.rules.iter().map(|r| ground_rule(r, &vals)).collect();
+            let rels = view.preds.iter().map(|p| Rel::new(p.cols.len())).collect();
+            let mut m = Model { view, rules, rels, vals: vals.clone() };
+            let fixed: Vec<bool> = affected.iter().map(|a| !a).collect();
+            compute(view, &m.rules, &mut m.rels, &m.vals, &fixed, work)?;
+            m
+        }
+    };
+    for (i, r) in view.rules.iter().enumerate().filter(|(_, r)| affected[r.head.pred]) {
+        m.rules[i] = ground_rule(r, &vals);
+    }
+    for (p, rel) in m.rels.iter_mut().enumerate().filter(|(p, _)| affected[*p]) {
+        *rel = Rel::new(view.preds[p].cols.len());
+    }
+    m.vals = vals;
+    compute(view, &m.rules, &mut m.rels, &m.vals, affected, work)?;
+    Ok(m)
+}
+
+/// Adds the facts of the predicates that `part` marks, then evaluates in order the strata whose heads it marks. Every
+/// predicate that those strata read and `part` does not mark must already be complete in `rels`.
+fn compute(view: &View, rules: &[Rule], rels: &mut [Rel], vals: &[Val], part: &[bool], work: &mut u64) -> Result<(), Error> {
     // Facts without symbols go first, so that a row's `literal` flag records whether one of them gives it.
     for literal in [true, false] {
-        for (i, f) in view.facts.iter().enumerate().filter(|(_, f)| literal != f.args.iter().any(|t| matches!(t, T::Sym(_)))) {
+        let facts = view.facts.iter().enumerate().filter(|(_, f)| part[f.pred] && literal != f.args.iter().any(|t| matches!(t, T::Sym(_))));
+        for (i, f) in facts {
             let rel = &mut rels[f.pred];
-            let t: Vec<Val> = ground_atom(f, &vals).args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
+            let t: Vec<Val> = ground_atom(f, vals).args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!() }).collect();
             let r = rel.insert(&t).inspect(|_| rel.literal.push(literal)).or_else(|| rel.find(&t)).expect("inserted");
             if !literal {
-                sources.entry((f.pred, r)).or_default().push(i);
+                rel.sources.entry(r).or_default().push(i);
             }
         }
     }
     let mut recursive = vec![false; rels.len()];
-    for stratum in &view.strata {
+    // The rules of a stratum share their head's component, so the first one's head says whether `part` marks them all.
+    for stratum in view.strata.iter().filter(|s| part[rules[s[0]].head.pred]) {
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = true);
         // The first round runs each rule once, its first positive atom as delta, over all facts. Later rounds see only
         // new facts as delta, which only predicates of this stratum get: one plan per atom of such a predicate.
@@ -328,7 +397,7 @@ pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Mo
         for &ri in stratum {
             let pos: Vec<usize> = rules[ri].body.iter().filter_map(|l| if let RLit::Pos(a) = l { Some(a.pred) } else { None }).collect();
             for d in (0..pos.len().max(1)).filter(|&d| d == 0 || recursive[pos[d]]) {
-                plans.push((ri, d, plan(&rules[ri], d, &mut rels)));
+                plans.push((ri, d, plan(&rules[ri], d, rels)));
             }
         }
         let mut ds = vec![0u32; rels.len()];
@@ -351,7 +420,7 @@ pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Mo
                 }
                 let (rule, n) = (&rules[*ri], p.scans.len());
                 let mut run = Run {
-                    rels: &rels,
+                    rels,
                     rule,
                     plan: p,
                     ranges,
@@ -383,7 +452,7 @@ pub fn evaluate<'v>(view: &'v View, vals: Vec<Val>, work: &mut u64) -> Result<Mo
         }
         stratum.iter().for_each(|&ri| recursive[rules[ri].head.pred] = false);
     }
-    Ok(Model { view, vals, rules, rels, sources })
+    Ok(())
 }
 
 fn npos(r: &Rule) -> usize {
@@ -419,6 +488,10 @@ impl Model<'_> {
             .collect();
         out.sort();
         out
+    }
+    /// For a base row given by facts with unknowns or choices: those facts, as indices into `View::facts`.
+    pub(crate) fn sources(&self, pred: usize, row: u32) -> &[usize] {
+        self.rels[pred].sources.get(&row).map_or(&[], Vec::as_slice)
     }
     /// The predicate and row of the ground atom `pred(args)`, given as canonical texts, if it holds.
     pub fn lookup(&self, pred: &str, args: &[&str]) -> Option<(usize, u32)> {

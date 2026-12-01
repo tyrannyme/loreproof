@@ -1,0 +1,2 @@
+status consistent
+choices ?ferry=1,?hour=2

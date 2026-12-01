@@ -57,13 +57,16 @@ pub struct Rule {
     pub stmt: Option<usize>,
 }
 
-/// A predicate or constraint. A constraint's columns are the types of its head variables; `guarded` is recorded only.
+/// A predicate, constraint or `unreachable` statement. `constraint` is set for both of the latter, which share their
+/// form and namespace (spec 2.3), and `unreachable` for the last only. A constraint's columns are the types of its head
+/// variables; `guarded` is recorded only.
 #[derive(Clone, Debug)]
 pub struct Pred {
     pub name: String,
     pub cols: Vec<Ty>,
     pub derived: bool,
     pub constraint: bool,
+    pub unreachable: bool,
     pub guarded: bool,
 }
 
@@ -443,7 +446,7 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
                 }
                 let cols = tys.iter().map(|t| v.ty(t)).collect::<Option<Vec<_>>>();
                 let cols = cols.map_or_else(|| fail("name", &l.at, format!("undeclared sort in {n}")), Ok)?;
-                v.add_pred(Pred { name: n.clone(), cols, derived: false, constraint: false, guarded: *guarded });
+                v.add_pred(Pred { name: n.clone(), cols, derived: false, constraint: false, unreachable: false, guarded: *guarded });
                 decl.push(&l.stmt);
             }
             Stmt::Entity(n, s) => match v.ty(s) {
@@ -492,11 +495,12 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
                 v.syms.push(Symbol { name: u.clone(), ty, dom, kind: *kind });
                 udecl.push(&l.stmt);
             }
-            Stmt::Constraint(n, ..) => {
+            Stmt::Constraint(n, ..) | Stmt::Unreachable(n, ..) => {
                 if user(i, n) || v.pred(n).is_some() {
-                    return fail("name", &l.at, format!("constraint name {n} is already taken"));
+                    return fail("name", &l.at, format!("constraint or unreachable name {n} is already taken"));
                 }
-                v.add_pred(Pred { name: n.clone(), cols: vec![], derived: true, constraint: true, guarded: false });
+                let unreachable = matches!(l.stmt, Stmt::Unreachable(..));
+                v.add_pred(Pred { name: n.clone(), cols: vec![], derived: true, constraint: true, unreachable, guarded: false });
             }
             _ => {}
         }
@@ -523,7 +527,7 @@ pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
                 }
             }
             Stmt::Rule(h, b) => v.rules.push(v.rule(Some(h), None, b, &l.at, stmt)?),
-            Stmt::Constraint(n, vs, b) => {
+            Stmt::Constraint(n, vs, b) | Stmt::Unreachable(n, vs, b) => {
                 if let Some(x) = vs.iter().enumerate().find_map(|(i, x)| vs[..i].contains(x).then_some(x)) {
                     return fail("type", &l.at, format!("variable {x} is repeated in the head of {n}"));
                 }

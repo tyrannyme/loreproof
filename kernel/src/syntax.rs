@@ -3,8 +3,8 @@ use crate::Error;
 use std::fmt::{self, Display, Formatter};
 
 /// Words that may not be used as names (spec 2.1).
-const RESERVED: &str = "sort pred entity unknown choice closed constraint not in int time guarded sealed undecided \
-    unknowable proof fact absent derive with from using violation qed";
+const RESERVED: &str = "sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed \
+    undecided unknowable proof fact absent derive with from using violation qed";
 
 fn reserved(w: &str) -> bool {
     RESERVED.split_whitespace().any(|r| r == w)
@@ -118,6 +118,8 @@ pub enum Stmt {
     Rule(Atom, Vec<Lit>),
     /// `constraint c(V1, ..., Vm) :- body.`: name, head variables, body.
     Constraint(String, Vec<String>, Vec<Lit>),
+    /// `unreachable u(V1, ..., Vm) :- body.`: name, head variables, body (spec 2.3, 3.5).
+    Unreachable(String, Vec<String>, Vec<Lit>),
     /// `closed p(a1, ..., an).`
     Closed(Atom),
 }
@@ -188,6 +190,7 @@ impl Display for Stmt {
             Stmt::Fact(a) => write!(f, "{a}."),
             Stmt::Rule(h, b) => write!(f, "{h} :- {}.", join(b, ", ")),
             Stmt::Constraint(c, vs, b) => write!(f, "constraint {c}({}) :- {}.", vs.join(","), join(b, ", ")),
+            Stmt::Unreachable(u, vs, b) => write!(f, "unreachable {u}({}) :- {}.", vs.join(","), join(b, ", ")),
             Stmt::Closed(a) => write!(f, "closed {a}."),
         }
     }
@@ -486,11 +489,18 @@ impl<'a> P<'a> {
             Stmt::Symbol(u, ty, dom, if choice { Kind::Choice } else { Kind::Unknown(marking) })
         } else if self.eat("closed") {
             Stmt::Closed(self.atom()?)
-        } else if self.eat("constraint") {
+        } else if self.is("constraint") || self.is("unreachable") {
+            let constraint = self.is("constraint");
+            self.bump();
             let n = self.name()?;
             let vars = self.parens(|p| p.take(K::Var, "a variable"))?;
             self.expect(":-")?;
-            Stmt::Constraint(n, vars, self.list(|p| p.lit())?)
+            let body = self.list(|p| p.lit())?;
+            if constraint {
+                Stmt::Constraint(n, vars, body)
+            } else {
+                Stmt::Unreachable(n, vars, body)
+            }
         } else {
             let a = self.atom()?;
             if self.eat(":-") {
@@ -527,7 +537,7 @@ fn shape(s: &Stmt) -> Option<&'static str> {
         Stmt::Rule(h, b) if !terms_ok(h, true, false, false) || !body_ok(b, false) => {
             Some("rules may not contain unknowns or choices, and rule heads may not contain _")
         }
-        Stmt::Constraint(_, _, b) if !body_ok(b, true) => Some("bad term in constraint body"),
+        Stmt::Constraint(_, _, b) | Stmt::Unreachable(_, _, b) if !body_ok(b, true) => Some("bad term in constraint body"),
         _ => None,
     }
 }
@@ -737,7 +747,7 @@ mod tests {
                    q ( X ) :- p ( X , N ) , not p ( X , 0 ) , -2 + N - 1 < 3 , X != a .\n\
                    constraint c ( X , N ) :- p ( X , N ) , N >= ?u , ?e = X . pred z ( ) . z ( ) .\n\
                    choice ?c : time in [ 01 , 2 ] . choice ?d : s in { a } . unknown ?v : int in [ 0 , 0 ] undecided .\n\
-                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) .";
+                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) . unreachable u ( X ) :- p ( X , ?c ) , ?c > 1 .";
         let want = [
             "sort s.",
             "pred p(s,int) guarded.",
@@ -756,6 +766,7 @@ mod tests {
             "unknown ?v : int in [0,0] undecided.",
             "unknown ?w : s in {a} unknowable.",
             "p(?d,?c).",
+            "unreachable u(X) :- p(X,?c), ?c > 1.",
         ];
         let stmts = parse_view("t", src.as_bytes()).unwrap();
         let text: Vec<String> = stmts.iter().map(|l| l.stmt.to_string()).collect();

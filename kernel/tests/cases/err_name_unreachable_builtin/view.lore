@@ -1,0 +1,1 @@
+unreachable before_violated(A, B, G) :- before(A, B, G).

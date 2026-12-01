@@ -1,0 +1,4 @@
+proof a: violation u(1).
+  1: fact p(1).
+  2: derive violation u(1) with N = 1 from 1.
+qed.

@@ -1,0 +1,4 @@
+pred p(int).
+pred q().
+unreachable u() :- p(1).
+q() :- u().

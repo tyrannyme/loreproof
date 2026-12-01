@@ -1,0 +1,7 @@
+% Leaving after sunset cannot occur; when sunset is depends on the witness.
+pred leave(time).
+unknown ?sunset : time in [2, 3].
+choice ?hour : time in [1, 3].
+leave(?hour).
+constraint dark(H) :- leave(H), H >= 3.
+unreachable after_sunset(H) :- leave(H), H > ?sunset.

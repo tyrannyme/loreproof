@@ -1,0 +1,2 @@
+pred p(int).
+unreachable u(X, X) :- p(X).

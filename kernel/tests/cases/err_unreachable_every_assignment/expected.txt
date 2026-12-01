@@ -1,0 +1,2 @@
+status error
+error unreachable no choice assignment is reachable

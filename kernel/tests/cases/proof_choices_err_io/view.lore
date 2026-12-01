@@ -1,0 +1,13 @@
+% Where a person is at an hour is chosen; being away from home after hour 3 is a violation.
+sort person.
+entity ann : person.
+entity bo : person.
+pred at(person, time).
+pred home(person).
+choice ?who : person in {ann, bo}.
+choice ?t : time in [1, 5].
+unknown ?u : int in [0, 1].
+at(?who, ?t).
+home(ann).
+closed home(_).
+constraint away_late(P, T) :- at(P, T), not home(P), T > 3.

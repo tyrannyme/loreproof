@@ -1,0 +1,6 @@
+% ?c = 1 is unreachable, but its evaluation overflows first: the error is reported.
+pred n(int).
+choice ?c : int in [0, 1].
+n(?c).
+constraint c(N) :- n(N), N + 9223372036854775807 < 0.
+unreachable one() :- n(1).
