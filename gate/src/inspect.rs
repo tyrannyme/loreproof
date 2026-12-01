@@ -128,7 +128,7 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
             let st = &canon.stmts[i];
             let hit = match &st.src.stmt {
                 Stmt::Rule(h, b) => h.pred == name || mentions(b, name),
-                Stmt::Constraint(n, _, b) => n == name || mentions(b, name),
+                Stmt::Constraint(n, _, b) | Stmt::Unreachable(n, _, b) => n == name || mentions(b, name),
                 _ => false,
             };
             if hit {
@@ -207,6 +207,20 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         s += &chosen;
         j["choices"] = json!(choices);
     }
+    // The combinations that cannot occur (spec 5, item 5): every constraint must hold only for the others.
+    let unreachable: Vec<String> = canon
+        .stmts_in(cont)
+        .into_iter()
+        .filter(|&i| matches!(canon.stmts[i].src.stmt, Stmt::Unreachable(..)))
+        .map(|i| format!("{}    [entry {} line {}]", canon.stmts[i].src.text, canon.stmts[i].owner, canon.stmts[i].src.line))
+        .collect();
+    if !unreachable.is_empty() {
+        s += "choice combinations ruled out as unreachable (constraints and expectations need not hold for them):\n";
+        for u in &unreachable {
+            s += &format!("  {u}\n");
+        }
+        j["unreachable"] = json!(unreachable);
+    }
     Ok((s, j))
 }
 
@@ -230,8 +244,9 @@ pub fn proposals(world: &World) -> (String, Value) {
             let p = &canon.proposals[i];
             let (name, date, _) = canon.decided(p.owner, &p.src, None);
             let when = if date.is_empty() { String::new() } else { format!(" on {date}") };
-            s += &format!("  {}  in {}    [line {}, attributed to {name}{when}]\n", p.src.text, p.cont, p.src.line);
-            stmts.push(json!({"statement": p.src.text, "continuity": p.cont, "line": p.src.line, "attributed_to": name, "date": date}));
+            let what = if p.retract { "retract " } else { "" };
+            s += &format!("  {what}{}  in {}    [line {}, attributed to {name}{when}]\n", p.src.text, p.cont, p.src.line);
+            stmts.push(json!({"statement": p.src.text, "continuity": p.cont, "line": p.src.line, "attributed_to": name, "date": date, "retract": p.retract}));
         }
         let mut diags = vec![];
         if st.status == "conflicts" {

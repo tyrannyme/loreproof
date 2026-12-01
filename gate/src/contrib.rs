@@ -94,6 +94,13 @@ pub enum Section {
         stmts: Vec<Src>,
         line: usize,
     },
+    /// `@proposed-retract C`: statements of `C` that adopting the proposal would retract; nothing is retracted until
+    /// then (spec 3, 13).
+    ProposedRetract {
+        cont: String,
+        stmts: Vec<Src>,
+        line: usize,
+    },
     /// `@adopts N`: entry `N`'s proposed statements become canon as this contribution's own (spec 13).
     Adopts {
         entry: u32,
@@ -119,6 +126,7 @@ pub enum Section {
     Retract {
         cont: String,
         stmts: Vec<Src>,
+        line: usize,
     },
     Supersedes {
         entry: u32,
@@ -190,7 +198,7 @@ fn bad<X>(line: usize, msg: impl Into<String>) -> Result<X, Malformed> {
     Err(Malformed { line, msg: msg.into() })
 }
 
-const RESERVED: &str = "sort pred entity unknown choice closed constraint not in int time guarded sealed \
+const RESERVED: &str = "sort pred entity unknown choice closed constraint unreachable not in int time guarded sealed \
     undecided unknowable proof fact absent derive with from using violation qed";
 
 /// Whether `s` is a kernel `ident` that is not reserved.
@@ -545,9 +553,13 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                 let parent = ident(line, toks[3], "continuity")?;
                 c.sections.push(Section::Continuity { name, parent, line });
             }
+            "@proposed-retract" if toks.len() == 2 => {
+                let cont = ident(line, toks[1], "continuity")?;
+                c.sections.push(Section::ProposedRetract { cont, stmts: view_block(file, line + 1, body)?, line });
+            }
             "@retract" if toks.len() == 2 => {
                 let cont = ident(line, toks[1], "continuity")?;
-                c.sections.push(Section::Retract { cont, stmts: view_block(file, line + 1, body)? });
+                c.sections.push(Section::Retract { cont, stmts: view_block(file, line + 1, body)?, line });
             }
             "@supersedes" if toks.len() == 2 => {
                 if !blank_body() {

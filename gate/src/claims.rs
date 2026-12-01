@@ -102,8 +102,66 @@ pub fn base_fact(view: &View, a: &Atom) -> Option<RAtom> {
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
 }
 
+/// What hypothetical additions share in one continuity (spec 6): a copy of the view that each fact is added to,
+/// checked with and taken out of, and the facts known to be addable without any world violation (`prescreen`).
+#[derive(Default)]
+pub struct Hyp {
+    view: Option<View>,
+    clean: std::collections::BTreeSet<String>,
+}
+
+/// The base atoms of a claim line.
+fn atoms_of(c: &Claim) -> Vec<&Atom> {
+    match c {
+        Claim::Atom(a) | Claim::Not(a) => vec![a],
+        Claim::Or(xs) => xs.iter().collect(),
+        Claim::If(c, conds) => std::iter::once(c).chain(conds.iter().map(|x| &x.1)).collect(),
+    }
+}
+
+/// Checks together every fact that the claim lines of `sets` would add hypothetically, when one check says as much as
+/// one per fact: no world constraint depends on any of their predicates through an odd number of negations, and no
+/// `unreachable` statement depends on them at all. Then each world constraint can only gain violations as facts are
+/// added, under every assignment, so if all of them together violate none, none alone does; they are recorded in
+/// `hyp` as needing no check of their own. Otherwise nothing is recorded, and each is checked alone.
+pub fn prescreen(view: &View, model: &Model, witness: &BTreeMap<String, String>, sets: &[&ClaimSet], hyp: &mut Hyp) -> Result<(), Error> {
+    let mut add: BTreeMap<String, RAtom> = BTreeMap::new();
+    for cs in sets {
+        for l in &cs.lines {
+            for a in atoms_of(&l.claim) {
+                let Some(ra) = base_fact(view, a) else { continue };
+                let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+                let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+                if model.lookup(&a.pred, &refs).is_none() {
+                    add.insert(a.to_string(), ra);
+                }
+            }
+        }
+    }
+    if add.len() < 2 {
+        return Ok(());
+    }
+    let polarity = crate::authority::polarities(view.stmts.iter().map(|l| &l.stmt));
+    let unreachable: Vec<usize> = (0..view.preds.len()).filter(|&p| view.preds[p].unreachable).collect();
+    for ra in add.values() {
+        let name = &view.preds[ra.pred].name;
+        if polarity.get(name).is_some_and(|(_, neg)| !neg.is_empty())
+            || unreachable.iter().any(|&u| just::base_deps(view, u).contains(&ra.pred))
+        {
+            return Ok(());
+        }
+    }
+    let mut hv = view.clone();
+    hv.facts.extend(add.values().cloned());
+    let u = just::check_hard(&hv, witness, &just::is_world)?;
+    if !u.violations.iter().any(just::is_world) {
+        hyp.clean = add.into_keys().collect();
+    }
+    Ok(())
+}
+
 /// Statuses of a claim set's lines in a continuity whose view (through its certifier), model and witness are given
-/// (spec 6). Standing is computed over lines. `hyp` is a copy of the view kept for hypothetical additions: each fact is
+/// (spec 6). Standing is computed over lines. `hyp` holds a copy of the view kept for hypothetical additions: each fact is
 /// added to it, checked, and removed, so the view is never parsed or resolved again (and claim-set content never stays
 /// in a view). Every status is read from the view, never from the value the stored witness gives an unknown, so the
 /// wording is the same for every candidate.
@@ -112,15 +170,17 @@ pub fn statuses(
     model: &Model,
     witness: &BTreeMap<String, String>,
     cs: &ClaimSet,
-    hyp: &mut Option<View>,
+    hyp: &mut Hyp,
 ) -> Result<Vec<FactStatus>, Error> {
     let mut out = vec![];
     for l in &cs.lines {
         let st = match &l.claim {
             Claim::Atom(a) => {
                 let st = atom_status(cert, model, witness, cs, a, hyp)?;
-                // A plain claim is a base fact (spec 6); derived atoms may appear in the other forms.
-                if st.status != "alleged" && base_fact(cert.view, a).is_none() {
+                // A plain claim is a base fact, or an atom of a derived predicate, which is entailed or open, never
+                // refuted (spec 6).
+                let derived = cert.view.pred(&a.pred).is_some_and(|p| cert.view.preds[p].derived && !cert.view.preds[p].constraint);
+                if st.status != "alleged" && !derived && base_fact(cert.view, a).is_none() {
                     let mut st = status("", "open", None, vec![], format!("{a}. does not fit the vocabulary as a base fact"));
                     st.ill_formed = true;
                     st
@@ -290,7 +350,7 @@ fn atom_status(
     witness: &BTreeMap<String, String>,
     cs: &ClaimSet,
     a: &Atom,
-    hyp: &mut Option<View>,
+    hyp: &mut Hyp,
 ) -> Result<FactStatus, Error> {
     let view = cert.view;
     let atom = a.to_string();
@@ -335,11 +395,15 @@ fn atom_status(
             }
         }
         None => {
-            let hv = hyp.get_or_insert_with(|| view.clone());
-            hv.facts.push(ra.clone());
-            let h = hypothetical(cert, hv, witness, &atom, &ra);
-            hv.facts.pop();
-            let h = h?;
+            let h = if hyp.clean.contains(&atom) {
+                status(&atom, "open", None, unknowns_matching(view, &ra), "neither stated nor contradicted by canon")
+            } else {
+                let hv = hyp.view.get_or_insert_with(|| view.clone());
+                hv.facts.push(ra.clone());
+                let h = hypothetical(cert, hv, witness, &atom, &ra);
+                hv.facts.pop();
+                h?
+            };
             if maybe.is_empty() || (h.status == "refuted" && h.assurance.as_deref() == Some("proved")) {
                 h
             } else {
@@ -357,7 +421,7 @@ fn not_status(
     witness: &BTreeMap<String, String>,
     cs: &ClaimSet,
     a: &Atom,
-    hyp: &mut Option<View>,
+    hyp: &mut Hyp,
 ) -> Result<FactStatus, Error> {
     let view = cert.view;
     let pos = atom_status(cert, model, witness, cs, a, hyp)?;
@@ -438,12 +502,42 @@ fn unknowns_matching(view: &View, ra: &RAtom) -> Vec<String> {
     out
 }
 
-/// Status of a fact not in the model, given `hv`: the view with the fact added (spec 6, `refuted`).
+/// What adding a ground fact of predicate `pred` can change (spec 6, `refuted`): whether some world constraint or
+/// `unreachable` statement depends on `pred` at all (otherwise the addition violates nothing), and whether one
+/// assignment of the choices says as much as all of them (no constraint that depends on it is affected by a choice,
+/// and no `unreachable` statement depends on it).
+fn reach_of(view: &View, pred: usize) -> (bool, bool) {
+    let affected = loreproof_kernel::eval::affected(view);
+    let (mut any, mut one) = (false, true);
+    for (c, p) in view.preds.iter().enumerate().filter(|(_, p)| p.constraint && !p.name.starts_with("expect_")) {
+        if just::base_deps(view, c).contains(&pred) {
+            any = true;
+            one &= !p.unreachable && !affected[c];
+        }
+    }
+    (any, one)
+}
+
+/// Status of a fact not in the model, given `hv`: the view with the fact added (spec 6, `refuted`). The addition is
+/// checked only as far as it can matter: not at all when no world constraint depends on its predicate, under one
+/// choice assignment when no choice can change what those constraints say, otherwise under every assignment.
 fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>, atom: &str, ra: &RAtom) -> Result<FactStatus, Error> {
     // The unknowns of facts that may match it: under another witness it might hold.
     let mut hangs = unknowns_matching(base.view, ra);
+    let neither = "neither stated nor contradicted by canon";
+    let (any, one) = reach_of(hv, ra.pred);
+    if !any {
+        return Ok(status(atom, "open", None, hangs, neither));
+    }
     let cert = Certifier::sharing(hv, base);
-    let just::Universal { model, violations: vs, .. } = just::check_hard(hv, witness, &just::is_world)?;
+    let (model, vs) = if one && !hv.choices().is_empty() && !just::has_unreachable(hv) {
+        let a: just::Assignment =
+            hv.choices().iter().map(|&c| (hv.syms[c].name.clone(), hv.val(hv.syms[c].ty, hv.syms[c].dom.values()[0]))).collect();
+        just::check_under(hv, witness, &a)?
+    } else {
+        let u = just::check_hard(hv, witness, &just::is_world)?;
+        (u.model, u.violations)
+    };
     let mut contradictions = vec![];
     for v in vs.iter().filter(|v| just::is_world(v)) {
         let j = just::justify(&model, v.pred, v.row);
@@ -459,11 +553,8 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
         return Ok(status(atom, "refuted", Some("checked"), vec![], format!("adding it violates {}", j.root(hv))));
     }
     if contradictions.is_empty() {
-        let note = if vs.is_empty() {
-            "neither stated nor contradicted by canon"
-        } else {
-            "conflicts only with something canon has not recorded (missing)"
-        };
+        let world = vs.iter().any(just::is_world);
+        let note = if world { "conflicts only with something canon has not recorded (missing)" } else { neither };
         return Ok(status(atom, "open", None, hangs, note));
     }
     // Every contradiction hangs on the witness: search for one under which the fact fits.
@@ -483,7 +574,10 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
             "conflicts under some values of the unknowns and not others; another completion admits it",
         ));
     }
-    let just::Universal { model, violations: vs, .. } = just::check_hard(hv, &f.witness, &just::is_world)?;
+    let just::Universal { model, violations: vs, .. } = match f.universal {
+        Some(u) => u,
+        None => just::check_hard(hv, &f.witness, &just::is_world)?,
+    };
     let left: Vec<just::Just> = vs
         .iter()
         .filter(|v| just::is_world(v))

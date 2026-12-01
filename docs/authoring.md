@@ -30,6 +30,7 @@ closed rang(_, bell_ommer, _).        % complete: absence is knowledge
 unknown ?t : time in [300, 320].      % exists, not known
 unknown ?who : person in {a, b}.      % one of several candidates
 choice ?c : time in [1, 3].           % chosen by the reader: rules hold for every value
+unreachable u() :- went(no), hour(H), H != 1.   % combinations of choices that cannot occur
 ```
 
 Rules and constraints apply to every continuity. A fact not stated is unknown, not false. Ondermere's present is 412. Who burned the Spire is a `sealed` unknown, a deliberate mystery.
@@ -105,7 +106,7 @@ knew(wren_vane, s_deep_chord, 412).
 | `@retract C` / `@supersedes N` | Remove statements of `C` (matched exactly), or all of entry `N`. |
 | `@expect C` | `atom.` or `not atom.` lines your story relies on. |
 | `@claims S in C standing X` | What someone in the world believes or wrote, as claim lines. |
-| `@proposed C` / `@adopts N` | Statements offered, not canon; adopting entry `N`'s proposal. |
+| `@proposed C` / `@proposed-retract C` / `@adopts N` | Statements offered, or offered for removal, not canon; adopting entry `N`'s proposal. |
 | `@by NAME on DATE` | Inside `@in`, `@proposed`, `@claims`: who decided the statements after it. |
 | `@telling NAME` | A rule about the telling (owner). |
 | `@retire C` | Retires branch `C` (owner). |
@@ -194,7 +195,7 @@ What to do with each kind of report:
 - **contradiction**: your facts conflict with canon. Change yours, or ask for a revision.
 - **missing**: record the absent fact, or a fact that derives it.
 - **witness_dependent**, `hangs on ?u`: the conflict exists for some values of `?u`; `checked: unresolved` means the bounded search found none without it, which proves nothing. Pin the unknown with facts or `before`.
-- **choice_dependent**, `under the choices ?c=3`: the conflict arises for that choice; change your facts so every choice works.
+- **choice_dependent**: `under 1 of 4 reachable choice combinations: ?c=3` lists where it arises (the first five), `under every reachable choice combination` says it does not depend on them; change your facts so every choice works. `proved under ?c=3`: the kernel accepted a certificate for that combination only, so it is a contradiction there whatever the unknowns are. Past 4,096 combinations the report names one and says it is approximate.
 - **bound**: `the value 115 ... would need to be <= 110` says what to change.
 - **expectation failure**: the hints come from `why-not` and name the nearest moments.
 - **depends on ?u, which this contribution does not declare**: see below.
@@ -262,7 +263,28 @@ happened(ev_road, saltgate, ?t_road).
 attended(anselm_crane, ev_road).
 ```
 
-Anselm died in 301, so this is rejected `under the choices ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are not secret and are always shown; reads say `hangs on ?t_road, a choice`.
+Anselm died in 301, so this is rejected `under 1 of 4 reachable choice combinations: ?t_road=302`, `proved under ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are not secret and are always shown; reads say `hangs on ?t_road, a choice`.
+
+Choices may depend on each other: the year of a visit means nothing if the visit is not made. An `unreachable` statement names combinations that cannot occur, and nothing needs to hold under them. It removes combinations from checking, so adding, changing or removing one is the owner's (class C). Every verdict then says how many combinations are reachable, here 7 of 12; one that leaves none is rejected. Reads show what holds under every reachable combination, leave out and count what holds under some, and do not mention what holds under none.
+
+<!-- example visit.lore: check 3 -->
+```lore
+@contribution
+title: A visit that may not happen
+author: agent:mira
+base: 1
+summary: The reader decides whether Oriel goes to Saltgate, and if she goes, in which year.
+
+@in trunk
+entity ev_saltgate_visit : event.
+entity ev_stays_home : event.
+happened(ev_stays_home, ondermere, 400).
+choice ?went : event in {ev_saltgate_visit, ev_stays_home}.
+choice ?t_visit : time in [400, 405].
+happened(ev_saltgate_visit, saltgate, ?t_visit).
+attended(oriel_morrow, ?went).
+unreachable no_visit_no_year(T) :- attended(oriel_morrow, ev_stays_home), happened(ev_saltgate_visit, saltgate, T), T != 400.
+```
 
 An unknown may carry one marking saying why it is open. `undecided`: nobody has decided; a steward may approve settling it. `sealed`: a mystery for now; only the owner settles it. `unknowable`: canon must never say; nothing that settles it is accepted, the owner's included, until the owner retracts the marking (retract the declaration, declare it again without the word) in a contribution of its own. Settling means anything after which canon says or relies on the value: retracting a fact that mentions it, or its declaration; adding a fact that may match one that mentions it; an expectation whose truth differs between its feasible values, even on a sealed or unknowable unknown you declare yourself; narrowing it to one feasible candidate. Narrowing a sealed unknown to two or more candidates needs a steward; narrowing an unknowable one at all is rejected. Changing only the marking (retract the declaration and declare it again with the same domain and another marking, adding, retracting or expecting nothing else that mentions it) is not settling.
 
@@ -344,7 +366,19 @@ claim_from(ezra_belief, 405).
 
 ## Proposals, telling rules, and who decided what
 
-A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts`, and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it.
+A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts`, and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it. To propose removing statements, write `@proposed-retract C`: nothing is removed until the proposal is adopted, and adopting it is a revision. A `@retract` beside `@proposed` is a real retraction, applied at once.
+
+<!-- example doubt.lore: check 0 -->
+```lore
+@contribution
+title: The reeve's term limit, doubted
+author: agent:mira
+base: 1
+summary: Proposes dropping the twelve-year limit.
+
+@proposed-retract trunk
+max_term(harbor_reeve, 12).
+```
 
 Every statement is attributed to its author and the contribution's `date:` (or the day it was accepted). `@by NAME on DATE` attributes what follows to a named decision; you may name only yourself, the owner anyone.
 

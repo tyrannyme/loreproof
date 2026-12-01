@@ -16,7 +16,7 @@
 use crate::bounds::{self, Bounds};
 use crate::canon::Canon;
 use crate::just::{self, is_world};
-use crate::pipeline::{ContEval, SEALED_BUDGET};
+use crate::pipeline::{ContEval, Searched, SEALED_BUDGET};
 use crate::search::{self, Search};
 use loreproof_kernel::check::Dom;
 use loreproof_kernel::syntax::Term;
@@ -42,6 +42,7 @@ pub enum Found {
 pub fn demonstrate(
     canon: &Canon,
     ev: &ContEval,
+    searched: &Searched,
     certified: &dyn Fn(usize) -> bool,
     own: &dyn Fn(u32) -> BTreeSet<String>,
 ) -> Result<BTreeMap<usize, Found>, String> {
@@ -53,8 +54,11 @@ pub fn demonstrate(
     let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
     let protected = |n: &str| view.sym(n).is_some_and(|k| crate::open::Marking::of(&view.syms[k]).protected());
     let expect_preds: BTreeSet<&str> = ev.built.expects.iter().map(|&i| canon.expects[i].item.atom.pred.as_str()).collect();
-    let b = Bounds::build(view, &|_| false, &|p| expect_preds.contains(p))?;
-    let m = b.model()?;
+    let read: Vec<&str> = expect_preds.iter().copied().collect();
+    // Read with the choices as unknowns (no row counts as needing every combination): the kernel's check already
+    // holds every expectation to every combination, and what this reading calls settled is settled under each.
+    let b = Bounds::build(view, &|_| false, &|p| expect_preds.contains(p), &read, &|_| false)?;
+    let r = b.read(&read)?;
     // Expectations to test, grouped by the owner's unknowns that must be kept.
     let mut groups: BTreeMap<BTreeSet<String>, Vec<(usize, BTreeSet<String>)>> = BTreeMap::new();
     for &i in &ev.built.expects {
@@ -64,7 +68,7 @@ pub fn demonstrate(
             a.args.iter().filter_map(|t| if let Term::Sym(u) = t { Some(u.clone()) } else { None }).filter(|u| !choice(u)).collect();
         let texts: Vec<String> =
             a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Any) { "_".into() } else { t.to_string() }).collect();
-        let (certain, possible) = b.rows(&m, &a.pred);
+        let (certain, possible) = r.rows(&a.pred);
         let any = |rows: &[Vec<String>]| rows.iter().any(|r| bounds::matches(r, &texts));
         // Settled: the same truth in every completion.
         let settled = !any(&possible) || (unks.is_empty() && any(&certain));
@@ -72,8 +76,8 @@ pub fn demonstrate(
             continue;
         }
         let mut h = unks.clone();
-        for r in possible.iter().filter(|r| bounds::matches(r, &texts)).take(8) {
-            h.extend(b.hangs(&m, &a.pred, r).into_iter().filter(|u| !choice(u)));
+        for row in possible.iter().filter(|x| bounds::matches(x, &texts)).take(8) {
+            h.extend(b.hangs(&r, &a.pred, row).into_iter().filter(|u| !choice(u)));
         }
         let mine: BTreeSet<String> = own(e.owner).into_iter().filter(|u| !protected(u)).collect();
         if !h.is_empty() && h.is_subset(&mine) {
@@ -85,13 +89,13 @@ pub fn demonstrate(
     if groups.is_empty() {
         return Ok(out);
     }
-    let w = &ev.witness;
-    // An expectation's truth under a witness: no choice assignment violates it.
-    let failing = |w: &BTreeMap<String, String>| -> Result<BTreeSet<String>, loreproof_kernel::Error> {
-        let u = just::check_hard(view, w, &|_| false)?;
-        Ok(u.violations.iter().map(|v| v.constraint.clone()).chain(u.elsewhere.into_keys()).collect())
+    let w = &searched.witness;
+    // An expectation's truth under a witness: no choice assignment violates it. A check without world violations has
+    // taken every other violated constraint out until no assignment violates anything, so it names them all.
+    let failing = |u: &just::Universal| -> BTreeSet<String> {
+        u.violations.iter().map(|v| v.constraint.clone()).chain(u.elsewhere.keys().cloned()).collect()
     };
-    let stored = failing(w).map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let stored = failing(&searched.u);
     let truth = |vs: &BTreeSet<String>, i: usize| !vs.contains(&canon.expects[i].name());
     let mut sealed: Vec<&str> = view
         .syms
@@ -149,10 +153,8 @@ pub fn demonstrate(
             let Ok(f) = (Search { view, start: w, fixed: &fixed, hard: &is_world, soft: &none, budget: SEALED_BUDGET }).run() else {
                 continue;
             };
-            if !f.found {
-                continue;
-            }
-            let Ok(vs) = failing(&f.witness) else { continue };
+            let Some(checked) = f.universal.as_ref().filter(|_| f.found) else { continue };
+            let vs = failing(checked);
             for (i, _) in &targets {
                 if !differs.contains_key(i) && truth(&vs, *i) != truth(&stored, *i) {
                     differs.insert(*i, u.clone());

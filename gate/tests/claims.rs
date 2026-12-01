@@ -207,3 +207,27 @@ fn claim_statuses_never_hang_on_a_witness_value_and_standing_is_enforced_where_d
     assert_eq!(o.json()["claims"][0]["facts"][0]["status"], "open");
     assert_eq!(o.json()["claims"][0]["facts"][0]["hangs_on"][0], "?burner");
 }
+
+#[test]
+fn a_plain_line_may_name_a_derived_predicate_entailed_or_open_never_refuted() {
+    let (s, w) = ondermere("claim_derived");
+    let c = contribution(
+        &s,
+        "kin",
+        "agent:mira",
+        "@claims family_lore in trunk standing accurate\nancestor(ysolde_vane, aldric_vane).\n\n@claims family_doubt in trunk\nancestor(aldric_vane, ysolde_vane).\n",
+    );
+    let o = submit(&w, &c, "agent:mira");
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let st = state(&w);
+    // Derived in every completion: entailed, so the accurate standing holds.
+    let f = fact(claim(&st, "family_lore", "trunk"), "ancestor(ysolde_vane,aldric_vane)");
+    assert_eq!(f["status"], "entailed", "{f}");
+    assert!(f.get("ill_formed").is_none(), "{f}");
+    // Not derived: open, never refuted, since a derived fact cannot be added to canon.
+    let f = fact(claim(&st, "family_doubt", "trunk"), "ancestor(aldric_vane,ysolde_vane)");
+    assert_eq!(f["status"], "open", "{f}");
+    // A constraint is still not something a line may claim.
+    let bad = contribution(&s, "bad", "agent:mira", "@claims odd in trunk\ndead_actor(ysolde_vane, 3).\n");
+    assert_eq!(check(&w, &bad).code, 1);
+}

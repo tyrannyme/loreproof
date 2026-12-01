@@ -142,22 +142,28 @@ impl Graph {
     }
 }
 
+/// The best witness so far: its score (hard, then soft violations), the witness, and its check.
+type Best<'a> = ((usize, usize), BTreeMap<String, String>, just::Universal<'a>);
+
 /// The result of a search.
-pub struct Found {
+pub struct Found<'v> {
     /// The witness, if one without hard violations was found; otherwise the best assignment tried.
     pub witness: BTreeMap<String, String>,
     pub found: bool,
     /// The `before` facts of a negative cycle among domains and `before` facts: a contradiction.
     pub cycle: Option<Vec<String>>,
+    /// The kernel's universal check of `witness` (with the search's `hard`), so that no caller repeats it; `None` when
+    /// no check was made (a negative cycle, or a budget of zero).
+    pub universal: Option<just::Universal<'v>>,
 }
 
 /// A search problem: preferred values, entity unknowns that must keep a value, and which violations count.
-pub struct Search<'a> {
+pub struct Search<'a, 'b> {
     pub view: &'a View,
-    pub start: &'a BTreeMap<String, String>,
-    pub fixed: &'a BTreeMap<String, String>,
-    pub hard: &'a dyn Fn(&Violation) -> bool,
-    pub soft: &'a dyn Fn(&Violation) -> bool,
+    pub start: &'b BTreeMap<String, String>,
+    pub fixed: &'b BTreeMap<String, String>,
+    pub hard: &'b dyn Fn(&Violation) -> bool,
+    pub soft: &'b dyn Fn(&Violation) -> bool,
     pub budget: usize,
 }
 
@@ -219,9 +225,9 @@ fn negations(op: Op) -> &'static [Op] {
     }
 }
 
-impl Search<'_> {
+impl<'a> Search<'a, '_> {
     /// Runs the search. An error is a kernel error (such as `resource`) of some check.
-    pub fn run(&self) -> Result<Found, Error> {
+    pub fn run(&self) -> Result<Found<'a>, Error> {
         let view = self.view;
         let g = Graph::new(view, true);
         let (mut prefs, mut ents) = (BTreeMap::new(), BTreeMap::new());
@@ -253,7 +259,7 @@ impl Search<'_> {
                 _ => None,
             });
             let s = State { learned: vec![], ents, push: BTreeMap::new() };
-            return Ok(Found { witness: text(&s, &nums.collect()), found: false, cycle: Some(facts) });
+            return Ok(Found { witness: text(&s, &nums.collect()), found: false, cycle: Some(facts), universal: None });
         }
         // A fixed numeric unknown is pinned to its value for the whole search.
         let mut pins = vec![];
@@ -266,7 +272,7 @@ impl Search<'_> {
         pins.sort();
         let mut heap = BinaryHeap::from([Reverse((0usize, 0usize, 0usize, State { learned: pins, ents, push: BTreeMap::new() }))]);
         let (mut seen, mut checks, mut seq) = (BTreeSet::new(), 0, 0);
-        let mut best: Option<((usize, usize), BTreeMap<String, String>)> = None;
+        let mut best: Option<Best<'a>> = None;
         while let Some(Reverse((_, _, _, s))) = heap.pop() {
             if checks >= self.budget {
                 break;
@@ -279,93 +285,13 @@ impl Search<'_> {
             let Some(nums) = g.solve(view, &s.learned, &p) else { continue };
             let w = text(&s, &nums);
             // The kernel's universal check: a witness counts only when every choice assignment is free of hard violations.
-            let just::Universal { model, violations: vs, .. } = just::check_hard(view, &w, self.hard)?;
+            let u = just::check_hard(view, &w, self.hard)?;
             checks += 1;
-            let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(v)).collect();
-            let soft: Vec<&Violation> = vs.iter().filter(|v| (self.soft)(v)).collect();
-            let score = (hard.len(), soft.len());
-            if best.as_ref().is_none_or(|b| score < b.0) {
-                best = Some((score, w.clone()));
+            let (next, score, keep) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0));
+            if keep {
+                best = Some((score, w, u));
             }
-            if score == (0, 0) {
-                break;
-            }
-            // A violation that is not witness-dependent is reported under every witness: no search can remove it. With
-            // choices it may arise under another assignment than earlier states reported, so it is what is reported.
-            let mut flags = Justifier::new(&model);
-            if hard.iter().any(|v| !flags.flags(v.pred, v.row).witness_dependent) {
-                if !view.choices().is_empty() {
-                    best = Some((score, w.clone()));
-                }
-                break;
-            }
-            let Some(t) = hard.first().or(soft.first()) else { break };
-            // Everything one check tells: every violation that a single negated guard repairs is learned at once, in
-            // one successor tried first; the first violation's alternatives are branched on as well.
-            let targets: &[&Violation] = if hard.is_empty() { &soft } else { &hard };
-            let mut all = s.clone();
-            let mut several = 0;
-            for v in targets {
-                let j = justify(&model, v.pred, v.row);
-                if !j.flags.witness_dependent {
-                    continue;
-                }
-                let (guards, unks) = j.responsible(view);
-                // One guard, and every unknown it rests on is in that guard: learning its negation repairs it.
-                let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| x.1 == T::Sym(*u))));
-                if let [g] = guards.as_slice().iter().filter(|g| covered(g)).collect::<Vec<_>>()[..] {
-                    if guards.len() > 1 {
-                        continue;
-                    }
-                    if let Some(ds) = learn(view, &j.sym[*g]).filter(|alts| alts.len() == 1).and_then(|mut alts| alts.pop()) {
-                        all.learned.extend(ds);
-                        several += 1;
-                    }
-                }
-            }
-            let mut next: Vec<State> = vec![];
-            if several > 0 {
-                all.learned.sort();
-                all.learned.dedup();
-                next.push(all);
-            }
-            let j = justify(&model, t.pred, t.row);
-            let (guards, unks) = if j.flags.witness_dependent { j.responsible(view) } else { (vec![], vec![]) };
-            for gi in guards {
-                for ds in learn(view, &j.sym[gi]).unwrap_or_default() {
-                    let mut t = s.clone();
-                    t.learned.extend(ds);
-                    t.learned.sort();
-                    t.learned.dedup();
-                    next.push(t);
-                }
-            }
-            for u in unks {
-                let k = &view.syms[u];
-                match &k.dom {
-                    Dom::Set(cands) if !self.fixed.contains_key(&k.name) => {
-                        for &c in cands.iter().filter(|&&c| s.ents.get(&u) != Some(&c)) {
-                            let mut t = s.clone();
-                            t.ents.insert(u, c);
-                            next.push(t);
-                        }
-                    }
-                    Dom::Range(..) if !self.fixed.contains_key(&k.name) => {
-                        let cur = nums.get(&u).copied().unwrap_or(0) as i128;
-                        // To either end of the feasible range: at most cur - 1, or at least cur + 1, as far as it goes.
-                        for (d, p) in
-                            [(Diff { a: Some(u), b: None, c: cur - 1 }, i64::MIN), (Diff { a: None, b: Some(u), c: -(cur + 1) }, i64::MAX)]
-                        {
-                            let mut t = s.clone();
-                            t.learned.push(d);
-                            t.learned.sort();
-                            t.push.insert(u, p);
-                            next.push(t);
-                        }
-                    }
-                    _ => {}
-                }
-            }
+            let Some(next) = next else { break };
             for t in next {
                 if !seen.contains(&t) && heap.len() < 4096 {
                     seq += 1;
@@ -373,8 +299,104 @@ impl Search<'_> {
                 }
             }
         }
-        let (score, witness) = best.unwrap_or(((usize::MAX, 0), BTreeMap::new()));
-        Ok(Found { found: score.0 == 0, witness, cycle: None })
+        Ok(match best {
+            Some((score, witness, u)) => Found { found: score.0 == 0, witness, cycle: None, universal: Some(u) },
+            None => Found { found: false, witness: BTreeMap::new(), cycle: None, universal: None },
+        })
+    }
+
+    /// What one check under a state's witness tells: the states to try next (`None`: stop searching), the witness's
+    /// score (hard, then soft violations), and whether it is the best so far and is kept.
+    fn successors(
+        &self,
+        s: &State,
+        nums: &BTreeMap<usize, i64>,
+        u: &just::Universal,
+        best: Option<(usize, usize)>,
+    ) -> (Option<Vec<State>>, (usize, usize), bool) {
+        let view = self.view;
+        let (model, vs) = (&u.model, &u.violations);
+        let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(v)).collect();
+        let soft: Vec<&Violation> = vs.iter().filter(|v| (self.soft)(v)).collect();
+        let score = (hard.len(), soft.len());
+        let better = best.is_none_or(|b| score < b);
+        if score == (0, 0) {
+            return (None, score, better);
+        }
+        // A violation that is not witness-dependent is reported under every witness: no search can remove it. With
+        // choices it may arise under another assignment than earlier states reported, so it is what is reported.
+        let mut flags = Justifier::new(model);
+        if hard.iter().any(|v| !flags.flags(v.pred, v.row).witness_dependent) {
+            return (None, score, better || !view.choices().is_empty());
+        }
+        let Some(t) = hard.first().or(soft.first()) else { return (None, score, better) };
+        // Everything one check tells: every violation that a single negated guard repairs is learned at once, in
+        // one successor tried first; the first violation's alternatives are branched on as well.
+        let targets: &[&Violation] = if hard.is_empty() { &soft } else { &hard };
+        let mut all = s.clone();
+        let mut several = 0;
+        for v in targets {
+            let j = justify(model, v.pred, v.row);
+            if !j.flags.witness_dependent {
+                continue;
+            }
+            let (guards, unks) = j.responsible(view);
+            // One guard, and every unknown it rests on is in that guard: learning its negation repairs it.
+            let covered = |g: &usize| matches!(&j.sym[*g], Sym::Guard((l, _, r, _)) if unks.iter().all(|u| l.iter().chain(r).any(|x| x.1 == T::Sym(*u))));
+            if let [g] = guards.as_slice().iter().filter(|g| covered(g)).collect::<Vec<_>>()[..] {
+                if guards.len() > 1 {
+                    continue;
+                }
+                if let Some(ds) = learn(view, &j.sym[*g]).filter(|alts| alts.len() == 1).and_then(|mut alts| alts.pop()) {
+                    all.learned.extend(ds);
+                    several += 1;
+                }
+            }
+        }
+        let mut next: Vec<State> = vec![];
+        if several > 0 {
+            all.learned.sort();
+            all.learned.dedup();
+            next.push(all);
+        }
+        let j = justify(model, t.pred, t.row);
+        let (guards, unks) = if j.flags.witness_dependent { j.responsible(view) } else { (vec![], vec![]) };
+        for gi in guards {
+            for ds in learn(view, &j.sym[gi]).unwrap_or_default() {
+                let mut t = s.clone();
+                t.learned.extend(ds);
+                t.learned.sort();
+                t.learned.dedup();
+                next.push(t);
+            }
+        }
+        for u in unks {
+            let k = &view.syms[u];
+            match &k.dom {
+                Dom::Set(cands) if !self.fixed.contains_key(&k.name) => {
+                    for &c in cands.iter().filter(|&&c| s.ents.get(&u) != Some(&c)) {
+                        let mut t = s.clone();
+                        t.ents.insert(u, c);
+                        next.push(t);
+                    }
+                }
+                Dom::Range(..) if !self.fixed.contains_key(&k.name) => {
+                    let cur = nums.get(&u).copied().unwrap_or(0) as i128;
+                    // To either end of the feasible range: at most cur - 1, or at least cur + 1, as far as it goes.
+                    for (d, p) in
+                        [(Diff { a: Some(u), b: None, c: cur - 1 }, i64::MIN), (Diff { a: None, b: Some(u), c: -(cur + 1) }, i64::MAX)]
+                    {
+                        let mut t = s.clone();
+                        t.learned.push(d);
+                        t.learned.sort();
+                        t.push.insert(u, p);
+                        next.push(t);
+                    }
+                }
+                _ => {}
+            }
+        }
+        (Some(next), score, better)
     }
 }
 

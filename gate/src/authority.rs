@@ -430,6 +430,9 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
             Stmt::Symbol(..) => r(rev, src, format!("{what} an unknown (a revision){lowered}")),
             Stmt::Rule(..) => r(Class::C, src, format!("{what} a rule (a relaxation)")),
             Stmt::Constraint(..) => r(Class::C, src, format!("{what} a constraint (a relaxation)")),
+            Stmt::Unreachable(..) => {
+                r(Class::C, src, format!("{what} an unreachable statement (it changes which choice combinations are checked)"))
+            }
             Stmt::Closed(_) => r(Class::C, src, format!("{what} a closure (a relaxation)")),
             Stmt::Sort(_) | Stmt::Pred(..) => r(Class::C, src, format!("{what} a sort or predicate declaration (a relaxation)")),
         });
@@ -521,6 +524,11 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                             Some(p) => r(Class::B, src, format!("constraint {name} anchored on {p}, new in this contribution")),
                             None => r(Class::C, src, format!("foundational constraint {name}: not anchored on new vocabulary")),
                         },
+                        Stmt::Unreachable(name, ..) => r(
+                            Class::C,
+                            src,
+                            format!("unreachable {name}: it removes choice combinations from checking (a relaxation, the owner's)"),
+                        ),
                     });
                 }
                 for src in excludes {
@@ -541,6 +549,11 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
             Section::Proposed { stmts, .. } => {
                 for src in stmts {
                     out.push(r(Class::A, src, "proposed: on record, not canon"));
+                }
+            }
+            Section::ProposedRetract { stmts, .. } => {
+                for src in stmts {
+                    out.push(r(Class::A, src, "proposed removal: on record, nothing is retracted until it is adopted"));
                 }
             }
             Section::Adopts { entry, line } => out.push(Reason {

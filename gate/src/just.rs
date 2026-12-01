@@ -44,6 +44,26 @@ pub fn witness_text(view: &View, map: &BTreeMap<String, String>) -> Option<Strin
 /// A choice assignment as (choice, value text), bytewise by name: the kernel's `Model::choices`.
 pub type Assignment = Vec<(String, String)>;
 
+/// The most choice combinations over which the gate reports exactly (system spec 5, item 5): a violation with the
+/// combinations it occurs under, a read with what holds under every reachable one. Above it, the kernel's
+/// `choice_dependent` flag decides, and the output says that it is approximate.
+pub const EXACT: u64 = 4096;
+
+/// How many choice combinations a view has: the product of its choices' domain sizes (1 without choices), saturating.
+pub fn combinations(view: &View) -> u64 {
+    view.choices().iter().fold(1u64, |n, &c| n.saturating_mul(view.syms[c].dom.size()))
+}
+
+/// Whether a view has an `unreachable` statement (kernel spec 2.3).
+pub fn has_unreachable(view: &View) -> bool {
+    view.preds.iter().any(|p| p.unreachable)
+}
+
+/// "N of M": the reachable choice combinations out of all of them, as verdicts state them (spec 5, item 5).
+pub fn reachable_text(reachable: u64, of: u64) -> String {
+    format!("{reachable} of {of}")
+}
+
 fn kernel_check<'v>(view: &'v View, w: &BTreeMap<String, String>, choices: Option<&Assignment>) -> Result<Checked<'v>, Error> {
     let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
     let ch: Option<String> = choices.map(|a| a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect());
@@ -57,9 +77,55 @@ pub fn check<'v>(view: &'v View, w: &BTreeMap<String, String>) -> Result<(Model<
     kernel_check(view, w, None).map(|c| (c.model, c.violations))
 }
 
-/// A kernel check of one choice assignment (the kernel's `--choices`): for explaining, never for consistency.
+/// A kernel check of one choice assignment (the kernel's `--choices`): for explaining, never for consistency. An
+/// assignment that is not reachable has no violations here.
 pub fn check_under<'v>(view: &'v View, w: &BTreeMap<String, String>, a: &Assignment) -> Result<(Model<'v>, Vec<Violation>), Error> {
     kernel_check(view, w, Some(a)).map(|c| (c.model, c.violations))
+}
+
+/// Every choice assignment of a view under a witness, in the kernel's order (kernel spec 3.5), each with its model and
+/// whether it is reachable; what no choice can affect is evaluated once (`eval::reevaluate`, the kernel's own reuse).
+/// For reporting and reading, never for consistency: that is the kernel's `check`. Returns the number of reachable
+/// assignments and of all of them. The work budget is shared, and each assignment costs a unit, as in the kernel.
+pub fn each<'v>(
+    view: &'v View,
+    w: &BTreeMap<String, String>,
+    f: &mut dyn FnMut(&Assignment, &Model<'v>, bool) -> Result<(), Error>,
+) -> Result<(u64, u64), Error> {
+    use loreproof_kernel::eval;
+    let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
+    let mut vals: Vec<i64> =
+        loreproof_kernel::witness::assign(view, "witness", text.as_bytes(), false)?.into_iter().map(Option::unwrap_or_default).collect();
+    let order = view.choices();
+    let doms: Vec<Vec<i64>> = order.iter().map(|&c| view.syms[c].dom.values()).collect();
+    if combinations(view) > loreproof_kernel::MAX_ASSIGNMENTS {
+        return Err(Error::new("resource", format!("more than {} choice assignments", loreproof_kernel::MAX_ASSIGNMENTS)));
+    }
+    let affected = eval::affected(view);
+    let (mut at, mut work, mut prev, mut reachable, mut total) = (vec![0usize; order.len()], settings::max_work(), None, 0u64, 0u64);
+    loop {
+        for (j, &c) in order.iter().enumerate() {
+            vals[c] = doms[j][at[j]];
+        }
+        work = work.checked_sub(1).ok_or_else(|| Error::new("resource", "work budget exceeded (see --max-work)".into()))?;
+        let model = eval::reevaluate(view, prev.take(), vals.clone(), &affected, &mut work)?;
+        let reach = order.is_empty() || loreproof_kernel::justify::unreachable(&model).is_empty();
+        reachable += u64::from(reach);
+        total += 1;
+        f(&model.choices(), &model, reach)?;
+        let Some(j) = (0..order.len()).rev().find(|&j| at[j] + 1 < doms[j].len()) else { return Ok((reachable, total)) };
+        at[j] += 1;
+        at[j + 1..].fill(0);
+        prev = Some(model);
+    }
+}
+
+/// The view with every choice replaced by its value under one assignment, and no choice left (kernel spec 4.4): what a
+/// proof under that assignment is checked against.
+pub fn fixed_view(view: &View, a: &Assignment) -> Result<View, Error> {
+    let text: String = a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
+    let given = loreproof_kernel::witness::assign(view, "choices", text.as_bytes(), true)?;
+    crate::canon::kernel_view(loreproof_kernel::witness::fix_view(view, &given))
 }
 
 /// A universal check in which violations of the constraints that do not count (`hard` false: others' expectations)
@@ -74,6 +140,9 @@ pub struct Universal<'v> {
     pub violations: Vec<Violation>,
     /// Constraints that do not count, found violated under a later assignment, with that assignment.
     pub elsewhere: BTreeMap<String, Assignment>,
+    /// When every assignment was checked and none violates a constraint that counts: how many are reachable, and how
+    /// many there are (kernel spec 3.5).
+    pub counts: Option<(u64, u64)>,
 }
 
 impl Universal<'_> {
@@ -88,7 +157,8 @@ impl Universal<'_> {
 
 pub fn check_hard<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: &dyn Fn(&Violation) -> bool) -> Result<Universal<'v>, Error> {
     let first = kernel_check(view, w, None)?;
-    let mut out = Universal { model: first.model, violations: first.violations, elsewhere: BTreeMap::new() };
+    let counts = first.all.then_some((first.reachable, first.assignments));
+    let mut out = Universal { model: first.model, violations: first.violations, elsewhere: BTreeMap::new(), counts };
     if first.all || view.choices().is_empty() || out.violations.iter().any(hard) {
         return Ok(out);
     }
@@ -98,12 +168,14 @@ pub fn check_hard<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: &dyn F
         let peeled = crate::canon::kernel_view(stmts)?;
         let c = kernel_check(&peeled, w, None)?;
         if c.all {
+            // Taking constraints out changes no assignment's reachability.
+            out.counts = Some((c.reachable, c.assignments));
             return Ok(out);
         }
         let a = c.model.choices();
         if c.violations.iter().any(hard) {
             let (model, violations) = check_under(view, w, &a)?;
-            return Ok(Universal { model, violations, elsewhere: out.elsewhere });
+            return Ok(Universal { model, violations, elsewhere: out.elsewhere, counts: None });
         }
         for v in &c.violations {
             out.elsewhere.entry(v.constraint.clone()).or_insert_with(|| a.clone());

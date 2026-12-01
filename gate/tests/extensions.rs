@@ -232,11 +232,24 @@ fn telling_rules_are_checked_mechanically_and_attested_by_reviewers() {
     assert!(lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:rhea"]).has("does not occur"));
     std::fs::write(&v, "no_bell_name: upheld\n").unwrap();
     assert!(lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:rhea"]).has("no verdict for"));
-    // A later verdict that upholds it makes it active again.
+    // Another reviewer's upheld does not clear a broken verdict; a steward's overruling verdict does (spec 14).
     std::fs::write(&v, "no_bell_name: not applicable\nno_judgement: upheld\n").unwrap();
     let o = lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:ivo"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.has("the broken verdict recorded by reviewer:rhea stands") && !o.has("is now active"), "{}", o.stdout);
+    assert_eq!(status_of(&w, 3), "stale");
+    assert_eq!(lp(&["replay", &w]).code, 0);
+    let o = lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "steward:sela"]);
     assert!(o.has("entry 3 is now active"), "{}", o.stdout);
     assert_eq!(lp(&["replay", &w]).code, 0);
+    // Nobody attests an artifact of an entry they wrote, under any role (same-name rule).
+    let author = state(&w)["entries"][2]["author"].as_str().unwrap().to_string();
+    let name = author.split_once(':').map_or(author.as_str(), |x| x.1).to_string();
+    for who in [format!("reviewer:{name}"), format!("steward:{name}")] {
+        let o = lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", &who]);
+        assert_eq!(o.code, 2, "{}{}", o.stdout, o.stderr);
+        assert!(o.has("may not attest an artifact of an entry they wrote"), "{}{}", o.stdout, o.stderr);
+    }
 }
 
 // ------------------------------------------------------------------------------------------------- 4. provenance
@@ -399,4 +412,38 @@ fn a_world_written_by_the_previous_gate_still_replays() {
     let o = lp(&["replay", root().join("eval/trial/world").to_str().unwrap()]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
     assert!(Path::new(&root().join("eval/trial/world/state.json")).exists());
+}
+
+#[test]
+fn a_removal_is_proposed_with_proposed_retract_and_adopting_it_is_a_revision() {
+    let (s, w) = tiny("proposed_retract", TINY);
+    let death = contribution(&s, "death", "agent:mira", "@in trunk\ndied(bob, 20).\n");
+    assert_eq!(submit(&w, &death, "agent:mira").code, 0);
+    // Proposing the removal changes nothing in canon: class A, and the fact still holds.
+    let p = contribution(&s, "doubt", "agent:tobi", "@proposed-retract trunk\ndied(bob, 20).\n");
+    let o = submit(&w, &p, "agent:tobi");
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    assert_eq!(o.json()["class"], "A");
+    assert_eq!(o.json()["proposals"][0]["status"], "adoptable", "{}", o.stdout);
+    assert_eq!(lp(&["query", &w, "died(bob, 20)", "--json"]).json()["answers"].as_array().unwrap().len(), 1);
+    let l = lp(&["proposals", &w, "--json"]).json();
+    assert_eq!(l["proposals"][0]["statements"][0]["retract"], true, "{l}");
+    assert!(lp(&["proposals", &w]).has("retract died(bob,20)."));
+    // Proposing a removal of something that is not there is a problem.
+    let none = contribution(&s, "none", "agent:tobi", "@proposed-retract trunk\ndied(cy, 30).\n");
+    assert!(check(&w, &none).has("nothing to propose retracting"));
+    // A @retract beside @proposed is a real retraction, and the diagnostics say so.
+    let mixed = contribution(&s, "mixed", "agent:tobi", "@proposed trunk\ndied(cy, 30).\n\n@retract trunk\ndied(bob, 20).\n");
+    let o = check(&w, &mixed);
+    assert!(o.has("a @retract is a real retraction") && o.has("@proposed-retract trunk"), "{}", o.stdout);
+    assert_eq!(o.json()["class"], "B", "{}", o.stdout);
+    // Adopting the proposal is a revision: at least a steward, and the fact is retracted.
+    let adopt = contribution(&s, "adopt", "agent:tobi", "@adopts 3\n");
+    let o = submit(&w, &adopt, "agent:tobi");
+    assert_eq!(o.code, 3, "{}", o.stdout);
+    assert!(o.json()["class_reasons"].to_string().contains("retracts a fact"), "{}", o.stdout);
+    assert_eq!(lp(&["review", &w, "p1", "--as", "steward:sela", "approve"]).code, 0);
+    assert_eq!(lp(&["query", &w, "died(bob, 20)", "--json"]).json()["answers"].as_array().unwrap().len(), 0);
+    assert!(lp(&["proposals", &w]).has("no open proposals"));
+    assert_eq!(lp(&["replay", &w]).code, 0);
 }

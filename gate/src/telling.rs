@@ -40,11 +40,22 @@ pub fn hits(rules: &[&Telling], texts: &[(String, String)]) -> Vec<(String, usiz
     out
 }
 
-/// The latest recorded verdict for each (entry, artifact, rule).
+/// Whether a reviewer may overrule a `broken` verdict (spec 14): a steward or the owner.
+pub fn overrules(reviewer: &str) -> bool {
+    reviewer == "owner" || reviewer.starts_with("steward:")
+}
+
+/// The verdict in force for each (entry, artifact, rule): the latest recorded, except that a `broken` verdict stands
+/// until a steward or the owner records another one (spec 14); another reviewer's verdict does not clear it. (An entry
+/// that is superseded is out of view, which ends its verdicts too.)
 pub fn latest_verdicts(canon: &Canon) -> Vec<&TellingVerdict> {
     let mut out: Vec<&TellingVerdict> = vec![];
     for v in &canon.verdicts {
-        out.retain(|x| !(x.entry == v.entry && x.artifact == v.artifact && x.rule == v.rule));
+        let same = |x: &&TellingVerdict| x.entry == v.entry && x.artifact == v.artifact && x.rule == v.rule;
+        if out.iter().any(|x| same(x) && x.verdict == "broken") && v.verdict != "broken" && !overrules(&v.reviewer) {
+            continue;
+        }
+        out.retain(|x| !same(x));
         out.push(v);
     }
     out
