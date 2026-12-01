@@ -1,0 +1,9 @@
+status unreachable
+choices ?n=2
+unreachable a()
+unreachable z(10)
+unreachable z(2)
+fact label(10,1)
+fact label(2,1)
+fact label(2,2)
+fact selected(2)

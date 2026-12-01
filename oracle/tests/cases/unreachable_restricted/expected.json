@@ -1,0 +1,13 @@
+{
+  "errors": [],
+  "violations": [],
+  "status": "unreachable",
+  "choices": {
+    "?n": "2"
+  },
+  "unreachable": [
+    "a()",
+    "z(10)",
+    "z(2)"
+  ]
+}

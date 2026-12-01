@@ -1,0 +1,5 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+unreachable same() :- selected(_).
+constraint same() :- selected(_).

@@ -1,0 +1,6 @@
+choice ?n:int in [0,1].
+pred p(int).
+pred missing(int).
+closed missing(1).
+p(?n).
+constraint hit(X) :- p(?n), p(X), not missing(?n), ?n = 1.

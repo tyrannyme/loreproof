@@ -1,0 +1,4 @@
+choice ?n:int in [0,2].
+pred selected(int).
+selected(?n).
+pred unreachable().

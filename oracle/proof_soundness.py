@@ -5,14 +5,16 @@ from dataclasses import dataclass, replace
 from itertools import chain, product
 from pathlib import Path
 from random import Random
+from tempfile import TemporaryDirectory
 import time
 
 from fuzz import shrink, source
 from fuzz_inputs import Input
 from proof_candidates import claim_text, proof_text, trace_proof
 from ref_lpk import (
-    Atom, Claim, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, check_output,
-    evaluate, instantiate, is_unknown, parse_proofs, parse_view, read_assignment, read_witness, verify_output,
+    Atom, Claim, KernelError, MAX_INT, MIN_INT, NUMERIC, canonical, check_output, cli,
+    evaluate, instantiate, is_unknown, parse_proofs, parse_view, read_assignment, read_witness,
+    specialize_view, substitute_proof,
 )
 
 HERE = Path(__file__).resolve().parent
@@ -25,6 +27,7 @@ class Trial:
     proof: tuple[str, ...] | None = None
     additions: tuple[str, ...] = ()
     randomize_extension: bool = True
+    restricted: dict | None = None
 
 
 def atom(name, *args):
@@ -59,7 +62,10 @@ def before_holds(view, witness):
 
 def check_lines(view, witness):
     try:
-        return check_output(*evaluate(view, witness), True)[1]
+        facts, violations, _ = evaluate(view, witness)
+        # §4.4 reasons about the specialized model, even for assignments that
+        # the original view would omit from its check output.
+        return check_output(facts, violations, True)[1]
     except KernelError as error:
         return error.lines()
 
@@ -92,8 +98,7 @@ def extension_allowed(view, fact, absent_patterns):
     )
 
 
-def random_additions(view, proof, rng):
-    patterns = [step.claim.atom for step in proof.steps if step.kind == "absent"]
+def random_additions(view, patterns, choices, rng):
     additions = set()
     numeric = [-3, -1, 0, 1, 3]
     names = sorted(view.predicates.keys() - view.rules.keys())
@@ -112,7 +117,7 @@ def random_additions(view, proof, rng):
             args.append(rng.choice(options))
         else:
             fact = Atom(name, tuple(args))
-            if fact not in view.facts and extension_allowed(view, fact, patterns):
+            if fact not in view.facts and extension_allowed(view, instantiate(fact, choices), patterns):
                 additions.add(fact)
     return tuple(sorted(canonical(fact) + "." for fact in additions))
 
@@ -219,35 +224,98 @@ def overflow_trials():
     )
 
 
-def evaluate_trial(trial, rng, totals):
+def restricted_trial(rng, number):
+    low = rng.randint(-8, 8)
+    chosen = rng.randint(low, low + 2)
+    person = rng.choice(("a", "b"))
+    family = number % 4
+    if family == 0:
+        lore = (
+            "sort s.", "entity a:s.", "entity b:s.", "entity c:s.",
+            "choice ?who:s in {a,b}.", f"choice ?n:int in [{low},{low + 2}].",
+            "unknown ?u:int in [0,2].", "pred seen(s,int).", "pred deny(s,int).",
+            "seen(?who,?n).", "deny(c,?u).", f"closed deny({person},{chosen}).",
+            f"constraint hit(X) :- seen(X,?n), not deny(X,?n), ?n = {chosen}.",
+            "unreachable skipped() :- ?u = 0.",
+        )
+        return Trial(lore, Claim(Atom("hit", ("?who",)), True), restricted={"?who": person, "?n": chosen})
+    if family == 1:
+        gap = rng.randint(1, 2)
+        lore = (
+            f"choice ?a:time in [{low},{low + 2}].", "choice ?g:int in [0,2].",
+            f"unknown ?b:time in [{chosen},{chosen + 2}].", "pred event().",
+            "before(?a,?b,?g).", "event() :- before(A,B,_), A < B.",
+        )
+        return Trial(lore, atom("event"), restricted={"?a": chosen, "?g": gap})
+    if family == 2:
+        lore = (
+            "sort s.", *(f"entity {name}:s." for name in ("a", "b", "c", "d")),
+            "choice ?who:s in {a,b}.", "unknown ?u:s in {b,c,d}.",
+            "pred link(s,s).", "pred start(s,s).", "pred path(s,s).", "pred deny(s).",
+            "start(?who,c).", "link(c,d).", "link(d,c).", "deny(?u).", "closed deny(_).",
+            "path(X,Y) :- start(X,Y).", "path(X,Z) :- path(X,Y), link(Y,Z), not deny(X).",
+            "unreachable skipped() :- path(c,a), ?u = c.",
+        )
+        return Trial(lore, atom("path", "?who", "d"), restricted={"?who": "a"})
+    lore = (
+        f"choice ?n:int in [{low},{low + 2}].", f"unknown ?u:int in [{chosen},{chosen + 2}].",
+        "pred sample(int,int).", "pred hit().", "sample(?n,?u).",
+        f"hit() :- sample({chosen},U), U >= {chosen}.",
+        f"unreachable skipped() :- ?n = {chosen}.",
+    )
+    return Trial(lore, atom("hit"), restricted={"?n": chosen})
+
+
+def verify_files(directory, lore, proof, choices):
+    files = {"view.lore": lore, "proof": proof}
+    args = ["verify-proof", "--proof", str(directory / "proof")]
+    if choices is not None:
+        files["choices"] = choices
+        args.extend(["--choices", str(directory / "choices")])
+    for name, lines in files.items():
+        (directory / name).write_text(source(lines))
+    output = []
+    code = cli(argv=[*args, str(directory / "view.lore")], output=output.append)
+    return code, output
+
+
+def evaluate_trial(trial, rng, totals, directory):
     view = parse_view([("view.lore", source(trial.lore))])
-    completions = list(product(assignment_product(view.unknowns), assignment_product(view.choices)))
+    restricted = trial.restricted is not None
+    proof_choices = trial.restricted if restricted else {}
+    assignments = (proof_choices,) if restricted else assignment_product(view.choices)
+    completions = list(product(assignment_product(view.unknowns), assignments))
+    lift_view = specialize_view(view, proof_choices) if restricted else view
     proof_lines = trial.proof
     if proof_lines is None:
         for witness, choices in completions:
             values = witness | choices
             if before_holds(view, values):
                 target = Claim(instantiate(trial.target.atom, values), trial.target.violation)
-                proof = trace_proof(view, values, rng, goal=target)
+                proof = trace_proof(lift_view, values, rng, goal=target)
                 if proof is not None:
+                    if restricted and rng.random() < 0.75:
+                        proof = substitute_proof(proof, {value: name for name, value in proof_choices.items()})
                     proof_lines = proof_text(proof)
                     break
     if proof_lines is None:
         raise RuntimeError(f"no certificate for {claim_text(trial.target)} in {trial.lore}")
     [proof] = parse_proofs(source(proof_lines), "proof")
-    verdict, lines = verify_output(view, [proof])
+    choice_lines = assignment_lines(proof_choices) if restricted else None
+    verdict, lines = verify_files(directory, trial.lore, proof_lines, choice_lines)
     if verdict:
         raise RuntimeError(f"soundness generator produced an invalid certificate: {lines}")
     totals["certificates"] += 1
-    totals["with_choices"] += bool(view.choices)
-    generated = random_additions(view, proof, rng) if trial.randomize_extension else ()
+    totals["restricted"] += restricted
+    patterns = [instantiate(step.claim.atom, proof_choices) for step in proof.steps if step.kind == "absent"]
+    generated = random_additions(view, patterns, proof_choices, rng) if trial.randomize_extension else ()
     extensions = tuple(dict.fromkeys((trial.additions, trial.additions + generated)))
-    patterns = [step.claim.atom for step in proof.steps if step.kind == "absent"]
     augmented_views = []
     for additions in extensions:
         if additions:
             augmented = parse_view([("view.lore", source(trial.lore)), ("added.lore", source(additions))])
-            if any(not extension_allowed(view, fact, patterns) for fact in augmented.facts - view.facts):
+            if any(not extension_allowed(view, instantiate(fact, proof_choices), patterns)
+                   for fact in augmented.facts - view.facts):
                 raise RuntimeError("generated an extension that may match an absent pattern")
             augmented_views.append((additions, augmented))
     eligible = 0
@@ -261,6 +329,7 @@ def evaluate_trial(trial, rng, totals):
             if not eligible_check(lines):
                 continue
             totals["extension_checks" if additions else "original_checks"] += 1
+            totals["restricted_checks"] += restricted and not additions
             eligible += 1
             if missing_goal(values, proof, lines):
                 yield Input(
@@ -273,19 +342,21 @@ def assignment_lines(assignment):
     return tuple(f"{name}={value}." for name, value in assignment.items())
 
 
-def reduce_failure(case, additions, deadline):
+def reduce_failure(case, additions, deadline, *, restricted, directory):
     def reproduce(candidate, extra):
         try:
             view = parse_view([("view.lore", source(candidate.lore))])
             witness = read_witness(view, source(candidate.witness))
             choices = read_assignment(view.choices, source(candidate.choices), "choices")
             [proof] = parse_proofs(source(candidate.proof), "proof")
-            if verify_output(view, [proof])[0]:
+            if verify_files(directory, candidate.lore, candidate.proof, candidate.choices if restricted else None)[0]:
                 return None
             if extra:
                 augmented = parse_view([("view.lore", source(candidate.lore)), ("added.lore", source(extra))])
-                patterns = [step.claim.atom for step in proof.steps if step.kind == "absent"]
-                if any(not extension_allowed(view, fact, patterns) for fact in augmented.facts - view.facts):
+                proof_choices = choices if restricted else {}
+                patterns = [instantiate(step.claim.atom, proof_choices) for step in proof.steps if step.kind == "absent"]
+                if any(not extension_allowed(view, instantiate(fact, proof_choices), patterns)
+                       for fact in augmented.facts - view.facts):
                     return None
                 view = augmented
             lines = check_lines(view, witness | choices)
@@ -327,34 +398,41 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=1)
     parser.add_argument("--cases", type=int, default=6000, help="random views")
+    parser.add_argument("--restricted-cases", type=int, default=3000, help="views checked with verify-proof --choices")
     parser.add_argument("--time-limit", type=float, default=120, help="seconds")
     parser.add_argument("--include-overflow-probes", action="store_true")
     parser.add_argument("--save-to", type=Path, default=HERE / "soundness-counterexamples")
     args = parser.parse_args()
-    if args.cases < 0 or args.time_limit <= 0:
+    if args.cases < 0 or args.restricted_cases < 0 or args.time_limit <= 0:
         parser.error("cases must be nonnegative and time limit must be positive")
     deadline = time.monotonic() + args.time_limit
     rng = Random(args.seed)
-    totals = dict(certificates=0, with_choices=0, completions=0, original_checks=0, extension_checks=0,
-                  original_errors=0, extension_errors=0, vacuous=0, failures=0)
-    trials = (random_trial(rng, index) for index in range(args.cases))
+    totals = dict(certificates=0, restricted=0, restricted_checks=0, completions=0, original_checks=0,
+                  extension_checks=0, original_errors=0, extension_errors=0, vacuous=0, failures=0)
+    trials = chain((restricted_trial(rng, index) for index in range(args.restricted_cases)),
+                   (random_trial(rng, index) for index in range(args.cases)))
     if args.include_overflow_probes:
         trials = chain(overflow_trials(), trials)
     seen = set()
-    for trial in trials:
-        if time.monotonic() >= deadline:
-            break
-        for case, additions, _ in evaluate_trial(trial, rng, totals):
-            totals["failures"] += 1
-            kind = ("extension" if additions else "original") + "-missing-goal"
-            if kind not in seen:
-                seen.add(kind)
-                reduced = reduce_failure(case, additions, min(deadline, time.monotonic() + 10))
-                save_failure(args.save_to, kind, *reduced)
+    with TemporaryDirectory() as directory:
+        directory = Path(directory)
+        for trial in trials:
+            if time.monotonic() >= deadline:
+                break
+            for case, additions, _ in evaluate_trial(trial, rng, totals, directory):
+                totals["failures"] += 1
+                restricted = trial.restricted is not None
+                kind = ("restricted-" if restricted else "") + ("extension" if additions else "original") + "-missing-goal"
+                if kind not in seen:
+                    seen.add(kind)
+                    reduced = reduce_failure(case, additions, min(deadline, time.monotonic() + 10),
+                                             restricted=restricted, directory=directory)
+                    save_failure(args.save_to, kind, *reduced)
     print(
-        f"{totals['certificates']} certificates ({totals['with_choices']} with choices), "
+        f"{totals['certificates']} certificates ({totals['restricted']} verified with --choices, "
+        f"{totals['restricted_checks']} eligible restricted witness checks), "
         f"{totals['completions']} witness/choice pairs enumerated, "
-        f"{totals['original_checks']} original and {totals['extension_checks']} extended checks met §4.4, "
+        f"{totals['original_checks']} original and {totals['extension_checks']} extended checks met §4.5, "
         f"{totals['original_errors']} original and {totals['extension_errors']} extended check errors excluded, "
         f"{totals['vacuous']} certificates with no eligible check, {totals['failures']} counterexamples"
     )

@@ -1,0 +1,28 @@
+{
+  "errors": [],
+  "violations": [
+    {
+      "constraint": "hit",
+      "args": [],
+      "atom": "hit()",
+      "witness_dependent": false,
+      "choice_dependent": false,
+      "open_absences": [],
+      "why": {
+        "kind": "constraint",
+        "atom": "hit()",
+        "binding": {},
+        "body": [
+          {
+            "kind": "fact",
+            "atom": "p()",
+            "sources": [
+              "p()"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "status": "violations"
+}

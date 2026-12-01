@@ -152,6 +152,33 @@ def sample_view(rng, size, *, defects=True):
         ])
         choice_values = {"?pick": rng.choice(chosen), "?weight": rng.randint(low, high),
                          "?turn": rng.randint(tick, tick + 2)}
+        lore.extend([
+            "pred branch(person).", "pred route(person,person).", "pred stranded(person).",
+            "branch(?pick).", "closed branch(_).",
+            "route(X,Y) :- branch(X), path(X,Y), not deny(Y,_).",
+            "route(X,Z) :- route(X,Y), path(Y,Z), not deny(Z,_).",
+            "stranded(X) :- branch(X), not route(X,_), not path(X,X).",
+            "constraint blocked_route(X) :- stranded(X), ?weight > ?amount.",
+        ])
+        # Some views reach enumeration's end. The other views still have
+        # their original constraints and may stop at a reachable violation.
+        if rng.random() < 0.45:
+            lore = [line for line in lore if not line.startswith(("constraint ", "before("))]
+        mode = rng.randrange(10)
+        if mode < 2:
+            lore.append("unreachable no_branch(X) :- branch(X).")
+        elif mode < 8:
+            lore.append(rng.choice([
+                f"unreachable too_early() :- ?turn = {tick}.",
+                f"unreachable wrong_branch(X) :- branch(X), X = {chosen[0]}.",
+            ]))
+            if rng.random() < 0.5:
+                lore.append(rng.choice([
+                    "unreachable no_route(X) :- stranded(X), ?weight < ?amount.",
+                    "unreachable denied_route(X) :- route(X,?other), not deny(?other,_), ?weight = ?amount.",
+                ]))
+    elif rng.random() < 0.25:
+        lore.append("unreachable ignored() :- score(_).")
     choice_file = choice_values.copy() if choice_values and rng.random() < 0.4 else None
     extra_choices = []
     defect = None
@@ -186,6 +213,9 @@ def sample_view(rng, size, *, defects=True):
             ("name", ["choice ?broken:missing in {p0}."]),
             ("overflow", [f"choice ?broken:int in [0,{MAX_INT + 1}]."]),
             ("name", [f"choice ?amount:int in [{low},{high}]."]),
+            ("name", ["unreachable path() :- path(_,_)."]),
+            ("type", ["unreachable broken() :- score(p0)."]),
+            ("unsafe", ["unreachable broken(X) :- not deny(X,_)."]),
         ]
         if choice_values:
             defects_to_sample.extend([

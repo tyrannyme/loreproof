@@ -1,0 +1,6 @@
+choice ?gap:int in [0,2].
+choice ?start:time in [0,1000000].
+unknown ?end:time in [0,4].
+pred done().
+done() :- before(A,B,_), A < B.
+before(?start,?end,?gap).

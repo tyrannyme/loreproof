@@ -1,0 +1,5 @@
+proof picked: violation hit(?n).
+1: fact p(?n).
+2: absent missing(?n).
+3: derive violation hit(1) with X=?n from 1, 2.
+qed.

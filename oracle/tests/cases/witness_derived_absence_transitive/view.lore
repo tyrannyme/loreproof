@@ -6,4 +6,4 @@ t(?n).
 eligible(X) :- t(X), X < -1.
 picked(X) :- eligible(X).
 constraint missing() :- not picked(_).
-constraint unreachable() :- not picked(0).
+constraint unavailable() :- not picked(0).

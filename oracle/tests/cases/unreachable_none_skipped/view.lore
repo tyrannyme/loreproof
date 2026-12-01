@@ -1,0 +1,2 @@
+choice ?n:int in [0,1].
+unreachable unused() :- ?n = 2.

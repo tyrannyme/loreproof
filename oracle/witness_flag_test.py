@@ -106,7 +106,7 @@ def inspect(lines, fixed=None, *, flag="witness_dependent"):
         values = fixed | assignment
         trace = {}
         try:
-            facts, violations = evaluate(view, values, trace=trace)
+            facts, violations, _ = evaluate(view, values, trace=trace)
         except KernelError:
             errors += 1
             continue
