@@ -6,6 +6,7 @@ use crate::pipeline::{self, check_view, open_view, Input, World};
 use crate::prover::Certifier;
 use crate::report;
 use crate::store::Store;
+use crate::text::Text;
 use loreproof_kernel::syntax::{Lit, Stmt, Term};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashSet};
@@ -87,19 +88,19 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
                 Stmt::Pred(p, cols, _) if view.pred(p).is_none() => {
                     let sig = cols.join(",");
                     let alike: Vec<String> = view
-                        .preds
+                        .preds()
                         .iter()
                         .filter(|q| !q.constraint && q.name != "before")
                         .filter(|q| {
                             let qs: Vec<String> = q.cols.iter().map(|t| match t {
-                                loreproof_kernel::check::Ty::Sort(k) => view.sorts[*k].clone(),
-                                loreproof_kernel::check::Ty::Int => "int".into(),
-                                loreproof_kernel::check::Ty::Time => "time".into(),
+                                loreproof_kernel::Ty::Sort(k) => view.sorts()[*k].clone(),
+                                loreproof_kernel::Ty::Int => "int".into(),
+                                loreproof_kernel::Ty::Time => "time".into(),
                             }).collect();
                             qs.join(",") == sig || similar(&q.name, p)
                         })
                         .map(|q| {
-                            let constrained = view.rules.iter().any(|r| view.preds[r.head.pred].constraint && r.body.iter().any(|l| matches!(l, loreproof_kernel::check::RLit::Pos(a) | loreproof_kernel::check::RLit::Neg(a) if a.pred == view.pred(&q.name).unwrap_or(usize::MAX))));
+                            let constrained = view.rules().iter().any(|r| view.preds()[r.head.pred].constraint && r.body.iter().any(|l| matches!(l, loreproof_kernel::RLit::Pos(a) | loreproof_kernel::RLit::Neg(a) if a.pred == view.pred(&q.name).unwrap_or(usize::MAX))));
                             format!("{}{}", q.name, if constrained { " (constrained)" } else { "" })
                         })
                         .collect();
@@ -112,7 +113,7 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
                 Stmt::Constraint(name, _, body) => {
                     let mentioned: BTreeSet<String> =
                         body.iter().filter_map(|l| if let Lit::Pos(a) | Lit::Neg(a) = l { Some(a.pred.clone()) } else { None }).collect();
-                    let touched: usize = mentioned.iter().map(|p| model.facts(p).len()).sum();
+                    let touched: usize = mentioned.iter().map(|p| loreproof_explain::text::facts(&model, p).len()).sum();
                     s += &format!(
                         "new constraint {name}: mentions {}; {touched} current facts of those predicates in trunk\n",
                         mentioned.iter().cloned().collect::<Vec<_>>().join(", ")
@@ -129,13 +130,13 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
                         Err(_) => view.clone(),
                     };
                     let frozen: Vec<String> = cv
-                        .facts
+                        .facts()
                         .iter()
-                        .filter(|f| cv.preds[f.pred].name == pat.pred)
+                        .filter(|f| cv.preds()[f.pred].name == pat.pred)
                         .map(|f| cv.atom(f))
                         .filter(|f| {
                             let args = f.split_once('(').map_or("", |x| x.1).trim_end_matches(')').split(',');
-                            args.zip(&pat.args).all(|(x, t)| matches!(t, Term::Any) || t.to_string() == x || x.starts_with('?'))
+                            args.zip(&pat.args).all(|(x, t)| matches!(t, Term::Any) || t.text() == x || x.starts_with('?'))
                         })
                         .collect();
                     s += &format!("closure {} in {cont} would freeze {} fact(s) as the complete list:\n", src.text, frozen.len());
@@ -194,7 +195,7 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
                         let mut d = report::diagnose(&world.canon, &e.continuity, &built, &model, &cert, v, n);
                         let exp = world.canon.expects.iter().find(|x| x.owner == n && x.index == e.index);
                         if let Some(x) = exp.filter(|x| !x.item.neg) {
-                            d.hints.extend(crate::query::why_not_lines(&world.canon, &built, &view, &x.item.atom.to_string()));
+                            d.hints.extend(crate::query::why_not_lines(&world.canon, &built, &view, &x.item.atom.text()));
                         }
                         s += &report::render(&d, &mut shared);
                         items.push(serde_json::to_value(&d).unwrap_or_default());

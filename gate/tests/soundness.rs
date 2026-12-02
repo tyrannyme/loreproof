@@ -15,7 +15,7 @@
 //! (no unknown in it). Each such answer must be shown.
 mod common;
 use common::*;
-use loreproof_kernel::check::View;
+use loreproof_kernel::View;
 use std::collections::BTreeMap;
 
 /// A small deterministic generator (64-bit LCG).
@@ -157,8 +157,8 @@ fn world(r: &mut Rng) -> String {
 /// Every completion of a view's symbols: the value text of each unknown and choice, by name.
 fn completions(view: &View) -> Vec<BTreeMap<String, String>> {
     let mut out: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
-    for s in &view.syms {
-        let vals: Vec<String> = s.dom.values().into_iter().map(|v| view.val(s.ty, v)).collect();
+    for s in view.syms() {
+        let vals: Vec<String> = s.dom.values().map(|v| view.val(s.ty, v)).collect();
         out = out
             .iter()
             .flat_map(|m| {
@@ -178,7 +178,7 @@ fn completions(view: &View) -> Vec<BTreeMap<String, String>> {
 /// a justification with no unknown in it, which the exact read must decide (spec 13.4).
 fn decidable(view: &View, trunk: &str) -> BTreeMap<&'static str, Vec<String>> {
     let choices = view.choices();
-    let unknowns: Vec<&str> = (0..view.syms.len()).filter(|k| !choices.contains(k)).map(|k| view.syms[k].name.as_str()).collect();
+    let unknowns: Vec<&str> = (0..view.syms().len()).filter(|k| !choices.contains(k)).map(|k| view.syms()[k].name.as_str()).collect();
     let decl = ["sort", "entity", "pred", "unknown", "choice", "constraint", "unreachable"];
     let free: String = trunk
         .lines()
@@ -189,14 +189,14 @@ fn decidable(view: &View, trunk: &str) -> BTreeMap<&'static str, Vec<String>> {
         .map(|l| format!("{l}\n"))
         .collect();
     let fview = loreproof_kernel::load(&[("free.lore".into(), free.into_bytes())]).expect("the world without unknown facts loads");
-    let wit: String = (0..view.syms.len())
+    let wit: String = (0..view.syms().len())
         .filter(|k| !choices.contains(k))
-        .map(|k| format!("{} = {}.\n", view.syms[k].name, view.val(view.syms[k].ty, view.syms[k].dom.values()[0])))
+        .map(|k| format!("{} = {}.\n", view.syms()[k].name, view.val(view.syms()[k].ty, view.syms()[k].dom.values().next().unwrap())))
         .collect();
     let mut assignments: Vec<String> = vec![String::new()];
-    for &k in &choices {
-        let vals: Vec<String> = view.syms[k].dom.values().into_iter().map(|v| view.val(view.syms[k].ty, v)).collect();
-        assignments = assignments.iter().flat_map(|a| vals.iter().map(move |v| format!("{a}{} = {v}.\n", view.syms[k].name))).collect();
+    for &k in choices {
+        let vals: Vec<String> = view.syms()[k].dom.values().map(|v| view.val(view.syms()[k].ty, v)).collect();
+        assignments = assignments.iter().flat_map(|a| vals.iter().map(move |v| format!("{a}{} = {v}.\n", view.syms()[k].name))).collect();
     }
     let mut out: BTreeMap<&'static str, Option<Vec<String>>> = BTreeMap::new();
     for a in &assignments {
@@ -238,18 +238,18 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
         }
         worlds += 1;
         let view = loreproof_kernel::load(&[("t.lore".into(), trunk.as_bytes().to_vec())]).expect("the kernel loads the world");
-        let choices: Vec<usize> = view.choices();
+        let choices: Vec<usize> = view.choices().to_vec();
         // The admissible completions: no world violation under that witness and that assignment.
         let mut models = vec![];
         for c in completions(&view) {
             let wit: String = view
-                .syms
+                .syms()
                 .iter()
                 .enumerate()
                 .filter(|(k, _)| !choices.contains(k))
                 .map(|(_, s)| format!("{} = {}.\n", s.name, c[&s.name]))
                 .collect();
-            let ch: String = choices.iter().map(|&k| format!("{} = {}.\n", view.syms[k].name, c[&view.syms[k].name])).collect();
+            let ch: String = choices.iter().map(|&k| format!("{} = {}.\n", view.syms()[k].name, c[&view.syms()[k].name])).collect();
             let ch = (!choices.is_empty()).then_some(("c", ch.as_bytes()));
             let got = loreproof_kernel::check(&view, Some(("w", wit.as_bytes())), ch, 10_000_000).expect("the check completes");
             // An assignment that is not reachable is no completion at all.
@@ -262,7 +262,7 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
             let p = view.pred(d).unwrap();
             // `explain` on ground atoms: `holds` true must hold in every admissible completion, false in none.
             for _ in 0..3 {
-                let args: Vec<String> = view.preds[p]
+                let args: Vec<String> = view.preds()[p]
                     .cols
                     .iter()
                     .map(|t| if t.numeric() { r.int(-1, 16).to_string() } else { ["a", "b", "c"][r.below(3)].to_string() })
@@ -277,7 +277,7 @@ fn every_shown_answer_holds_in_every_admissible_completion() {
                     }
                 }
             }
-            let vars: Vec<String> = (0..view.preds[p].cols.len()).map(|i| format!("X{i}")).collect();
+            let vars: Vec<String> = (0..view.preds()[p].cols.len()).map(|i| format!("X{i}")).collect();
             let q = format!("{d}({})", vars.join(", "));
             let o = lp(&["query", w.to_str().unwrap(), &q, "--json"]);
             assert_eq!(o.code, 0, "{q} in world {n}:\n{trunk}\n{}{}", o.stdout, o.stderr);

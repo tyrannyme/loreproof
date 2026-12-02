@@ -44,9 +44,11 @@
 //! and the guard is evaluated exactly. So no guard needs a second point inside a gap. The certain copy never sees a
 //! gap value. `gate/tests/soundness.rs` checks this by brute force over random worlds.
 use crate::just::{self, settings};
-use loreproof_kernel::check::{Dom, RLit, Ty, View, T};
+use crate::text::Text;
+use loreproof_explain::Node;
 use loreproof_kernel::syntax::{Atom, Lit, Located, Op, Pos, Stmt, Term};
-use loreproof_kernel::{Justifier, Model, Node};
+use loreproof_kernel::Model;
+use loreproof_kernel::{Dom, RLit, Ty, View, T};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Most facts the possible copy may expand to; beyond it, reads that need the bounds are refused. It counts points,
@@ -121,7 +123,7 @@ impl Reading<'_> {
 
 fn ty_name(view: &View, ty: Ty) -> String {
     match ty {
-        Ty::Sort(k) => view.sorts[k].clone(),
+        Ty::Sort(k) => view.sorts()[k].clone(),
         Ty::Int => "int".into(),
         Ty::Time => "time".into(),
     }
@@ -136,8 +138,8 @@ fn unknowns_of(a: &Atom) -> Vec<String> {
 
 /// The offset terms `?u + n` (`n` not 0) over numeric symbols in the facts and constraint bodies of a view.
 fn offsets(view: &View) -> BTreeSet<(usize, i64)> {
-    let atoms = view.facts.iter().chain(
-        view.rules.iter().flat_map(|r| r.body.iter().filter_map(|l| if let RLit::Pos(a) | RLit::Neg(a) = l { Some(a) } else { None })),
+    let atoms = view.facts().iter().chain(
+        view.rules().iter().flat_map(|r| r.body.iter().filter_map(|l| if let RLit::Pos(a) | RLit::Neg(a) = l { Some(a) } else { None })),
     );
     atoms.flat_map(|a| a.args.iter()).filter_map(|t| if let T::Sym(u, n) = t { (*n != 0).then_some((*u, *n)) } else { None }).collect()
 }
@@ -165,7 +167,7 @@ fn written(view: &View) -> BTreeSet<i64> {
         }
     }
     let mut out = BTreeSet::new();
-    for l in &view.stmts {
+    for l in view.statements() {
         match &l.stmt {
             Stmt::Fact(a) | Stmt::Closed(a) => atom(a, &mut out),
             Stmt::Symbol(_, _, loreproof_kernel::syntax::Dom::Range(lo, hi), _) => out.extend([*lo, *hi]),
@@ -195,19 +197,19 @@ fn written(view: &View) -> BTreeSet<i64> {
 fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
     let ranges = crate::search::ranges(view);
     let mut pts = written(view);
-    for u in view.choices().into_iter().filter(|_| exact) {
-        if let Dom::Range(..) = view.syms[u].dom {
-            pts.extend(view.syms[u].dom.values());
+    for &u in view.choices().iter().filter(|_| exact) {
+        if let Dom::Range(..) = view.syms()[u].dom {
+            pts.extend(view.syms()[u].dom.values());
         }
     }
     let range = |u: usize| -> Option<(i64, i64)> {
-        let Dom::Range(lo, hi) = view.syms[u].dom else { return None };
+        let Dom::Range(lo, hi) = view.syms()[u].dom else { return None };
         Some(ranges.as_ref().map_or((lo, hi), |r| (r[u].0.max(lo), r[u].1.min(hi))))
     };
     // Every symbol alone, and each offset term over an open numeric one, with its shifted range.
     let open = |u: usize| !(exact && crate::open::is_choice(view, u));
     let terms: Vec<(usize, i64)> =
-        (0..view.syms.len()).map(|u| (u, 0)).chain(offsets(view).into_iter().filter(|&(u, _)| open(u))).collect();
+        (0..view.syms().len()).map(|u| (u, 0)).chain(offsets(view).into_iter().filter(|&(u, _)| open(u))).collect();
     let shifted = |u: usize, n: i64| range(u).filter(|(lo, hi)| lo <= hi).map(|(lo, hi)| (lo.saturating_add(n), hi.saturating_add(n)));
     for &(u, n) in &terms {
         if let Some((lo, hi)) = shifted(u, n) {
@@ -231,14 +233,14 @@ fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
     };
     // Every open term takes all its points here: an unknown, and with kernel 1.3 a choice (`crate::open`).
     for (u, n) in terms {
-        let vals = match &view.syms[u].dom {
+        let vals = match &view.syms()[u].dom {
             _ if !open(u) => vec![],
-            Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.ents[e as usize].0.clone())).collect(),
+            Dom::Set(es) => es.iter().map(|&e| Term::Ent(view.entities()[e as usize].0.clone())).collect(),
             Dom::Range(..) => match shifted(u, n) {
                 Some((lo, hi)) => {
                     let mut v: Vec<Term> = pts.range(lo..=hi).chain(gaps.range(lo..=hi).map(|g| g.0)).map(|&v| Term::Int(v)).collect();
                     if let Some(m) = base(u).and_then(|b| b.checked_add(n)) {
-                        let term = if n == 0 { view.syms[u].name.clone() } else { view.term(view.syms[u].ty, T::Sym(u, n)) };
+                        let term = if n == 0 { view.syms()[u].name.clone() } else { view.term(view.syms()[u].ty, T::Sym(u, n)) };
                         markers.insert(m, (term, lo, hi, u as i64));
                         v.push(Term::Int(m));
                     }
@@ -277,11 +279,11 @@ impl Bounds {
             let Some(k) = view.pred(p) else { return true };
             let deps = just::base_deps(view, k);
             let fact = view
-                .facts
+                .facts()
                 .iter()
                 .any(|f| deps.contains(&f.pred) && f.args.iter().any(|t| matches!(t, T::Sym(u, _) if crate::open::is_choice(view, *u))));
             let choice = |t: &T| matches!(t, T::Sym(u, _) if crate::open::is_choice(view, *u));
-            let body = view.rules.iter().filter(|x| x.head.pred == k).flat_map(|x| &x.body).any(|l| match l {
+            let body = view.rules().iter().filter(|x| x.head.pred == k).flat_map(|x| &x.body).any(|l| match l {
                 RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(choice),
                 RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| choice(&t.1)),
             });
@@ -302,7 +304,7 @@ impl Bounds {
     /// the certain copy and become a derived predicate (named with the prefix) in the possible copy. The facts of a
     /// base predicate are expanded into the possible copy when some rule or kept constraint reads it or `expand` holds.
     fn build_with(view: &View, keep: &dyn Fn(&str) -> bool, expand: &dyn Fn(&str) -> bool, exact: bool) -> Result<Bounds, String> {
-        let names: BTreeSet<String> = view.preds.iter().map(|p| p.name.clone()).collect();
+        let names: BTreeSet<String> = view.preds().iter().map(|p| p.name.clone()).collect();
         let mut pre = "lpu_".to_string();
         while names.iter().any(|n| n.starts_with(&pre)) {
             pre.insert(3, 'u');
@@ -314,7 +316,7 @@ impl Bounds {
         let open = |n: &str| !exact || view.sym(n).is_none_or(|k| !crate::open::is_choice(view, k));
         // Predicates read by a rule, a kept constraint, or (read exactly) an `unreachable` statement.
         let mut read: BTreeSet<&str> = BTreeSet::new();
-        for l in &view.stmts {
+        for l in view.statements() {
             let body = match &l.stmt {
                 Stmt::Rule(_, b) => b,
                 Stmt::Constraint(n, _, b) if keep(n) => b,
@@ -349,11 +351,11 @@ impl Bounds {
         let mut taken: HashMap<String, Option<Taken>> = HashMap::new();
         let mut doms: BTreeMap<(String, i64), String> = BTreeMap::new();
         let rename = |a: &Atom, to_u: bool| Atom { pred: if to_u { u(&a.pred) } else { a.pred.clone() }, args: a.args.clone() };
-        for (si, l) in view.stmts.iter().enumerate() {
+        for (si, l) in view.statements().iter().enumerate() {
             let st = &l.stmt;
             // The numeric variables of a rule or constraint, from its resolved form.
             let numeric: BTreeMap<String, &str> = view
-                .rules
+                .rules()
                 .iter()
                 .find(|r| r.stmt == Some(si))
                 .map(|r| {
@@ -383,7 +385,7 @@ impl Bounds {
                     let unks: Vec<String> = unknowns_of(a).into_iter().filter(|n| open(n)).collect();
                     if unks.is_empty() {
                         let t = rename(a, true);
-                        origins.entry(t.to_string()).or_default().0 = true;
+                        origins.entry(t.text()).or_default().0 = true;
                         extra.push(Stmt::Fact(t));
                         Some(st.clone())
                     } else {
@@ -401,7 +403,7 @@ impl Bounds {
                             if expanded > MAX_EXPANSION {
                                 return Err(format!(
                                     "the unknowns of {a} would expand the bounds beyond {MAX_EXPANSION} facts: too many written values to bound what holds in every completion"
-                                ));
+                                , a = a.text()));
                             }
                             rows = rows.iter().flat_map(|r| opts.iter().map(move |o| [r.clone(), vec![o.clone()]].concat())).collect();
                         }
@@ -413,13 +415,13 @@ impl Bounds {
                                 .iter()
                                 .zip(&r)
                                 .filter_map(|(t, v)| match t {
-                                    Term::Sym(n) if open(n) => Some((n.clone(), 0, v.to_string())),
-                                    Term::Off(n, off) if open(n) => Some((n.clone(), *off, v.to_string())),
+                                    Term::Sym(n) if open(n) => Some((n.clone(), 0, v.text())),
+                                    Term::Off(n, off) if open(n) => Some((n.clone(), *off, v.text())),
                                     _ => None,
                                 })
                                 .collect();
                             let t = Atom { pred: u(&a.pred), args: r };
-                            let text = t.to_string();
+                            let text = t.text();
                             match taken.get(&text) {
                                 Some(Some(prev)) if *prev != took => _ = taken.insert(text.clone(), None),
                                 Some(_) => {}
@@ -474,7 +476,7 @@ impl Bounds {
                         let k = view.sym(n).ok_or(format!("{n} is not an unknown of this view"))?;
                         let d = doms.len();
                         let dp = doms.entry((n.clone(), *off)).or_insert_with(|| format!("{pre}dom{d}")).clone();
-                        let t = ty_name(view, view.syms[k].ty);
+                        let t = ty_name(view, view.syms()[k].ty);
                         if t == "int" || t == "time" {
                             numeric.insert(v.clone(), if t == "int" { "int" } else { "time" });
                         }
@@ -483,7 +485,7 @@ impl Bounds {
                             extra.push(Stmt::Pred(u(&dp), vec![t], false));
                             for val in values.get(&(k, *off)).into_iter().flatten() {
                                 let f = Atom { pred: u(&dp), args: vec![val.clone()] };
-                                origins.entry(f.to_string()).or_default().1.insert(n.clone());
+                                origins.entry(f.text()).or_default().1.insert(n.clone());
                                 extra.push(Stmt::Fact(f));
                             }
                         }
@@ -500,7 +502,7 @@ impl Bounds {
                     let p: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
                     // The possible copy of a kept constraint is a derived predicate over its head variables.
-                    let rule = view.rules.iter().find(|r| r.stmt == Some(si)).ok_or("a kept constraint is not resolved")?;
+                    let rule = view.rules().iter().find(|r| r.stmt == Some(si)).ok_or("a kept constraint is not resolved")?;
                     let cols: Vec<String> = rule.vars.iter().take(vars.len()).map(|(_, t)| ty_name(view, *t)).collect();
                     extra.push(Stmt::Pred(u(name), cols, false));
                     let head = Atom { pred: u(name), args: vars.iter().map(|v| Term::Var(v.clone())).collect() };
@@ -518,14 +520,14 @@ impl Bounds {
         let file: std::sync::Arc<str> = format!("{pre}copy").into();
         kept_stmts.extend(extra.into_iter().enumerate().map(|(i, stmt)| Located { stmt, at: Pos { file: file.clone(), line: i + 1 } }));
         let mut fact_syms: HashMap<String, BTreeSet<String>> = HashMap::new();
-        for f in &view.facts {
+        for f in view.facts() {
             for t in &f.args {
                 if let T::Sym(k, _) = t {
-                    fact_syms.entry(view.preds[f.pred].name.clone()).or_default().insert(view.syms[*k].name.clone());
+                    fact_syms.entry(view.preds()[f.pred].name.clone()).or_default().insert(view.syms()[*k].name.clone());
                 }
             }
         }
-        let view = crate::canon::kernel_view(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
+        let view = View::new(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
         let ranges: BTreeMap<i64, (i64, i64)> = ranged.iter().map(|(&v, &(lo, hi, _))| (v, (lo, hi))).collect();
         let taken = taken.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
         Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken, ranges })
@@ -549,10 +551,10 @@ impl Bounds {
             first.get_or_insert_with(|| a.clone());
             for p in preds {
                 let e = rows.entry(p.to_string()).or_default();
-                for r in m.facts(p) {
+                for r in loreproof_explain::text::facts(m, p) {
                     *e.0.entry(r).or_insert(0) += 1;
                 }
-                for r in m.facts(&self.upred(p)) {
+                for r in loreproof_explain::text::facts(m, &self.upred(p)) {
                     *e.1.entry(r).or_insert(0) += 1;
                 }
             }
@@ -591,16 +593,16 @@ impl Bounds {
     /// neither names anything, the open terms of the facts its predicate depends on. Witness-free and deterministic.
     pub fn hangs(&self, r: &Reading, p: &str, args: &[String]) -> BTreeSet<String> {
         let m = &r.model;
-        let view = m.view;
+        let view = m.view();
         let mut out = BTreeSet::new();
         let mut seen: BTreeSet<(usize, u32)> = BTreeSet::new();
         let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-        let mut todo: Vec<(usize, u32)> = m.lookup(&self.upred(p), &refs).into_iter().collect();
+        let mut todo: Vec<(usize, u32)> = loreproof_explain::text::lookup(m, &self.upred(p), &refs).into_iter().collect();
         while let Some((pi, row)) = todo.pop() {
             if !seen.insert((pi, row)) || seen.len() > 400 {
                 continue;
             }
-            let tree = Justifier::new(m).tree(pi, row);
+            let tree = just::tree(m, pi, row);
             for n in &tree.nodes {
                 match n {
                     Node::Fact { sources, .. } => {
@@ -611,24 +613,24 @@ impl Bounds {
                             // Read exactly, a choice stays a term of the facts that hold it.
                             out.extend(src.args.iter().filter_map(|t| {
                                 if let T::Sym(k, _) = t {
-                                    Some(view.syms[*k].name.clone())
+                                    Some(view.syms()[*k].name.clone())
                                 } else {
                                     None
                                 }
                             }));
                         }
                     }
-                    Node::Absent { pattern, .. } if !view.preds[pattern.pred].name.starts_with(&self.pre) => {
-                        let name = &view.preds[pattern.pred].name;
+                    Node::Absent { pattern, .. } if !view.preds()[pattern.pred].name.starts_with(&self.pre) => {
+                        let name = &view.preds()[pattern.pred].name;
                         let want: Vec<String> = pattern
                             .args
                             .iter()
-                            .zip(&view.preds[pattern.pred].cols)
+                            .zip(&view.preds()[pattern.pred].cols)
                             .map(|(t, ty)| if let T::Const(c) = t { view.val(*ty, *c) } else { "_".into() })
                             .collect();
                         let up = self.upred(name);
                         let Some(upi) = view.pred(&up) else { continue };
-                        for (k, _) in m.facts(&up).iter().enumerate().filter(|(_, r)| matches(r, &want)).take(8) {
+                        for (k, _) in loreproof_explain::text::facts(m, &up).iter().enumerate().filter(|(_, r)| matches(r, &want)).take(8) {
                             todo.push((upi, k as u32));
                         }
                     }
@@ -641,7 +643,8 @@ impl Bounds {
         let varies = r.varies(p, args);
         if varies || out.is_empty() {
             let deps = view.pred(p).map(|pi| just::base_deps(view, pi)).unwrap_or_default();
-            let orig = |q: usize| self.back.iter().find(|b| b.0 == view.preds[q].name).map_or(view.preds[q].name.clone(), |b| b.1.clone());
+            let orig =
+                |q: usize| self.back.iter().find(|b| b.0 == view.preds()[q].name).map_or(view.preds()[q].name.clone(), |b| b.1.clone());
             let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
             for q in deps {
                 for n in self.fact_syms.get(&orig(q)).into_iter().flatten() {
@@ -720,16 +723,18 @@ impl Bounds {
     fn derivation(&self, r: &Reading, pred: &str, row: &[String]) -> (BTreeSet<String>, bool) {
         let m = &r.model;
         let refs: Vec<&str> = row.iter().map(String::as_str).collect();
-        let Some((pi, k)) = m.lookup(&self.upred(pred), &refs) else { return (row.iter().cloned().collect(), true) };
+        let Some((pi, k)) = loreproof_explain::text::lookup(m, &self.upred(pred), &refs) else {
+            return (row.iter().cloned().collect(), true);
+        };
         let mut out = BTreeSet::new();
         // Each unknown's possible values, as an interval for a numeric one and a value for an entity-valued one.
         let mut num: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
         let mut ent: BTreeMap<&str, &str> = BTreeMap::new();
         let mut consistent = true;
-        for n in &Justifier::new(m).tree(pi, k).nodes {
+        for n in &just::tree(m, pi, k).nodes {
             let Node::Fact { sources, .. } = n else { continue };
             for src in sources {
-                let text = m.view.atom(src);
+                let text = m.view().atom(src);
                 if self.origins.get(&text).is_none_or(|o| o.0) {
                     out.extend(text.split_once('(').map_or("", |x| x.1).trim_end_matches(')').split(',').map(str::to_string));
                 }

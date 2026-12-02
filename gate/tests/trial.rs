@@ -301,6 +301,8 @@ fn replay_lists_what_the_current_rules_would_decide_differently_without_changing
     v["class"] = "A".into();
     v["approvals"] = serde_json::json!([]);
     std::fs::write(&vp, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+    // The gate version, class and approvals are part of the decision record (spec 2): an earlier gate's log is sealed so.
+    reseal(&w);
     let o = lp(&["replay", &w, "--json"]);
     assert_eq!(o.code, 0, "{}", o.stdout);
     let j = o.json();

@@ -6,6 +6,7 @@ use crate::just;
 use crate::pipeline::{check_view, open_view, World};
 use crate::prover::Certifier;
 use crate::store::{self, Store};
+use crate::text::Text;
 use loreproof_kernel::syntax::{self, Stmt, Term};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -88,24 +89,28 @@ pub fn attest(
         rec["telling"] = json!(tj);
         s += "assurance: attested. Whether the artifact honours a rule's meaning is the reviewer's judgement.\n";
     }
-    let dir = st.dir.join("log").join(format!("{n:06}")).join("attestations");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let k =
-        std::fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).count()
-            + 1;
-    store::write_atomic(&dir.join(format!("{k:03}.json")), store::to_json(&rec).as_bytes())?;
-    if changed {
-        // A recorded verdict is an input to the statuses, so they are recomputed as replay would (spec 11.2).
+    // The attestation chain (spec 2): a reviewer's telling verdict is an input to the statuses, which are derived again as
+    // replay derives them.
+    st.append_attestation(rec.clone())?;
+    if telling.is_some() {
         let mut w = world.clone();
-        w.canon.verdicts = st.telling_verdicts(w.canon.head())?;
+        w.canon.verdicts.extend(store::tellings_of(std::slice::from_ref(&rec)));
         if w.canon.texts.is_empty() {
             st.load_texts(&mut w)?;
         }
-        let w = crate::pipeline::derive(&w)?;
-        let chain = st.read_state()?.chain_sha256;
-        store::write_atomic(&st.dir.join("state.json"), store::state_json(&store::Store::state_file(&w, &chain)).as_bytes())?;
-        let now = w.canon.status(n);
-        s += &format!("entry {n} is now {}\n", now.word());
+        let w = crate::pipeline::restatus(&w, false)?;
+        let state = st.read_state()?;
+        store::write_atomic(
+            &st.dir.join("state.json"),
+            store::state_json(&Store::state_file(&w, &state.chain_sha256, state.attestations + 1)).as_bytes(),
+        )?;
+        if changed {
+            s += &format!("entry {n} is now {}\n", w.canon.status(n).word());
+        }
+    } else {
+        let mut state = st.read_state()?;
+        state.attestations += 1;
+        store::write_atomic(&st.dir.join("state.json"), store::state_json(&state).as_bytes())?;
     }
     Ok((s, rec))
 }
@@ -125,7 +130,7 @@ fn compare(
     for l in stmts {
         match &l.stmt {
             Stmt::Fact(a) if a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) => {
-                facts.push(Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt.clone(), by: None })
+                facts.push(Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt.clone(), by: None })
             }
             _ => return Err(format!("{}: the extracted claims are ground facts only", l.at)),
         }
@@ -147,7 +152,7 @@ fn compare(
                     }
                     Section::Expect { cont, items, .. } => {
                         first.get_or_insert(cont.clone());
-                        a.extend(items.iter().filter(|i| !i.neg).map(|i| format!("{}.", i.atom)));
+                        a.extend(items.iter().filter(|i| !i.neg).map(|i| format!("{}.", i.atom.text())));
                     }
                     _ => {}
                 }
@@ -161,7 +166,7 @@ fn compare(
     // Base facts: their status as claim-set content would have it (entailed, refuted, open or alleged).
     let base: Vec<Src> = facts
         .iter()
-        .filter(|f| matches!(&f.stmt, Stmt::Fact(a) if view.pred(&a.pred).is_some_and(|p| !view.preds[p].derived)))
+        .filter(|f| matches!(&f.stmt, Stmt::Fact(a) if view.pred(&a.pred).is_some_and(|p| !view.preds()[p].derived)))
         .cloned()
         .collect();
     let probe = ClaimSet {
@@ -173,7 +178,7 @@ fn compare(
         lines: base
             .iter()
             .filter_map(|f| match &f.stmt {
-                Stmt::Fact(a) => Some(ClaimLine { claim: Claim::Atom(a.clone()), text: a.to_string(), line: f.line, by: None }),
+                Stmt::Fact(a) => Some(ClaimLine { claim: Claim::Atom(a.clone()), text: a.text(), line: f.line, by: None }),
                 _ => None,
             })
             .collect(),
@@ -184,7 +189,7 @@ fn compare(
     let mut s = format!("claims extracted by the reviewer, compared with {cont}:\n");
     for f in &facts {
         let Stmt::Fact(a) = &f.stmt else { continue };
-        let atom = a.to_string();
+        let atom = a.text();
         // 1. Asserted by this contribution.
         let by_it = asserted.contains(&f.text);
         // 2. Already in canon before it: stated, as written, by an earlier entry in this continuity's view.
@@ -234,10 +239,10 @@ fn compare(
 /// when it holds and does not hang on a witness value or a choice assignment, otherwise not (and the note says why).
 fn derived_status(cert: &Certifier, model: &loreproof_kernel::Model, a: &syntax::Atom) -> (Option<&'static str>, String) {
     let view = cert.view;
-    let Some(goal) = just::resolve(view, a) else { return (None, format!("{a} does not fit the vocabulary")) };
-    let args: Vec<String> = a.args.iter().map(|t| t.to_string()).collect();
+    let Some(goal) = just::resolve(view, a) else { return (None, format!("{a} does not fit the vocabulary", a = a.text())) };
+    let args: Vec<String> = a.args.iter().map(|t| t.text()).collect();
     let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    match model.lookup(&a.pred, &refs) {
+    match loreproof_explain::text::lookup(model, &a.pred, &refs) {
         Some((p, row)) => {
             let j = just::justify(model, p, row);
             if cert.for_just(&j, &goal, false, "attested").or_else(|| cert.search(&goal, false, "attested")).is_some() {

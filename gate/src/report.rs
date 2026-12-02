@@ -10,9 +10,10 @@
 use crate::canon::{Built, Canon, Origin};
 use crate::just::{justify, subst, Just, Sym};
 use crate::prover::Certifier;
-use loreproof_kernel::check::{RAtom, RLit, View, T};
+use loreproof_explain::Node;
 use loreproof_kernel::syntax::Op;
-use loreproof_kernel::{Model, Node, Violation};
+use loreproof_kernel::{Model, Violation};
+use loreproof_kernel::{RAtom, RLit, View, T};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -97,7 +98,7 @@ pub fn joined(canon: &Canon, built: &Built, view: &View, texts: &[String], me: u
             continue;
         }
         let by: Vec<String> = view
-            .stmts
+            .statements()
             .iter()
             .filter_map(|l| match &l.stmt {
                 loreproof_kernel::syntax::Stmt::Same(a, b) if built.rep(a) == r => {
@@ -207,11 +208,11 @@ impl VDiag {
 /// in the view with that assignment's values put in, a certificate is built for that view, and it counts only when
 /// the kernel's proof checker accepts it under the assignment (`verify_under`), against the view itself.
 fn certificate_under(model: &Model, v: &Violation) -> Option<String> {
-    let view = model.view;
+    let view = model.view();
     let a = model.choices();
     let fixed = crate::just::fixed_view(view, &a).ok()?;
     let w: BTreeMap<String, String> =
-        crate::open::unknowns(view).map(|k| (view.syms[k].name.clone(), view.val(view.syms[k].ty, model.vals[k]))).collect();
+        crate::open::unknowns(view).map(|k| (view.syms()[k].name.clone(), view.val(view.syms()[k].ty, model.values()[k]))).collect();
     let (m, vs) = crate::just::check(&fixed, &w).ok()?;
     let fv = vs.iter().find(|x| x.atom == v.atom)?;
     let j = justify(&m, fv.pred, fv.row);
@@ -227,15 +228,15 @@ fn certificate_under(model: &Model, v: &Violation) -> Option<String> {
 /// with a justification that holds as written for every completion and whose root, as written, is `root` (the same
 /// violation whatever the values): then it arises whatever the witness, under whichever assignments it makes reachable.
 fn arises_everywhere(model: &Model, cert: &Certifier, v: &Violation, root: &str) -> bool {
-    let view = model.view;
+    let view = model.view();
     let w: BTreeMap<String, String> =
-        crate::open::unknowns(view).map(|k| (view.syms[k].name.clone(), view.val(view.syms[k].ty, model.vals[k]))).collect();
+        crate::open::unknowns(view).map(|k| (view.syms()[k].name.clone(), view.val(view.syms()[k].ty, model.values()[k]))).collect();
     let mut all = true;
     let r = crate::just::each(view, &w, &mut |_, m, _| {
         if all {
-            let found = loreproof_kernel::justify::violations(m).into_iter().find(|x| x.atom == v.atom);
+            let found = crate::just::violations(m).into_iter().find(|x| x.atom == v.atom);
             all = found.is_some_and(|x| {
-                !loreproof_kernel::Justifier::new(m).flags(x.pred, x.row).witness_dependent || {
+                !crate::just::flags(m, x.pred, x.row).witness_dependent || {
                     let j = justify(m, x.pred, x.row);
                     j.root(view) == root && cert.everywhere(&j)
                 }
@@ -344,14 +345,14 @@ impl Taint {
         if !j.flags.witness_dependent {
             return t;
         }
-        let unknown_facts: Vec<&RAtom> = view.facts.iter().filter(|f| crate::just::has_unknown(view, f)).collect();
+        let unknown_facts: Vec<&RAtom> = view.facts().iter().filter(|f| crate::just::has_unknown(view, f)).collect();
         // Only an unknown can reveal the witness; a choice's value is shown with the assignment.
         let unknown = |t: &T| matches!(t, T::Sym(k, _) if !crate::open::is_choice(view, *k));
         // Children have larger indices than their parent, so a forward pass sees every parent first.
         for i in 0..n {
             match (&nodes[i], &j.sym[i]) {
                 (Node::Rule { rule, body, .. }, _) => {
-                    let r = &view.rules[*rule];
+                    let r = &view.rules()[*rule];
                     let env = &j.env[i];
                     let mut vars = vec![false; r.vars.len()];
                     for (lit, &c) in r.body.iter().zip(body) {
@@ -374,9 +375,9 @@ impl Taint {
                     }
                 }
                 (Node::Absent { pattern, .. }, Sym::Absent(p))
-                    if !view.preds[pattern.pred].derived
+                    if !view.preds()[pattern.pred].derived
                         && (unknown_facts.iter().any(|f| view.may_match(f, p))
-                            || (crate::just::has_unknown(view, p) && view.facts.iter().any(|f| view.may_match(f, p)))) =>
+                            || (crate::just::has_unknown(view, p) && view.facts().iter().any(|f| view.may_match(f, p)))) =>
                 {
                     t.revealing = true;
                 }
@@ -391,10 +392,10 @@ impl Taint {
         // A variable bound through a selected child taints the rule's head column, and so the parent's variable.
         for i in (0..n).rev() {
             let Node::Rule { rule, body, .. } = &nodes[i] else { continue };
-            let r = &view.rules[*rule];
+            let r = &view.rules()[*rule];
             for (lit, &c) in r.body.iter().zip(body) {
                 let (RLit::Pos(a), Node::Rule { rule: cr, .. }) = (lit, &nodes[c]) else { continue };
-                let head = &view.rules[*cr].head;
+                let head = &view.rules()[*cr].head;
                 for (k, x) in a.args.iter().enumerate() {
                     if let (T::Var(v), T::Var(hv)) = (x, head.args[k]) {
                         if t.vars[c].get(hv).copied().unwrap_or(false) && !matches!(j.env[i][*v], T::Sym(..)) {
@@ -418,19 +419,19 @@ pub fn shown_root(view: &View, j: &Just, t: &Taint) -> String {
     if !t.revealing {
         return j.root(view);
     }
-    let r = &view.rules[*rule];
+    let r = &view.rules()[*rule];
     let args: Vec<String> = r
         .head
         .args
         .iter()
-        .zip(&view.preds[r.head.pred].cols)
+        .zip(&view.preds()[r.head.pred].cols)
         .map(|(h, ty)| match h {
             T::Var(x) if t.hidden(0, *x) => "_".to_string(),
             T::Var(x) => view.term(*ty, j.env[0][*x]),
             other => view.term(*ty, *other),
         })
         .collect();
-    format!("{}({})", view.preds[r.head.pred].name, args.join(","))
+    format!("{}({})", view.preds()[r.head.pred].name, args.join(","))
 }
 
 /// A justification as a flat list of nodes, at most `limit` of them (0: no limit), with where each rule and fact
@@ -459,11 +460,11 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
         let text = built.shown(&raw);
         out.push(match &nodes[i] {
             Node::Rule { rule, body, .. } => {
-                let r = &view.rules[*rule];
+                let r = &view.rules()[*rule];
                 let b: serde_json::Map<String, Value> =
                     j.binding(view, i).into_iter().map(|(k, v)| (k, Value::String(built.shown(&plain(v))))).collect();
                 let kids: Vec<Value> = body.iter().map(|&c| id[c].map_or(Value::Null, |x| json!(x))).collect();
-                let kind = if view.preds[r.head.pred].constraint { "constraint" } else { "rule" };
+                let kind = if view.preds()[r.head.pred].constraint { "constraint" } else { "rule" };
                 json!({"id": k, "kind": kind, "atom": text, "binding": b, "body": kids, "at": place_attr(canon, built, &r.at.file, r.at.line, me)})
             }
             // Only the source the justification uses (a literal one when there is one): listing a literal source
@@ -535,7 +536,7 @@ fn origin(view: &View, j: &Just, mut i: usize, mut col: usize) -> Option<(RAtom,
             Node::Fact { .. } => return if let Sym::Atom(a) = &j.sym[i] { Some((a.clone(), col)) } else { None },
             Node::Seen { atom } => i = j.tree.nodes.iter().position(|x| matches!(x, Node::Rule { atom: a, .. } if a == atom))?,
             Node::Rule { rule, body, .. } => {
-                let r = &view.rules[*rule];
+                let r = &view.rules()[*rule];
                 let T::Var(x) = r.head.args[col] else { return None };
                 (i, col) = var_origin(r, body, x)?;
             }
@@ -545,7 +546,7 @@ fn origin(view: &View, j: &Just, mut i: usize, mut col: usize) -> Option<(RAtom,
 }
 
 /// The body child and column that bind variable `x` of a rule instance.
-fn var_origin(r: &loreproof_kernel::check::Rule, body: &[usize], x: usize) -> Option<(usize, usize)> {
+fn var_origin(r: &loreproof_kernel::Rule, body: &[usize], x: usize) -> Option<(usize, usize)> {
     r.body.iter().zip(body).find_map(|(l, &c)| match l {
         RLit::Pos(a) => a.args.iter().position(|t| *t == T::Var(x)).map(|k| (c, k)),
         _ => None,
@@ -579,11 +580,11 @@ fn flip(op: &str) -> &'static str {
 fn bounds(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32) -> Vec<String> {
     let mut out = vec![];
     let Node::Rule { rule, body, .. } = &j.tree.nodes[0] else { return out };
-    let r = &view.rules[*rule];
+    let r = &view.rules()[*rule];
     for (lit, &c) in r.body.iter().zip(body) {
         let (RLit::Guard(wl, op, wr, false), Sym::Guard((l, _, rr, _))) = (lit, &j.sym[c]) else { continue };
         let written: Vec<T> = wl.iter().chain(wr).map(|x| x.1).collect();
-        let terms: Vec<(i128, T)> = l.iter().map(|x| (x.0 as i128, x.1)).chain(rr.iter().map(|x| (-(x.0 as i128), x.1))).collect();
+        let terms: Vec<(i128, T)> = l.iter().map(|x| (x.0.coef(), x.1)).chain(rr.iter().map(|x| (-x.0.coef(), x.1))).collect();
         if terms.iter().any(|t| !matches!(t.1, T::Const(_))) {
             continue;
         }
@@ -609,7 +610,7 @@ fn bounds(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32) -> Vec<S
 /// A full diagnostic for one violation in continuity `cont`, whose loaded view and model are given; `cert` is the
 /// certifier of that view.
 pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &Certifier, v: &Violation, me: u32) -> VDiag {
-    let view = model.view;
+    let view = model.view();
     let j = justify(model, v.pred, v.row);
     let Sym::Atom(goal) = &j.sym[0] else { unreachable!("a violation's root is its constraint") };
     let certificate = cert.for_just(&j, goal, true, "contradiction").or_else(|| cert.search(goal, true, "contradiction"));
@@ -658,7 +659,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
                 let clean = parent.is_none_or(|p| {
                     let Node::Rule { rule, body, .. } = &j.tree.nodes[p] else { return true };
                     let k = body.iter().position(|&c| c == i).unwrap_or(0);
-                    let RLit::Neg(a) = &view.rules[*rule].body[k] else { return true };
+                    let RLit::Neg(a) = &view.rules()[*rule].body[k] else { return true };
                     !a.args.iter().any(|x| matches!(x, T::Var(v) if taint.hidden(p, *v)))
                 });
                 if clean && !o.contains(&t) {
@@ -691,7 +692,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
                 .or_else(|| crate::canon::PRELUDE_MESSAGES.iter().find(|m| m.0 == v.constraint).map(|m| m.1.to_string()));
             let binding: Vec<(String, String)> = match &j.tree.nodes[0] {
                 Node::Rule { rule, .. } if withheld && !proved => {
-                    let vars = &view.rules[*rule].vars;
+                    let vars = &view.rules()[*rule].vars;
                     let mut b: Vec<(String, String)> = vars
                         .iter()
                         .enumerate()
@@ -717,7 +718,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         let mut h: Vec<String> =
             j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();
         if certificate.is_none() {
-            h.extend(reach.iter().map(|&k| view.syms[k].name.clone()));
+            h.extend(reach.iter().map(|&k| view.syms()[k].name.clone()));
         }
         h.sort();
         h.dedup();
@@ -732,7 +733,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         hints.push("missing: recording one of the open absences, or a fact that derives it, may resolve this".into());
     }
     if !reach.is_empty() && certificate.is_none() {
-        let names: Vec<&str> = reach.iter().map(|&k| view.syms[k].name.as_str()).collect();
+        let names: Vec<&str> = reach.iter().map(|&k| view.syms()[k].name.as_str()).collect();
         hints.push(format!(
             "which choice combinations are reachable depends on {} (an unreachable statement depends on it), and this violation does not arise under every combination: under other values the combinations it arises under may be unreachable",
             names.join(", ")

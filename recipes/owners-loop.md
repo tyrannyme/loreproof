@@ -122,7 +122,7 @@ loreproof pending thornwick
 
 ```text
 ...
-parked as pending p1; approve with: loreproof review WORLD p1 --as steward:NAME approve
+parked as pending p1; approve with: loreproof review WORLD p1 --as owner approve
 ...
 p1  class C  by owner  "One death per person; masters older than apprentices"  (submitted at head 3)
 ...
@@ -210,5 +210,6 @@ Superseding one's own entry, when nothing depends on it, is class A. Coverage no
 
 - **`REJECTED`, ending `note: the revision is self-contradictory: these violations rest only on its own statements and on the genesis`**: the rule conflicts with the genesis, which is never quarantined. Either the rule is wrong, or retract the genesis facts it condemns in the same contribution.
 - **The draft would quarantine half the world**: the rule is too strict, or the world has drifted. Do not approve a list you have not read.
+- **`NOT APPLIED: the effect at head N differs from the one shown for review`** (exit 3): entries accepted since you parked it changed what it would quarantine. Nothing was applied; read the new list, and approve again if it is still what you mean.
 - **No rule can say it**: one clock per world, no counting, no aggregates. "At most three furnaces" cannot be a constraint; keep it in the steward's checklist.
 - The guarantee is relative to the rules: after this loop, the world breaks none of the rules you wrote, and nothing more.

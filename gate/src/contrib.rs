@@ -1,4 +1,5 @@
 //! Contribution files (system spec 3): directives handled here, kernel text handed to the kernel's parser unchanged.
+use crate::text::Text;
 use loreproof_kernel::syntax::{self, Atom, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -248,7 +249,7 @@ fn kernel_err(e: loreproof_kernel::Error) -> Malformed {
 
 fn view_block(file: &str, first: usize, lines: &[&str]) -> Result<Vec<Src>, Malformed> {
     let stmts = syntax::parse_view(file, &padded(first, lines)).map_err(kernel_err)?;
-    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.to_string(), line: l.at.line, stmt: l.stmt, by: None }).collect())
+    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt, by: None }).collect())
 }
 
 /// Whether `s` is a date `YYYY-MM-DD`.
@@ -376,11 +377,15 @@ fn claim_line(file: &str, line: usize, text: &str) -> Result<Claim, Malformed> {
 /// Canonical text of a claim (no final `.`).
 pub fn claim_text(c: &Claim) -> String {
     match c {
-        Claim::Atom(a) => a.to_string(),
-        Claim::Not(a) => format!("not {a}"),
-        Claim::Or(xs) => xs.iter().map(|a| a.to_string()).collect::<Vec<_>>().join(" or "),
+        Claim::Atom(a) => a.text(),
+        Claim::Not(a) => format!("not {a}", a = a.text()),
+        Claim::Or(xs) => xs.iter().map(|a| a.text()).collect::<Vec<_>>().join(" or "),
         Claim::If(c, conds) => {
-            format!("{c} if {}", conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" })).collect::<Vec<_>>().join(", "))
+            format!(
+                "{c} if {}",
+                conds.iter().map(|(n, a)| format!("{}{a}", if *n { "not " } else { "" }, a = a.text())).collect::<Vec<_>>().join(", "),
+                c = c.text()
+            )
         }
         Claim::Same(a, b) => format!("same {a} = {b}"),
         Claim::NotSame(a, b) => format!("not same {a} = {b}"),
@@ -439,14 +444,14 @@ fn expect_block(file: &str, first: usize, lines: &[&str]) -> Result<Vec<Expect>,
                 _ => {}
             }
         }
-        let text = format!("{}{atom}.", if neg { "not " } else { "" });
+        let text = format!("{}{atom}.", if neg { "not " } else { "" }, atom = atom.text());
         out.push(Expect { neg, atom, text, line });
     }
     Ok(out)
 }
 
 fn term_text(t: &Term) -> String {
-    t.to_string()
+    t.text()
 }
 
 /// Parses a contribution file. `file` names it in kernel messages.
@@ -668,8 +673,10 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                 let cont = ident(line, toks[1], "continuity")?;
                 let src = padded(line + 1, body);
                 let proofs = syntax::parse_proofs(file, &src).map_err(kernel_err)?;
-                let goals =
-                    proofs.iter().map(|p| (p.name.clone(), format!("{}{}", if p.violation { "violation " } else { "" }, p.goal))).collect();
+                let goals = proofs
+                    .iter()
+                    .map(|p| (p.name.clone(), format!("{}{}", if p.violation { "violation " } else { "" }, p.goal.text())))
+                    .collect();
                 c.sections.push(Section::Proof { cont, text: String::from_utf8(src).unwrap_or_default(), goals, line });
             }
             "@artifact" if toks.len() >= 4 && toks[2] == "stance" => {

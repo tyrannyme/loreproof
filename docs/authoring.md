@@ -590,7 +590,7 @@ pred tide_reader(person).
 tide_reader(oriel_morrow).
 ```
 
-Classes B and C are parked as `pending` and take effect when approved, after being verified again. The owner's own submission is its own approval, except a revision that would quarantine others: it is parked so the list is seen first. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule.
+Classes B and C are parked as `pending` and take effect when approved, after being verified again. The owner's own submission is its own approval, except a revision that would quarantine others: it is parked so the list is seen first. An approval approves the effect that was shown: if, by the time it is given, the contribution's class or the entries it would quarantine or make stale have changed, nothing is applied, the pending record shows the new effect, and a new review is needed. Reviewers see `review-packet`, which shows new predicates beside similar ones: a synonym of a constrained predicate is the easiest way around a rule.
 
 ## Revisions and repair
 

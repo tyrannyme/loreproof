@@ -3,10 +3,11 @@
 //! unknowns by name. The kernel's `written` forms keep only the unknowns that the rule text itself contains; a
 //! variable bound from a fact such as `happened(e, p, ?t)` still carries the witness value there, so the gate
 //! substitutes the symbolic binding instead. No output presents a witness value as a fact (system spec 13.1).
-use loreproof_kernel::check::{RAtom, RLit, Ty, View, T};
-use loreproof_kernel::justify::Guard;
+use loreproof_explain::Guard;
+use loreproof_explain::{Flags, Justifier, Node, Tree};
 use loreproof_kernel::syntax::Stmt;
-use loreproof_kernel::{Checked, Error, Flags, Justifier, Model, Node, Tree, Violation};
+use loreproof_kernel::{Checked, Error, Model, Violation};
+use loreproof_kernel::{RAtom, RLit, Sign, Ty, View, T};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Settings of one command, from its options (`--max-work`, `--search-budget`, `--lock-wait`).
@@ -38,7 +39,7 @@ pub mod settings {
 /// The witness file for a view from a value map: every unknown (choices take no value in a witness); `None` if some
 /// unknown has no value.
 pub fn witness_text(view: &View, map: &BTreeMap<String, String>) -> Option<String> {
-    crate::open::unknowns(view).map(|k| &view.syms[k].name).map(|u| map.get(u).map(|v| format!("{u} = {v}.\n"))).collect()
+    crate::open::unknowns(view).map(|k| &view.syms()[k].name).map(|u| map.get(u).map(|v| format!("{u} = {v}.\n"))).collect()
 }
 
 /// A choice assignment as (choice, value text), bytewise by name: the kernel's `Model::choices`.
@@ -51,12 +52,12 @@ pub const EXACT: u64 = 4096;
 
 /// How many choice combinations a view has: the product of its choices' domain sizes (1 without choices), saturating.
 pub fn combinations(view: &View) -> u64 {
-    view.choices().iter().fold(1u64, |n, &c| n.saturating_mul(view.syms[c].dom.size()))
+    view.choices().iter().fold(1u64, |n, &c| n.saturating_mul(view.syms()[c].dom.size()))
 }
 
 /// Whether a view has an `unreachable` statement (kernel spec 2.3).
 pub fn has_unreachable(view: &View) -> bool {
-    view.preds.iter().any(|p| p.unreachable)
+    view.preds().iter().any(|p| p.unreachable)
 }
 
 /// "N of M": the reachable choice combinations out of all of them, as verdicts state them (spec 5.5).
@@ -83,49 +84,97 @@ pub fn check_under<'v>(view: &'v View, w: &BTreeMap<String, String>, a: &Assignm
     kernel_check(view, w, Some(a)).map(|c| (c.model, c.violations))
 }
 
+/// The violations and the satisfied `unreachable` heads of a model, each sorted by atom: what the kernel's check
+/// reports, read from the model (kernel spec 3.5).
+pub fn heads(m: &Model) -> (Vec<Violation>, Vec<Violation>) {
+    let view = m.view();
+    let mut out: Vec<Violation> = vec![];
+    for (c, p) in view.preds().iter().enumerate().filter(|(_, p)| p.constraint || p.unreachable) {
+        for row in 0..m.count(c) {
+            let vals = m.row(c, row).unwrap_or_default();
+            let args = vals.iter().zip(&p.cols).map(|(v, ty)| view.val(*ty, *v)).collect();
+            let atom = view.atom(&RAtom { pred: c, args: vals.iter().map(|&v| T::Const(v)).collect() });
+            out.push(Violation { constraint: p.name.clone(), args, atom, pred: c, row });
+        }
+    }
+    out.sort_by(|a, b| a.atom.cmp(&b.atom));
+    let (unreachable, violations) = out.into_iter().partition(|v| view.preds()[v.pred].unreachable);
+    (violations, unreachable)
+}
+
+/// The violated constraints of a model, sorted by atom.
+pub fn violations(m: &Model) -> Vec<Violation> {
+    heads(m).0
+}
+
 /// Every choice assignment of a view under a witness, in the kernel's order (kernel spec 3.5), each with its model and
-/// whether it is reachable; what no choice can affect is evaluated once (`eval::reevaluate`, the kernel's own reuse).
-/// For reporting and reading, never for consistency: that is the kernel's `check`. Returns the number of reachable
-/// assignments and of all of them. The work budget is shared, and each assignment costs a unit, as in the kernel.
+/// whether it is reachable: one kernel check per assignment, with that assignment as its choices file. For reporting
+/// and reading, never for consistency: that is the kernel's universal `check`. Returns the number of reachable
+/// assignments and of all of them.
 pub fn each<'v>(
     view: &'v View,
     w: &BTreeMap<String, String>,
     f: &mut dyn FnMut(&Assignment, &Model<'v>, bool) -> Result<(), Error>,
 ) -> Result<(u64, u64), Error> {
-    use loreproof_kernel::eval;
-    let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
-    let mut vals: Vec<i64> =
-        loreproof_kernel::witness::assign(view, "witness", text.as_bytes(), false)?.into_iter().map(Option::unwrap_or_default).collect();
     let order = view.choices();
-    let doms: Vec<Vec<i64>> = order.iter().map(|&c| view.syms[c].dom.values()).collect();
     if combinations(view) > loreproof_kernel::MAX_ASSIGNMENTS {
         return Err(Error::new("resource", format!("more than {} choice assignments", loreproof_kernel::MAX_ASSIGNMENTS)));
     }
-    let affected = eval::affected(view);
-    let (mut at, mut work, mut prev, mut reachable, mut total) = (vec![0usize; order.len()], settings::max_work(), None, 0u64, 0u64);
+    let doms: Vec<Vec<i64>> = order.iter().map(|&c| view.syms()[c].dom.values().collect()).collect();
+    let (mut at, mut reachable, mut total) = (vec![0usize; order.len()], 0u64, 0u64);
     loop {
-        for (j, &c) in order.iter().enumerate() {
-            vals[c] = doms[j][at[j]];
-        }
-        work = work.checked_sub(1).ok_or_else(|| Error::new("resource", "work budget exceeded (see --max-work)".into()))?;
-        let model = eval::reevaluate(view, prev.take(), vals.clone(), &affected, &mut work)?;
-        let reach = order.is_empty() || loreproof_kernel::justify::unreachable(&model).is_empty();
+        let a: Assignment =
+            order.iter().enumerate().map(|(j, &c)| (view.syms()[c].name.clone(), view.val(view.syms()[c].ty, doms[j][at[j]]))).collect();
+        let c = kernel_check(view, w, (!order.is_empty()).then_some(&a))?;
+        let reach = c.unreachable.is_empty();
         reachable += u64::from(reach);
         total += 1;
-        f(&model.choices(), &model, reach)?;
+        f(&c.model.choices(), &c.model, reach)?;
         let Some(j) = (0..order.len()).rev().find(|&j| at[j] + 1 < doms[j].len()) else { return Ok((reachable, total)) };
         at[j] += 1;
         at[j + 1..].fill(0);
-        prev = Some(model);
     }
 }
 
-/// The view with every choice replaced by its value under one assignment, and no choice left (kernel spec 4.4): what a
-/// proof under that assignment is checked against.
+/// The view with every choice replaced by its value under one assignment, and no choice declared (kernel spec 4.4):
+/// what a proof under that assignment is checked against. Built through the kernel's static checks (`View::new`).
 pub fn fixed_view(view: &View, a: &Assignment) -> Result<View, Error> {
-    let text: String = a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
-    let given = loreproof_kernel::witness::assign(view, "choices", text.as_bytes(), true)?;
-    crate::canon::kernel_view(loreproof_kernel::witness::fix_view(view, &given)?)
+    use loreproof_kernel::syntax::{Atom, Kind, Lit, Located, Term};
+    let value = |u: &str, n: i64| -> Option<Term> {
+        let (_, v) = a.iter().find(|(k, _)| k == u)?;
+        Some(match v.parse::<i64>() {
+            Ok(x) => Term::Int(x.checked_add(n)?),
+            Err(_) => Term::Ent(v.clone()),
+        })
+    };
+    let term = |t: &Term| match t {
+        Term::Sym(u) => value(u, 0).unwrap_or_else(|| t.clone()),
+        Term::Off(u, n) => value(u, *n).unwrap_or_else(|| t.clone()),
+        _ => t.clone(),
+    };
+    let atom = |x: &Atom| Atom { pred: x.pred.clone(), args: x.args.iter().map(term).collect() };
+    let body = |b: &[Lit]| -> Vec<Lit> {
+        b.iter()
+            .map(|l| match l {
+                Lit::Pos(x) => Lit::Pos(atom(x)),
+                Lit::Neg(x) => Lit::Neg(atom(x)),
+                Lit::Guard(x, op, y) => {
+                    let side = |s: &Vec<(i64, Term)>| s.iter().map(|(k, t)| (*k, term(t))).collect();
+                    Lit::Guard(side(x), *op, side(y))
+                }
+            })
+            .collect()
+    };
+    let stmts = view.statements().iter().filter(|l| !matches!(l.stmt, Stmt::Symbol(.., Kind::Choice))).map(|l| {
+        let stmt = match &l.stmt {
+            Stmt::Fact(x) => Stmt::Fact(atom(x)),
+            Stmt::Constraint(n, vs, b) => Stmt::Constraint(n.clone(), vs.clone(), body(b)),
+            Stmt::Unreachable(n, vs, b) => Stmt::Unreachable(n.clone(), vs.clone(), body(b)),
+            s => s.clone(),
+        };
+        Located { stmt, at: l.at.clone() }
+    });
+    View::new(stmts.collect())
 }
 
 /// A universal check in which violations of the constraints that do not count (`hard` false: others' expectations)
@@ -170,7 +219,7 @@ pub fn world(_: &Model, v: &Violation) -> bool {
 
 /// A world violation of kind `contradiction`: its justification relies on no open absence (spec 5.1).
 pub fn contradiction(m: &Model, v: &Violation) -> bool {
-    is_world(v) && Justifier::new(m).flags(v.pred, v.row).open_absences.is_empty()
+    is_world(v) && flags(m, v.pred, v.row).open_absences.is_empty()
 }
 
 /// `check_hard` with violations that count judged in their model. With choices, a constraint violated under one
@@ -185,8 +234,8 @@ pub fn check_kind<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: Hard) 
     }
     let mut removed: BTreeSet<String> = out.violations.iter().map(|v| v.constraint.clone()).collect();
     loop {
-        let stmts = view.stmts.iter().filter(|l| !matches!(&l.stmt, Stmt::Constraint(n, ..) if removed.contains(n))).cloned();
-        let peeled = crate::canon::kernel_view(stmts)?;
+        let stmts = view.statements().iter().filter(|l| !matches!(&l.stmt, Stmt::Constraint(n, ..) if removed.contains(n))).cloned();
+        let peeled = View::new(stmts.collect())?;
         let c = kernel_check(&peeled, w, None)?;
         if c.all {
             // Taking constraints out changes no assignment's reachability.
@@ -236,11 +285,35 @@ pub struct Just {
     pub flags: Flags,
 }
 
+/// A justifier of a model with the command's work budget (`--max-work`).
+pub fn justifier<'a, 'v>(m: &'a Model<'v>) -> Justifier<'a, 'v> {
+    Justifier::new(m, settings::max_work())
+}
+
+/// The justification of a row in full. Should the explainer run out of work (it never does within the default
+/// budget), the row stands alone as a fact with no source, which shows nothing and certifies nothing.
+pub fn tree(m: &Model, pred: usize, row: u32) -> Tree {
+    justifier(m).tree(pred, row).unwrap_or_else(|_| Tree { nodes: vec![Node::Fact { atom: row_atom(m, pred, row), sources: vec![] }] })
+}
+
+/// The flags of a row. Should the explainer run out of work, the row is taken to hang on everything and to rest on
+/// an open absence: the weakest reading, under which nothing is reported as settled.
+pub fn flags(m: &Model, pred: usize, row: u32) -> Flags {
+    justifier(m).flags(pred, row).unwrap_or_else(|_| {
+        let a = row_atom(m, pred, row);
+        Flags { witness_dependent: true, choice_dependent: true, open_absences: vec![(a.clone(), a)] }
+    })
+}
+
+fn row_atom(m: &Model, pred: usize, row: u32) -> RAtom {
+    RAtom { pred, args: m.row(pred, row).unwrap_or_default().iter().map(|&v| T::Const(v)).collect() }
+}
+
 /// Justifies row `row` of predicate `pred` in full.
 pub fn justify(m: &Model, pred: usize, row: u32) -> Just {
-    let view = m.view;
-    let tree = Justifier::new(m).tree(pred, row);
-    let flags = Justifier::new(m).flags(pred, row);
+    let view = m.view();
+    let tree = tree(m, pred, row);
+    let flags = flags(m, pred, row);
     let n = tree.nodes.len();
     let target: HashMap<&RAtom, usize> =
         tree.nodes.iter().enumerate().filter_map(|(i, x)| if let Node::Rule { atom, .. } = x { Some((atom, i)) } else { None }).collect();
@@ -279,7 +352,7 @@ pub fn justify(m: &Model, pred: usize, row: u32) -> Just {
             Node::Absent { written, .. } => Sym::Absent(written.clone()),
             Node::Guard { written, .. } => Sym::Guard(written.clone()),
             Node::Rule { rule, body, .. } => {
-                let r = &view.rules[*rule];
+                let r = &view.rules()[*rule];
                 let mut e: Vec<Option<T>> = vec![None; r.vars.len()];
                 for (lit, &c) in r.body.iter().zip(body) {
                     let (RLit::Pos(a), Some(Sym::Atom(s))) = (lit, &sym[c]) else { continue };
@@ -313,7 +386,7 @@ pub fn subst(a: &RAtom, env: &[T]) -> RAtom {
     RAtom { pred: a.pred, args: a.args.iter().map(|t| if let T::Var(x) = t { env[*x] } else { *t }).collect() }
 }
 
-fn side(s: &[(i64, T)], env: &[T]) -> Vec<(i64, T)> {
+fn side(s: &[(Sign, T)], env: &[T]) -> Vec<(Sign, T)> {
     s.iter().map(|&(k, t)| (k, if let T::Var(x) = t { env[x] } else { t })).collect()
 }
 
@@ -321,11 +394,11 @@ fn side(s: &[(i64, T)], env: &[T]) -> Vec<(i64, T)> {
 pub fn base_deps(view: &View, pred: usize) -> BTreeSet<usize> {
     let (mut seen, mut todo, mut out) = (BTreeSet::from([pred]), vec![pred], BTreeSet::new());
     while let Some(p) = todo.pop() {
-        if !view.preds[p].derived {
+        if !view.preds()[p].derived {
             out.insert(p);
             continue;
         }
-        for r in view.rules.iter().filter(|r| r.head.pred == p) {
+        for r in view.rules().iter().filter(|r| r.head.pred == p) {
             for l in &r.body {
                 if let RLit::Pos(a) | RLit::Neg(a) = l {
                     if seen.insert(a.pred) {
@@ -344,16 +417,16 @@ pub fn base_deps(view: &View, pred: usize) -> BTreeSet<usize> {
 /// a fact with an unknown, or when the pattern has an unknown and the predicate can hold for some value at all: it has
 /// facts beneath it, or a rule with no positive atom.
 pub fn absence_varies(view: &View, p: &RAtom) -> bool {
-    let unknown_facts = |q: usize| view.facts.iter().any(|f| f.pred == q && has_unknown(view, f));
-    if view.preds[p.pred].derived {
+    let unknown_facts = |q: usize| view.facts().iter().any(|f| f.pred == q && has_unknown(view, f));
+    if view.preds()[p.pred].derived {
         let deps = base_deps(view, p.pred);
         if deps.iter().any(|&q| unknown_facts(q)) {
             return true;
         }
-        has_unknown(view, p) && (view.facts.iter().any(|f| deps.contains(&f.pred)) || groundless_rule(view, p.pred))
+        has_unknown(view, p) && (view.facts().iter().any(|f| deps.contains(&f.pred)) || groundless_rule(view, p.pred))
     } else {
         let pu = has_unknown(view, p);
-        view.facts.iter().any(|f| (pu || has_unknown(view, f)) && view.may_match(f, p))
+        view.facts().iter().any(|f| (pu || has_unknown(view, f)) && view.may_match(f, p))
     }
 }
 
@@ -362,13 +435,13 @@ pub fn absence_varies(view: &View, p: &RAtom) -> bool {
 fn groundless_rule(view: &View, pred: usize) -> bool {
     let (mut seen, mut todo) = (BTreeSet::from([pred]), vec![pred]);
     while let Some(p) = todo.pop() {
-        for r in view.rules.iter().filter(|r| r.head.pred == p) {
+        for r in view.rules().iter().filter(|r| r.head.pred == p) {
             if !r.body.iter().any(|l| matches!(l, RLit::Pos(_))) {
                 return true;
             }
             for l in &r.body {
                 if let RLit::Pos(a) | RLit::Neg(a) = l {
-                    if view.preds[a.pred].derived && seen.insert(a.pred) {
+                    if view.preds()[a.pred].derived && seen.insert(a.pred) {
                         todo.push(a.pred);
                     }
                 }
@@ -384,7 +457,7 @@ fn groundless_rule(view: &View, pred: usize) -> bool {
 /// not be under another, so a violation that arises only under some assignments may vanish under another witness
 /// even when the kernel's `witness_dependent` flag, which is about one assignment, is false.
 pub fn reach_unknowns(view: &View) -> Vec<usize> {
-    let mut seen: BTreeSet<usize> = view.preds.iter().enumerate().filter(|(_, p)| p.unreachable).map(|(i, _)| i).collect();
+    let mut seen: BTreeSet<usize> = view.preds().iter().enumerate().filter(|(_, p)| p.unreachable).map(|(i, _)| i).collect();
     let mut todo: Vec<usize> = seen.iter().copied().collect();
     let mut out: BTreeSet<usize> = BTreeSet::new();
     let unknown = |t: &T, out: &mut BTreeSet<usize>| {
@@ -395,13 +468,13 @@ pub fn reach_unknowns(view: &View) -> Vec<usize> {
         }
     };
     while let Some(p) = todo.pop() {
-        if !view.preds[p].derived && !view.preds[p].constraint {
-            for f in view.facts.iter().filter(|f| f.pred == p) {
+        if !view.preds()[p].derived && !view.preds()[p].constraint {
+            for f in view.facts().iter().filter(|f| f.pred == p) {
                 f.args.iter().for_each(|t| unknown(t, &mut out));
             }
             continue;
         }
-        for r in view.rules.iter().filter(|r| r.head.pred == p) {
+        for r in view.rules().iter().filter(|r| r.head.pred == p) {
             for l in &r.body {
                 match l {
                     RLit::Pos(a) | RLit::Neg(a) => {
@@ -423,7 +496,7 @@ impl Just {
     pub fn text(&self, view: &View, i: usize) -> String {
         match &self.sym[i] {
             Sym::Atom(a) | Sym::Absent(a) => view.atom(a),
-            Sym::Guard((l, op, r, e)) => view.guard_text(l, *op, r, *e),
+            Sym::Guard(g) => loreproof_explain::guard_text(view, g),
         }
     }
     /// The root atom as written.
@@ -433,7 +506,7 @@ impl Just {
     /// The symbolic binding of the root, as (variable, term text), sorted by variable.
     pub fn binding(&self, view: &View, i: usize) -> Vec<(String, String)> {
         let Node::Rule { rule, .. } = &self.tree.nodes[i] else { return vec![] };
-        let vars = &view.rules[*rule].vars;
+        let vars = &view.rules()[*rule].vars;
         let mut b: Vec<(String, String)> = vars.iter().zip(&self.env[i]).map(|((n, ty), t)| (n.clone(), view.term(*ty, *t))).collect();
         b.sort();
         b
@@ -482,8 +555,8 @@ impl Just {
                     guards.push(i)
                 }
                 Node::Absent { pattern, .. } => {
-                    let deps = if view.preds[pattern.pred].derived { base_deps(view, pattern.pred) } else { BTreeSet::new() };
-                    for f in view.facts.iter().filter(|f| has_sym(f)) {
+                    let deps = if view.preds()[pattern.pred].derived { base_deps(view, pattern.pred) } else { BTreeSet::new() };
+                    for f in view.facts().iter().filter(|f| has_sym(f)) {
                         if (deps.is_empty() && view.may_match(f, pattern)) || deps.contains(&f.pred) {
                             add(f, &mut syms);
                         }
@@ -519,7 +592,7 @@ impl Just {
                 }
             }
         }
-        let mut out: Vec<String> = syms.into_iter().map(|u| view.syms[u].name.clone()).collect();
+        let mut out: Vec<String> = syms.into_iter().map(|u| view.syms()[u].name.clone()).collect();
         out.sort();
         out
     }
@@ -529,17 +602,17 @@ impl Just {
 pub fn resolve(view: &View, a: &loreproof_kernel::syntax::Atom) -> Option<RAtom> {
     use loreproof_kernel::syntax::Term;
     let p = view.pred(&a.pred)?;
-    let cols = &view.preds[p].cols;
+    let cols = &view.preds()[p].cols;
     if cols.len() != a.args.len() {
         return None;
     }
     // An entity of the column's sort, an integer in a numeric column, an unknown or choice of the column's type (with
     // an offset only when numeric): the kernel's typing of a fact (kernel spec 2.3, 2.7 item 3).
     let args = a.args.iter().zip(cols).map(|(t, ty)| match t {
-        Term::Ent(e) => view.ent(e).filter(|&x| Ty::Sort(view.ents[x].1) == *ty).map(|x| T::Const(x as i64)),
+        Term::Ent(e) => view.ent(e).filter(|&x| Ty::Sort(view.entities()[x].1) == *ty).map(|x| T::Const(x as i64)),
         Term::Int(n) if ty.numeric() => Some(T::Const(*n)),
-        Term::Sym(u) => view.sym(u).filter(|&k| view.syms[k].ty == *ty).map(|k| T::Sym(k, 0)),
-        Term::Off(u, n) if ty.numeric() => view.sym(u).filter(|&k| view.syms[k].ty == *ty).map(|k| T::Sym(k, *n)),
+        Term::Sym(u) => view.sym(u).filter(|&k| view.syms()[k].ty == *ty).map(|k| T::Sym(k, 0)),
+        Term::Off(u, n) if ty.numeric() => view.sym(u).filter(|&k| view.syms()[k].ty == *ty).map(|k| T::Sym(k, *n)),
         _ => None,
     });
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })

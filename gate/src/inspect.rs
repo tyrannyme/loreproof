@@ -6,8 +6,9 @@ use crate::pipeline::World;
 use crate::query::open_plain;
 use crate::report;
 use crate::store::Store;
-use loreproof_kernel::check::{Dom, Ty, T};
+use crate::text::Text;
 use loreproof_kernel::syntax::{Atom, Lit, Op, Stmt, Term};
+use loreproof_kernel::{Dom, Ty, T};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -88,7 +89,7 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
     let mut sorts = vec![];
     s += "sorts (entities in trunk):\n";
     for so in &r.sorts {
-        let n = view.sorts.iter().position(|x| x == so).map_or(0, |k| view.ents.iter().filter(|e| e.1 == k).count());
+        let n = view.sorts().iter().position(|x| x == so).map_or(0, |k| view.entities().iter().filter(|e| e.1 == k).count());
         s += &format!("  {so} ({n})\n");
         sorts.push(json!({"sort": so, "entities": n}));
     }
@@ -100,13 +101,13 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
         if derived {
             marks.push(format!("derived, {} rule(s)", r.rules.iter().filter(|x| x.0.pred == *p).count()));
         } else {
-            let n = view.pred(p).map_or(0, |k| view.facts.iter().filter(|f| f.pred == k).count());
+            let n = view.pred(p).map_or(0, |k| view.facts().iter().filter(|f| f.pred == k).count());
             marks.push(format!("base, {n} fact(s)"));
         }
         if *guarded {
             marks.push("guarded".into());
         }
-        let closed: Vec<String> = r.closures.iter().filter(|c| c.pred == *p).map(|c| format!("closed {c}")).collect();
+        let closed: Vec<String> = r.closures.iter().filter(|c| c.pred == *p).map(|c| format!("closed {c}", c = c.text())).collect();
         marks.extend(closed.iter().cloned());
         if let Some(cs) = free.get(p) {
             marks.push(format!("free exemption: only switches off {}", cs.join(", ")));
@@ -127,7 +128,7 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
         s += "entities known by several names in trunk (same):\n";
         for (r, others) in &built.aka {
             let by: Vec<String> = view
-                .stmts
+                .statements()
                 .iter()
                 .filter_map(|l| match &l.stmt {
                     Stmt::Same(a, b) if built.rep(a) == r => {
@@ -177,22 +178,22 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
     let mut s = format!("unknowns in {cont} (a value exists and is not known; the stored witness is never shown):\n");
     let mut chosen = format!("choices in {cont} (every constraint and expectation must hold for every value):\n");
     let (mut out, mut choices) = (vec![], vec![]);
-    let mut order: Vec<usize> = (0..view.syms.len()).collect();
-    order.sort_by(|a, b| view.syms[*a].name.cmp(&view.syms[*b].name));
+    let mut order: Vec<usize> = (0..view.syms().len()).collect();
+    order.sort_by(|a, b| view.syms()[*a].name.cmp(&view.syms()[*b].name));
     for k in order {
-        let u = &view.syms[k];
+        let u = &view.syms()[k];
         let ty = match u.ty {
-            Ty::Sort(x) => view.sorts[x].clone(),
+            Ty::Sort(x) => view.sorts()[x].clone(),
             Ty::Int => "int".into(),
             Ty::Time => "time".into(),
         };
         let dom = match &u.dom {
             Dom::Range(lo, hi) => format!("[{lo}, {hi}]"),
-            Dom::Set(es) => format!("{{{}}}", es.iter().map(|&e| view.ents[e as usize].0.clone()).collect::<Vec<_>>().join(", ")),
+            Dom::Set(es) => format!("{{{}}}", es.iter().map(|&e| view.entities()[e as usize].0.clone()).collect::<Vec<_>>().join(", ")),
         };
         let decl = canon.stmts_in(cont).into_iter().find(|&i| matches!(&canon.stmts[i].src.stmt, Stmt::Symbol(n, ..) if *n == u.name));
         let at = decl.map(|i| format!("entry {} line {}", canon.stmts[i].owner, canon.stmts[i].src.line)).unwrap_or_default();
-        let facts: Vec<String> = view.facts.iter().filter(|f| f.args.iter().any(|t| on(t, k))).map(|f| view.atom(f)).collect();
+        let facts: Vec<String> = view.facts().iter().filter(|f| f.args.iter().any(|t| on(t, k))).map(|f| view.atom(f)).collect();
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u.name)).cloned();
         let m = crate::open::Marking::of(u);
         let text = if m.is_choice() { &mut chosen } else { &mut s };
@@ -269,7 +270,7 @@ pub fn proposals(world: &World) -> (String, Value) {
         }
         let mut diags = vec![];
         if st.status == "conflicts" {
-            let (_, ds) = crate::pipeline::proposal_status(canon, &world.derived.feasible, entry);
+            let (_, ds) = crate::statuses::proposal_status(canon, &world.derived.feasible, entry);
             for d in &ds {
                 s += &report::render(d, &mut shared);
             }
@@ -639,14 +640,14 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
     let mut seen = BTreeSet::new();
     for cont in world.canon.cont_names() {
         let Ok((_, view)) = open_plain(world, &cont, &[]) else { continue };
-        for (k, u) in view.syms.iter().enumerate() {
+        for (k, u) in view.syms().iter().enumerate() {
             if !seen.insert(u.name.clone()) {
                 continue;
             }
-            let facts: Vec<_> = view.facts.iter().filter(|f| f.args.iter().any(|t| on(t, k))).collect();
-            let in_rule = view.rules.iter().any(|ru| ru.body.iter().any(|l| lit_has_unknown(l, k)));
+            let facts: Vec<_> = view.facts().iter().filter(|f| f.args.iter().any(|t| on(t, k))).collect();
+            let in_rule = view.rules().iter().any(|ru| ru.body.iter().any(|l| lit_has_unknown(l, k)));
             let read = facts.iter().any(|f| {
-                let name = &view.preds[f.pred].name;
+                let name = &view.preds()[f.pred].name;
                 name == "before" || f.args.iter().enumerate().any(|(c, t)| on(t, k) && rc.read.contains_key(&(name.clone(), c)))
             });
             if !in_rule && !read {
@@ -675,8 +676,8 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
     Ok((s, j))
 }
 
-fn lit_has_unknown(l: &loreproof_kernel::check::RLit, k: usize) -> bool {
-    use loreproof_kernel::check::RLit;
+fn lit_has_unknown(l: &loreproof_kernel::RLit, k: usize) -> bool {
+    use loreproof_kernel::RLit;
     match l {
         RLit::Pos(a) | RLit::Neg(a) => a.args.iter().any(|t| on(t, k)),
         RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| on(&t.1, k)),

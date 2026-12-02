@@ -115,8 +115,8 @@ violations:
     ostin attended ev_launch in year 25, before they were born in 30.
     kind: contradiction   assurance: proved   witness_dependent: no
 ...
-entry 1: hash chain ok, kernel checks ok, verdict reproduced
-entry 2: hash chain ok, kernel checks ok, verdict reproduced
+entry 1: hash chain ok, kernel checks ok, authority ok, verdict reproduced
+entry 2: hash chain ok, kernel checks ok, authority ok, verdict reproduced
 state.json reproduced byte for byte
 ```
 
@@ -140,7 +140,7 @@ loreproof init lore/world lore/genesis.lore
 lore/world/.lock
 ```
 
-`log/` is the canon (append-only: commit it after every change), `pending/` holds what waits for review, and `state.json` is a cache that `loreproof replay WORLD --write` can rebuild. Contributors' working files (their drafts and stories) belong in their own directories; the accepted ones are copied into `log/`.
+`log/` is the canon (append-only: commit it after every change), `attest.log` is the chain of reviewers' attestations (append-only too), `pending/` holds what waits for review, and `state.json` is a cache that `loreproof replay WORLD --write` can rebuild. Contributors' working files (their drafts and stories) belong in their own directories; the accepted ones are copied into `log/`.
 
 ## Identities and roles
 
@@ -153,7 +153,7 @@ Every command that changes a world takes `--as ID`, and the gate enforces what e
 | `agent:NAME` | submit contributions; class A is accepted at once, the rest is held |
 | `reviewer:NAME` | record a blind review with `attest` |
 
-A contribution's `author:` line must equal the `--as` that submits it. Two identities with the same `NAME` are one party: `steward:mira` cannot approve `agent:mira`'s work, and `reviewer:mira` cannot review it. Give every agent its own name, and tell it its identity in its instructions (the [recipes](recipes/README.md) have text to paste).
+A contribution's `author:` line must equal the `--as` that submits it. Two identities with the same `NAME` are one party: `steward:mira` cannot approve `agent:mira`'s work, and `reviewer:mira` cannot review it. The name `owner` is reserved: `agent:owner`, `steward:owner` and `reviewer:owner` are rejected. Give every agent its own name, and tell it its identity in its instructions (the [recipes](recipes/README.md) have text to paste).
 
 ## What the gate does not do
 

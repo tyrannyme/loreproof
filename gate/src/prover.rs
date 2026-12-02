@@ -13,10 +13,11 @@
 //! by Bellman-Ford, then Dijkstra from each source a guard needs, cached. Each `derive` step lists only the `before`
 //! facts on the shortest paths its guards use.
 use crate::just::{self, subst, Just, Sym};
-use loreproof_kernel::check::{Dom, RAtom, RLit, View, T};
-use loreproof_kernel::justify::Guard;
+use loreproof_explain::Guard;
+use loreproof_explain::Node;
 use loreproof_kernel::syntax::Op;
-use loreproof_kernel::{Model, Node};
+use loreproof_kernel::Model;
+use loreproof_kernel::{Dom, RAtom, RLit, Sign, View, T};
 use std::cell::{OnceCell, RefCell};
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, BinaryHeap, HashMap, HashSet};
@@ -43,9 +44,9 @@ pub struct Diffs {
 
 impl Diffs {
     pub fn new(view: &View) -> Diffs {
-        let n = view.syms.len() + 1;
+        let n = view.syms().len() + 1;
         let mut adj: Vec<Vec<(usize, i128, Option<usize>)>> = vec![vec![]; n];
-        for (u, k) in view.syms.iter().enumerate() {
+        for (u, k) in view.syms().iter().enumerate() {
             if let Dom::Range(lo, hi) = k.dom {
                 adj[0].push((u + 1, hi as i128, None));
                 adj[u + 1].push((0, -(lo as i128), None));
@@ -53,7 +54,7 @@ impl Diffs {
         }
         let mut befores = vec![];
         let bp = view.pred("before");
-        for f in view.facts.iter().filter(|f| Some(f.pred) == bp) {
+        for f in view.facts().iter().filter(|f| Some(f.pred) == bp) {
             // An offset term `?u + n` is node `u` and offset `n`, an integer the zero point and its value.
             let node = |t: T| match t {
                 T::Sym(u, n) => (u + 1, n as i128),
@@ -145,29 +146,25 @@ fn certain<'d>(view: &View, diffs: impl FnOnce() -> &'d Diffs, (l, op, r, ent): 
         return yes(match (l[0].1, r[0].1) {
             (T::Const(a), T::Const(b)) => op.holds(a, b),
             (T::Sym(a, _), T::Sym(b, _)) if a == b => *op == Op::Eq,
-            (T::Sym(u, _), T::Const(c)) | (T::Const(c), T::Sym(u, _)) => *op == Op::Ne && !view.syms[u].dom.has(c),
+            (T::Sym(u, _), T::Const(c)) | (T::Const(c), T::Sym(u, _)) => *op == Op::Ne && !view.syms()[u].dom.has(c),
             (T::Sym(a, _), T::Sym(b, _)) => {
                 *op == Op::Ne
-                    && matches!((&view.syms[a].dom, &view.syms[b].dom), (Dom::Set(x), Dom::Set(y)) if x.iter().all(|v| !y.contains(v)))
+                    && matches!((&view.syms()[a].dom, &view.syms()[b].dom), (Dom::Set(x), Dom::Set(y)) if x.iter().all(|v| !y.contains(v)))
             }
             _ => false,
         });
     }
     if l.iter().chain(r).all(|x| matches!(x.1, T::Const(_))) {
-        let sum = |s: &[(i64, T)]| {
-            let mut it = s.iter().map(|&(k, t)| (k, if let T::Const(c) = t { c } else { 0 }));
-            let first = it.next()?.1;
-            it.try_fold(first, |acc, (k, c)| if k > 0 { acc.checked_add(c) } else { acc.checked_sub(c) })
-        };
+        let sum = |s: &[(Sign, T)]| loreproof_kernel::sum(s, |t| if let T::Const(c) = t { c } else { 0 });
         return yes(matches!((sum(l), sum(r)), (Some(a), Some(b)) if op.holds(a, b)));
     }
     let (mut k, mut coef): (i128, HashMap<usize, i128>) = (0, HashMap::new());
-    for (s, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
+    for (s, t) in l.iter().map(|&(s, t)| (s.coef(), t)).chain(r.iter().map(|&(s, t)| (-s.coef(), t))) {
         match t {
-            T::Const(c) => k += s as i128 * c as i128,
+            T::Const(c) => k += s * c as i128,
             T::Sym(u, n) => {
-                *coef.entry(u).or_default() += s as i128;
-                k += s as i128 * n as i128;
+                *coef.entry(u).or_default() += s;
+                k += s * n as i128;
             }
             _ => return None,
         }
@@ -257,8 +254,8 @@ impl<'v> Certifier<'v> {
     }
     fn index(&self) -> &Index {
         self.index.get_or_init(|| {
-            let mut by_pred = vec![vec![]; self.view.preds.len()];
-            self.view.facts.iter().enumerate().for_each(|(i, f)| by_pred[f.pred].push(i));
+            let mut by_pred = vec![vec![]; self.view.preds().len()];
+            self.view.facts().iter().enumerate().for_each(|(i, f)| by_pred[f.pred].push(i));
             Index { by_pred, by_col: RefCell::new(HashMap::new()) }
         })
     }
@@ -342,7 +339,7 @@ impl<'v> Certifier<'v> {
                 (Node::Absent { .. }, Sym::Absent(p)) => {
                     let text = plain(jview.atom(p));
                     let name = text.split('(').next().unwrap_or("");
-                    if self.view.pred(name).is_none_or(|q| self.view.preds[q].derived) {
+                    if self.view.pred(name).is_none_or(|q| self.view.preds()[q].derived) {
                         return None;
                     }
                     steps.push(format!("absent {text}"))
@@ -350,7 +347,7 @@ impl<'v> Certifier<'v> {
                 // Guards are checked with their rule.
                 (Node::Guard { .. }, _) => 0,
                 (Node::Rule { rule, body, .. }, Sym::Atom(head)) => {
-                    let r = &jview.rules[*rule];
+                    let r = &jview.rules()[*rule];
                     let env = &j.env[i];
                     if env.iter().any(|t| matches!(t, T::Any | T::Var(_))) {
                         return None;
@@ -383,7 +380,7 @@ impl<'v> Certifier<'v> {
                         }
                     }
                     let is_root_violation = violation && i == 0;
-                    if jview.preds[r.head.pred].constraint && !is_root_violation {
+                    if jview.preds()[r.head.pred].constraint && !is_root_violation {
                         return None;
                     }
                     let mut t = format!("derive {}{}", if is_root_violation { "violation " } else { "" }, plain(jview.atom(head)));
@@ -404,7 +401,7 @@ impl<'v> Certifier<'v> {
             Sym::Atom(a) => plain(jview.atom(a)),
             _ => return None,
         };
-        if violation != matches!(&nodes[0], Node::Rule { rule, .. } if jview.preds[jview.rules[*rule].head.pred].constraint) {
+        if violation != matches!(&nodes[0], Node::Rule { rule, .. } if jview.preds()[jview.rules()[*rule].head.pred].constraint) {
             return None;
         }
         let last = step[0]?;
@@ -461,7 +458,7 @@ impl<'v> Certifier<'v> {
         for (i, n) in j.tree.nodes.iter().enumerate() {
             match (n, &j.sym[i]) {
                 (Node::Rule { rule, body, .. }, _) => {
-                    let r = &view.rules[*rule];
+                    let r = &view.rules()[*rule];
                     let env = &j.env[i];
                     if env.iter().any(|t| matches!(t, T::Any | T::Var(_))) {
                         return false;
@@ -493,7 +490,7 @@ impl<'v> Certifier<'v> {
         for (i, n) in j.tree.nodes.iter().enumerate() {
             let text = j.text(jview, i);
             match (n, &j.sym[i]) {
-                (Node::Absent { pattern, .. }, _) if jview.preds[pattern.pred].derived => {
+                (Node::Absent { pattern, .. }, _) if jview.preds()[pattern.pred].derived => {
                     return format!("it relies on the absence of {text}, a derived fact, which no proof can use");
                 }
                 (Node::Absent { closed: false, .. }, _) => return format!("it relies on the absence of {text}, which no closure covers"),
@@ -540,7 +537,7 @@ impl Prover<'_, '_> {
             .or_insert_with(|| {
                 let mut m: HashMap<T, Vec<usize>> = HashMap::new();
                 for &f in &ix.by_pred[pat.pred] {
-                    m.entry(self.c.view.facts[f].args[col]).or_default().push(f);
+                    m.entry(self.c.view.facts()[f].args[col]).or_default().push(f);
                 }
                 Rc::new(m)
             })
@@ -558,19 +555,19 @@ impl Prover<'_, '_> {
         }
         let view = self.c.view;
         let mut out = vec![];
-        if !view.preds[pat.pred].derived {
+        if !view.preds()[pat.pred].derived {
             let cands = self.candidates(pat);
             self.work += cands.len();
             for &f in cands.iter() {
-                let fa = &view.facts[f];
+                let fa = &view.facts()[f];
                 if fa.args.iter().zip(&pat.args).all(|(a, p)| *p == T::Any || a == p) {
                     self.known.entry(fa.clone()).or_insert(Deriv::Fact);
                     out.push(fa.clone());
                 }
             }
         } else {
-            for ri in (0..view.rules.len()).filter(|&ri| view.rules[ri].head.pred == pat.pred) {
-                let r = &view.rules[ri];
+            for ri in (0..view.rules().len()).filter(|&ri| view.rules()[ri].head.pred == pat.pred) {
+                let r = &view.rules()[ri];
                 let mut env: Vec<Option<T>> = vec![None; r.vars.len()];
                 let ok = r.head.args.iter().zip(&pat.args).all(|(h, p)| match (h, p) {
                     (_, T::Any) => true,
@@ -604,7 +601,7 @@ impl Prover<'_, '_> {
         out: &mut Vec<RAtom>,
     ) {
         let view = self.c.view;
-        let r = &view.rules[ri];
+        let r = &view.rules()[ri];
         let Some((&j, rest)) = order.split_first() else {
             let e: Vec<T> = env.iter().map(|x| x.unwrap_or(T::Any)).collect();
             let head = subst(&r.head, &e);
@@ -637,9 +634,9 @@ impl Prover<'_, '_> {
             }
             RLit::Neg(a) => {
                 let p = RAtom { pred: a.pred, args: a.args.iter().map(|&t| bound(env, t)).collect() };
-                let closed = !view.preds[p.pred].derived
-                    && view.closures.iter().any(|c| View::covers(c, &p))
-                    && !view.facts.iter().any(|f| view.may_match(f, &p));
+                let closed = !view.preds()[p.pred].derived
+                    && view.closures().iter().any(|c| View::covers(c, &p))
+                    && !view.facts().iter().any(|f| view.may_match(f, &p));
                 if closed {
                     kids.push(Kid::Absent(p));
                     self.body(ri, rest, env, kids, using, depth, out);
@@ -647,7 +644,7 @@ impl Prover<'_, '_> {
                 }
             }
             RLit::Guard(l, op, rr, ent) => {
-                let side = |s: &[(i64, T)]| s.iter().map(|&(k, t)| (k, bound(env, t))).collect::<Vec<_>>();
+                let side = |s: &[(Sign, T)]| s.iter().map(|&(k, t)| (k, bound(env, t))).collect::<Vec<_>>();
                 if let Some(u) = certain(view, || self.c.diffs().as_ref(), &(side(l), *op, side(rr), *ent)) {
                     let saved = using.clone();
                     using.extend(u);
@@ -690,7 +687,7 @@ impl Prover<'_, '_> {
                                     from.push(s);
                                 }
                             }
-                            let r = &view.rules[*rule];
+                            let r = &view.rules()[*rule];
                             let root = matches!(&k, Kid::Atom(y) if matches!(a, Kid::Atom(g) if g == y));
                             let mut t = format!("derive {}{}", if violation && root { "violation " } else { "" }, view.atom(x));
                             if !env.is_empty() {
