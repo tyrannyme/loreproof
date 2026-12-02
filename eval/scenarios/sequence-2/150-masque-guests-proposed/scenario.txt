@@ -2,7 +2,7 @@ title: Two more guests at the Masque, proposed
 submitter: agent:mira
 role: contributor
 category: proposals
-tests: section 13: a proposal is class A and changes no view; adopting it now would be accepted (Pell, 31, and Ezra, 9, were alive in 371), so `proposals` lists it as adoptable
+tests: section 9: a proposal is class A and changes no view; adopting it now would be accepted (Pell, 31, and Ezra, 9, were alive in 371), so `proposals` lists it as adoptable
 expect: accepted
 class: A
 step: run proposals

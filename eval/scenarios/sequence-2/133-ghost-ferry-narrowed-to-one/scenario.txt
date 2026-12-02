@@ -2,9 +2,9 @@ title: Aumery exiled too
 submitter: agent:oskar
 role: contributor
 category: markings
-tests: narrowing an `unknowable` unknown to its last candidate: with Aumery exiled in 355 as well, only Calla Dunn can be the ghost. Section 5 item 4 defines settling as retracting a fact or declaration, or adding a fact that may match; this does none of those, so by the letter it is narrowing, class B, and a steward can approve it
+tests: narrowing an `unknowable` unknown to its last candidate: with Aumery exiled in 355 as well, only Calla Dunn can be the ghost. Section 5.4 defines settling as retracting a fact or declaration, or adding a fact that may match; this does none of those, so by the letter it is narrowing, class B, and a steward can approve it
 note: by the letter of the earlier text, canon would then say who the ghost was, which an `unknowable` unknown must never allow (see FINDINGS)
-corrected: the first version expected `pending-steward`, class B, and a steward's approval, following the letter of the earlier text. The specification changed: section 5 item 4 now says that narrowing an `unknowable` unknown is "rejected like settling, since each candidate ruled out is something canon was never to state", whether or not one candidate is left. The submission is rejected at once.
+corrected: the first version expected `pending-steward`, class B, and a steward's approval, following the letter of the earlier text. The specification changed: section 5.4 now says that narrowing an `unknowable` unknown is "rejected like settling, since each candidate ruled out is something canon was never to state", whether or not one candidate is left. The submission is rejected at once.
 note: since 132 is now rejected as well, Conrad is still a candidate when this runs, so this contribution would leave two candidates, not one. It is rejected either way, for the same reason.
 depends: 132
 expect: rejected

@@ -2,7 +2,7 @@ title: The owner submits a telling rule of its own
 submitter: owner
 role: owner
 category: telling
-tests: section 7: "A valid contribution of class B or C is stored under pending/ and takes effect only when approved"; the text makes no exception for the owner's own submission (46, an owner's rule that quarantines, is parked). A telling rule with no forbidden phrase, so nothing else depends on it: pending for the owner, who approves
-corrected: the first version expected `pending-owner` and the owner's approval, following the letter of the earlier section 7. The specification changed: section 7 now says "The owner's own submission is its own approval at every class and is applied at once, with one exception: a revision by the owner that would quarantine other entries is parked". This rule quarantines nothing, so it is accepted at once, class C.
+tests: section 7.6: "A valid contribution of class B or C is stored under pending/ and takes effect only when approved"; the text makes no exception for the owner's own submission (46, an owner's rule that quarantines, is parked). A telling rule with no forbidden phrase, so nothing else depends on it: pending for the owner, who approves
+corrected: the first version expected `pending-owner` and the owner's approval, following the letter of the earlier section 7.6. The specification changed: section 7.6 now says "The owner's own submission is its own approval at every class and is applied at once, with one exception: a revision by the owner that would quarantine other entries is parked". This rule quarantines nothing, so it is accepted at once, class C.
 expect: accepted
 class: C

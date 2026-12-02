@@ -1,4 +1,4 @@
-//! Read commands about the vocabulary and the shape of canon (system spec 11): `vocab`, `unknowns`, `diff` and
+//! Read commands about the vocabulary and the shape of canon (system spec 14): `vocab`, `unknowns`, `diff` and
 //! `coverage`. None of them evaluates anything under a witness; `unknowns` never shows a witness value.
 use crate::authority;
 use crate::canon::Canon;
@@ -226,7 +226,7 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         s += &chosen;
         j["choices"] = json!(choices);
     }
-    // The combinations that cannot occur (spec 5, item 5): every constraint must hold only for the others.
+    // The combinations that cannot occur (spec 5.5): every constraint must hold only for the others.
     let unreachable: Vec<String> = canon
         .stmts_in(cont)
         .into_iter()
@@ -243,7 +243,7 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
     Ok((s, j))
 }
 
-/// `proposals`: every open proposal with its computed status (spec 13), and the diagnostics of a conflicting one.
+/// `proposals`: every open proposal with its computed status (spec 9), and the diagnostics of a conflicting one.
 pub fn proposals(world: &World) -> (String, Value) {
     let canon = &world.canon;
     let mut s = String::new();
@@ -288,7 +288,7 @@ pub fn proposals(world: &World) -> (String, Value) {
 }
 
 /// `diff C`: what continuity `C` excludes from and adds to its parent; for a merged continuity, also what it carries
-/// from each continuity it merges (spec 17).
+/// from each continuity it merges (spec 4.4).
 pub fn diff(world: &World, cont: &str) -> Result<(String, Value), String> {
     let canon = &world.canon;
     let c = canon.cont(cont).ok_or(format!("continuity {cont} does not exist"))?;

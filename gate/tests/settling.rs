@@ -1,6 +1,6 @@
-//! What settles an unknown (system spec 5, item 4; spec 7; spec 8): an expectation that hangs on a sealed or unknowable
+//! What settles an unknown (system spec 5.4; spec 7.2; spec 8): an expectation that hangs on a sealed or unknowable
 //! unknown, even the contribution's own; narrowing; changing only the marking. Also the owner's own submission
-//! (spec 7) and the system's `in_continuity` facts (spec 4).
+//! (spec 7.2) and the system's `in_continuity` facts (spec 4.2).
 mod common;
 use common::*;
 

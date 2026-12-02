@@ -1,4 +1,4 @@
-//! Certificate search (system spec 5, "Certificate search"). Nothing here is trusted: a certificate counts only once
+//! Certificate search (system spec 5.7). Nothing here is trusted: a certificate counts only once
 //! the kernel's proof checker accepts it.
 //!
 //! The main path turns the kernel's own justification of a model row into a certificate, step for step: a fact node
@@ -454,7 +454,7 @@ impl<'v> Certifier<'v> {
     /// certain from the domains and `before` facts, and each absence holds whatever the witness (`just::absence_varies`:
     /// no fact may match a base pattern unless both are free of unknowns; a derived pattern depends on no fact with an
     /// unknown, and one that has an unknown cannot hold for any value). An open absence is allowed: the
-    /// violation is then `missing` and has no certificate, but it does not hang on the witness (spec 5, "Certificate
+    /// violation is then `missing` and has no certificate, but it does not hang on the witness (spec 5.7, "Certificate
     /// search"; the kernel's `witness_dependent` flag is coarser).
     pub fn everywhere(&self, j: &Just) -> bool {
         let view = self.view;
@@ -487,7 +487,7 @@ impl<'v> Certifier<'v> {
     }
 
     /// Why a justification gives no certificate: the first absence a proof cannot use, or guard that is not certain
-    /// from the domains and `before` facts (spec 5, "Certificate search").
+    /// from the domains and `before` facts (spec 5.7).
     pub fn obstacle(&self, jview: &View, j: &Just) -> String {
         let d = OnceCell::new();
         for (i, n) in j.tree.nodes.iter().enumerate() {

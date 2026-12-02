@@ -2,7 +2,7 @@ title: Tess died in 318
 submitter: agent:juno
 role: contributor
 category: revision-repair
-tests: a steward-approved revision of another author's fact (class B) that needs two quarantine steps in sequence (section 9 step 3): with Tess dead in 318 she still holds the Crown in 322 and 325 (dead_keeper, owned by 76 and genesis; 77's reading in 315 is in no violation, Tess being alive then), so 76 is quarantined first; without 76 Tess never holds the Crown, so 77's reading becomes reader_without_book and 77 is quarantined second
+tests: a steward-approved revision of another author's fact (class B) that needs two quarantine steps in sequence (section 10.1, step 3): with Tess dead in 318 she still holds the Crown in 322 and 325 (dead_keeper, owned by 76 and genesis; 77's reading in 315 is in no violation, Tess being alive then), so 76 is quarantined first; without 76 Tess never holds the Crown, so 77's reading becomes reader_without_book and 77 is quarantined second
 tests: a stale entry returning to `active` through someone else's revision, with no supersession or exclusion (compare 42, 63, 65): once 76 is out of the view, Gil holds the Crown in 322 again and 75's expectation holds (section 8)
 tests: 75, whose fact was revised, stays active; repair-plan for both quarantined entries
 depends: 75 76 77

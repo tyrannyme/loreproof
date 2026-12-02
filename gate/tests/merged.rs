@@ -1,4 +1,4 @@
-//! Merged continuities (system spec 17): several exclusive branches held to have happened, and one history after
+//! Merged continuities (system spec 4.4): several exclusive branches held to have happened, and one history after
 //! them. What comes after lives in the merged continuity, which inherits its base and holds only the facts carried
 //! from its strands; carried facts stay the strand's, a marking keeps protecting its unknown, and every command that
 //! walks the continuities handles the new shape.
@@ -282,7 +282,7 @@ fn retiring_a_strand_the_merged_continuity_or_its_base() {
     ok(&w, &d, "merge", "owner", "@continuity m from b merges b1, b2\n");
     ok(&w, &d, "carry1", "owner", "@in m\n@carry b1\nmet(wren, hermit).\n"); // 4
     ok(&w, &d, "carry2", "owner", "@in m\n@carry b2\nholds(wren, lamp).\n"); // 5
-                                                                             // Retiring a strand keeps what was carried from it: the strand remains what happened (spec 17).
+                                                                             // Retiring a strand keeps what was carried from it: the strand remains what happened (spec 4.4).
     let o = submit(&w, &contribution(&d, "retire_b1", "owner", "@retire b1\n"), "owner");
     assert_eq!(o.code, 0, "{}", o.stdout);
     assert!(o.json()["quarantined"].as_array().is_none_or(|q| q.is_empty()), "{}", o.stdout);
@@ -303,7 +303,7 @@ fn retiring_a_strand_the_merged_continuity_or_its_base() {
 }
 
 /// Carrying a fact about a strand's unknown: the merged continuity must declare it exactly as the strand does, marking
-/// included, so the marking keeps protecting it (spec 5, item 4).
+/// included, so the marking keeps protecting it (spec 5.3).
 #[test]
 fn a_carried_fact_cannot_shed_a_marking() {
     let (d, w) = world("merged_marking");

@@ -1,7 +1,7 @@
-//! Queries (system spec 11): `query`, `explain`, `why-not`, `brief`, `prove`. Every answer comes from the witness-free
+//! Queries (system spec 14): `query`, `explain`, `why-not`, `brief`, `prove`. Every answer comes from the witness-free
 //! bounds (`bounds.rs`): what holds in every completion of the unknowns is shown, with terms as written; what holds in
 //! some completions and not others is left out, counted, with the unknowns it hangs on. The stored witness is never
-//! read here, so no output depends on it (spec 5, item 3). Claim-set content appears only when asked for, attributed
+//! read here, so no output depends on it (spec 13.1). Claim-set content appears only when asked for, attributed
 //! and with its computed status.
 use crate::bounds::{self, Bounds, Reading};
 use crate::canon::{Built, Canon};
@@ -151,7 +151,7 @@ pub fn query(world: &World, cont: &str, body: &str, prove: bool) -> Result<Query
 }
 
 /// `query` in a continuity's view with statements added, each with what it is (`suppose --query`: a hypothesis view,
-/// spec 16).
+/// spec 6.4).
 pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(String, String)]) -> Result<QueryOut, String> {
     let vars = body_vars(body);
     let body = body.trim().trim_end_matches('.');
@@ -182,7 +182,7 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
         recorded_with_unknowns: vec![],
         notes: vec![],
     };
-    // Shown under the names first declared (spec 12).
+    // Shown under the names first declared (spec 13.2).
     let bind = |row: &[String]| vars.iter().cloned().zip(row.iter().map(|v| built.shown(v))).collect::<BTreeMap<String, String>>();
     for row in &certain {
         let refs: Vec<&str> = row.iter().map(String::as_str).collect();
@@ -204,7 +204,7 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
         });
     }
     // Answers that hold in every admissible completion by a certificate, which may name unknowns, and what is left
-    // out: one routine for every read command, so that they agree (spec 5, item 3).
+    // out: one routine for every read command, so that they agree (spec 13.3).
     let qp = view.pred(QNAME).ok_or("the query does not resolve")?;
     let pat = RAtom { pred: qp, args: vec![T::Any; vars.len()] };
     let more = beyond_certain(&view, &cert, &b, &r, QNAME, &[pat], true, &|_| true);
@@ -241,7 +241,7 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
     Ok(out)
 }
 
-/// What holds beyond a predicate's certain rows in a reading (spec 5, item 3), the same for every read command: rows
+/// What holds beyond a predicate's certain rows in a reading (spec 13.3), the same for every read command: rows
 /// proved by a certificate, which may name unknowns (`?e+20`), each as argument texts with its certificate; and the
 /// number of distinct answers left out (`Bounds::distinct`), with the unknowns and choices they hang on.
 pub struct Beyond {
@@ -322,7 +322,7 @@ pub fn beyond_certain(
     out
 }
 
-/// `strands M 'BODY'` (spec 17): the body answered in merged continuity `M` and in each continuity it merges, side by
+/// `strands M 'BODY'` (spec 4.4): the body answered in merged continuity `M` and in each continuity it merges, side by
 /// side, each under the read commands' rules: a cell shows an answer only when it holds there for every completion of
 /// the unknowns and every choice; what is left out is counted. No witness is read.
 pub fn strands(world: &World, merged: &str, body: &str) -> Result<(String, Value), String> {
@@ -418,14 +418,14 @@ fn query_atoms(body: &str) -> Vec<Atom> {
     }
 }
 
-/// What a read over choices says it covered (spec 5, item 5).
+/// What a read over choices says it covered (spec 5.5).
 fn combinations_note(n: u64) -> String {
     format!(
         "read over every combination of choice values that is not ruled out as unreachable ({n}); what is shown holds under each of them"
     )
 }
 
-/// What a read over too many choice combinations says (spec 5, item 5).
+/// What a read over too many choice combinations says (spec 5.5).
 fn approximate_note() -> String {
     format!(
         "approximate: the choices have more than {} combinations, so they are read as unknowns are; an answer that holds under every reachable combination may be left out",
@@ -547,7 +547,7 @@ impl Found {
 pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) -> Result<Found, String> {
     let (built, view) = open_plain(world, cont, &[])?;
     // Every entity given is read through the view's `same` statements: one answer under any of a thing's names
-    // (spec 5, item 3).
+    // (spec 13.2).
     let a = read_names(&built, parse_atom(atom)?);
     let atom = &a.to_string();
     if let Some(msg) = missing_names(&view, &a, cont) {
@@ -808,7 +808,7 @@ pub struct Brief {
     /// The entity's other names under `same` (kernel spec 2.6).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub also_known_as: Vec<String>,
-    /// With other names: the one facts are shown under, the name the entity was first declared with (spec 12).
+    /// With other names: the one facts are shown under, the name the entity was first declared with (spec 13.2).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub shown_as: String,
     pub note: String,
@@ -918,7 +918,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
             }
         }
         // What holds beyond the certain rows, as `query` finds it: proved instances, which may name unknowns, and the
-        // distinct answers left out (spec 5, item 3: the read commands agree).
+        // distinct answers left out (spec 13.3: the read commands agree).
         let Some(pi) = view.pred(&pred.name) else { continue };
         let pats: Vec<RAtom> = pred
             .cols

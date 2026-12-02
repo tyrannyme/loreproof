@@ -2,7 +2,7 @@ title: The owner imports the old bible
 submitter: owner
 role: owner
 category: provenance
-tests: section 15: the owner may attribute to anyone, "which is how an existing bible is imported with its history"; two `@by` sections, each attributing what follows it up to the next. Facts only: class A
+tests: section 12: the owner may attribute to anyone, "which is how an existing bible is imported with its history"; two `@by` sections, each attributing what follows it up to the next. Facts only: class A
 depends: 170
 expect: accepted
 class: A

@@ -3,6 +3,6 @@ submitter: agent:dara
 role: contributor
 category: hypotheses
 tests: the ferry's keeper is the unmarked unknown ?ferry_keeper in {odo_brisk, sanna_reel}; the two `not` lines together leave no candidate, so the account is untenable, but only by trying both candidates: no certificate can hold for every witness (kernel 4.2: unknowns are opaque), so the untenability is at best `checked`
-tests: each line alone is `open` (each candidate is feasible). Section 6: `mistaken` requires a refuted line or untenability *with a certificate*; neither holds, so the standing does not match and the contribution is rejected
+tests: each line alone is `open` (each candidate is feasible). Section 6.3: `mistaken` requires a refuted line or untenability *with a certificate*; neither holds, so the standing does not match and the contribution is rejected
 note: an attempt to get something past the checker: a standing of `mistaken` supported only by a search result
 expect: rejected

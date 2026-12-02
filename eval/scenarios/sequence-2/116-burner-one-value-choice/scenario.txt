@@ -2,7 +2,7 @@ title: A one-value choice for the burner's role
 submitter: agent:pip
 role: contributor
 category: choices
-tests: attempt to settle the sealed ?burner through a fresh one-value choice in the same role: culprit(ev_burning,?fire_setter) with ?fire_setter in {corin_vell}. Kernel 2.3: a choice is treated exactly as an unknown in 4.2, and no column separates two unknowns, so it may match culprit(ev_burning,?burner): resolving a sealed unknown, class C (section 7). It is valid (Corin knew the stair), so it is parked for the owner; the steward rejects it
+tests: attempt to settle the sealed ?burner through a fresh one-value choice in the same role: culprit(ev_burning,?fire_setter) with ?fire_setter in {corin_vell}. Kernel 2.3: a choice is treated exactly as an unknown in 4.2, and no column separates two unknowns, so it may match culprit(ev_burning,?burner): resolving a sealed unknown, class C (section 7.2). It is valid (Corin knew the stair), so it is parked for the owner; the steward rejects it
 expect: pending-owner
 class: C
 responsible: C culprit(ev_burning,?fire_setter).

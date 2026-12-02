@@ -1,4 +1,4 @@
-//! Universal choices (system spec 5, item 5; kernel spec 3.5): one stored witness serves every choice assignment, the
+//! Universal choices (system spec 5.5; kernel spec 3.5): one stored witness serves every choice assignment, the
 //! gate never searches for a value of a choice, and every read shows only what holds under every assignment.
 mod common;
 use common::*;
@@ -47,7 +47,7 @@ fn a_fact_violated_for_one_value_of_a_choice_is_rejected_naming_it_and_with_an_u
     assert_eq!(v["choice_dependent"], true);
     assert_eq!(v["witness_dependent"], false);
     let t = lp(&["check", &w, &c]);
-    // Exactly the combinations it occurs under (spec 5, item 5), and proved under the one that has it (kernel 4.4).
+    // Exactly the combinations it occurs under (spec 13.4), and proved under the one that has it (kernel 4.4).
     assert!(t.has("under 1 of 5 reachable choice combinations: ?day=3   choice_dependent: yes"), "{}", t.stdout);
     assert!(t.has("assurance: proved under ?day=3"), "{}", t.stdout);
     assert_eq!(v["proved_under"]["?day"], "3", "{v}");
@@ -246,7 +246,7 @@ fn an_over_large_choice_domain_says_the_limit_and_what_to_do() {
     assert!(o.has("1000000") && o.has("continuities"), "{}", o.stdout);
 }
 
-/// A visit that may not happen, and its hour: the hour means nothing without the visit (spec 5, item 5).
+/// A visit that may not happen, and its hour: the hour means nothing without the visit (spec 5.5).
 const VISIT: &str = "@contribution
 title: Visit
 author: owner

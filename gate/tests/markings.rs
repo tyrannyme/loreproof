@@ -1,4 +1,4 @@
-//! Why an unknown is unknown (system spec 5, item 4; spec 7): `undecided`, `sealed` and `unknowable`, and turning
+//! Why an unknown is unknown (system spec 5.3; spec 7.2): `undecided`, `sealed` and `unknowable`, and turning
 //! an unknown into a choice.
 mod common;
 use common::*;

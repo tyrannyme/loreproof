@@ -2,8 +2,8 @@ title: The beacon-keeper, undecided
 submitter: agent:mira
 role: contributor
 category: markings
-tests: section 5 item 4, section 7: declaring an `undecided` unknown is class B (a marking); a steward approves
-tests: the fact mentioning it is class A (section 7 lists only sealed and unknowable for facts that mention a marked unknown)
+tests: section 5.3, section 7.2: declaring an `undecided` unknown is class B (a marking); a steward approves
+tests: the fact mentioning it is class A (section 7.2 lists only sealed and unknowable for facts that mention a marked unknown)
 expect: pending-steward
 class: B
 responsible: B unknown ?beacon_keeper : person in {oriel_morrow, ezra_holm, sorrel_reed} undecided.

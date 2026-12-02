@@ -2,8 +2,8 @@ title: A claim set tenable alone
 submitter: agent:arn
 role: contributor
 category: hypotheses
-tests: system-spec 16: Kell Varo was born in 100 and is recorded only at the Founders' Feast of 105, so a death in 110 contradicts nothing; supposed true, the letter is `tenable`
-tests: section 6: line by line the death is `open` (neither stated nor contradicted)
+tests: system-spec 6.4: Kell Varo was born in 100 and is recorded only at the Founders' Feast of 105, so a death in 110 contradicts nothing; supposed true, the letter is `tenable`
+tests: section 6.2: line by line the death is `open` (neither stated nor contradicted)
 expect: accepted
 class: A
 claim: reed_letter died(kell_varo,110) status=open

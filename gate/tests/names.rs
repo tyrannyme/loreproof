@@ -1,5 +1,5 @@
 //! Kernel 1.5 in the gate: one thing under several names (`same`), dates relative to an unknown (offset terms), and a
-//! fact that may match a fact about a marked unknown in the same contribution (system spec 5, 7).
+//! fact that may match a fact about a marked unknown in the same contribution (system spec 5.4, 7.2).
 mod common;
 use common::*;
 
@@ -55,7 +55,7 @@ fn a_same_statement_is_class_b_and_one_that_breaks_canon_names_the_joined_names(
     assert!(o.stdout.contains("same statement: verran and old_verran become one thing"), "{}", o.stdout);
     assert_eq!(lp(&["review", &w, "p1", "--as", "steward:juno", "approve"]).code, 0);
     // Every read shows the other names, and shows the thing under the name it was first declared with (verran, in the
-    // genesis), not the kernel's representative (old_verran, bytewise smaller) (spec 12).
+    // genesis), not the kernel's representative (old_verran, bytewise smaller) (spec 13.2).
     let f = contribution(&s, "f", "agent:mira", "@in trunk\nattended(old_verran, coronation).\n");
     assert_eq!(submit(&w, &f, "agent:mira").code, 0);
     let b = lp(&["brief", &w, "old_verran"]);

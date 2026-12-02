@@ -1,8 +1,8 @@
-//! Diagnostics (system spec 10): everything an author needs to fix a contribution, in text and JSON.
+//! Diagnostics (system spec 13.5): everything an author needs to fix a contribution, in text and JSON.
 //! Every term is shown as written: unknowns by name, never their witness values. A justification that could reveal a
 //! witness value (it joins an unknown to a constant, or relies on a guard or an absence that holds only under the
 //! witness) is withheld: the report names the unknowns it hangs on and shows only what does not depend on them
-//! (system spec 5, item 3).
+//! (system spec 13.1).
 //!
 //! A justification is output as a flat list of nodes linked by id, so its size is linear in the justification, which
 //! shares repeated sub-derivations as `seen` nodes; text output indents up to a fixed depth and shares derivations
@@ -54,10 +54,10 @@ pub struct VDiag {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choice_dependent: Option<bool>,
     /// The choice assignment its justification is under, when it does not occur under every reachable one. Choice
-    /// values are not secrets (spec 5, item 5).
+    /// values are not secrets (spec 5.5).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choices: Option<BTreeMap<String, String>>,
-    /// In a view with choices: the reachable combinations it occurs under (spec 5, item 5, "Reporting").
+    /// In a view with choices: the reachable combinations it occurs under (spec 13.4).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub occurs: Option<Occurs>,
     /// With `proved`: the one choice assignment the certificate is for, when it is not for every one (kernel spec 4.4).
@@ -128,7 +128,7 @@ fn args_of(a: &str) -> Vec<String> {
     }
 }
 
-/// The choice combinations a violation occurs under (spec 5, item 5, "Reporting").
+/// The choice combinations a violation occurs under (spec 13.4).
 #[derive(Clone, Debug, Serialize)]
 pub struct Occurs {
     /// Under every reachable combination.
@@ -268,7 +268,7 @@ pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> 
     }
 }
 
-/// Where a statement was stated, with who it is attributed to (spec 15): `entry N line L, attributed to NAME on DATE`;
+/// Where a statement was stated, with who it is attributed to (spec 12): `entry N line L, attributed to NAME on DATE`;
 /// for this contribution's own statements, the attribution only when it has an `@by`.
 pub fn place_attr(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> String {
     match built.locate(file, line) {
@@ -290,7 +290,7 @@ fn stmt_place(canon: &Canon, i: usize, me: u32) -> String {
     }
 }
 
-/// `, carried from E` for a fact carried into a merged continuity (spec 17), else nothing.
+/// `, carried from E` for a fact carried into a merged continuity (spec 4.4), else nothing.
 fn carried(canon: &Canon, i: usize) -> String {
     canon.stmts[i].carried.as_ref().map(|e| format!(", carried from {e}")).unwrap_or_default()
 }
@@ -454,7 +454,7 @@ pub fn flat(canon: &Canon, built: &Built, view: &View, j: &Just, me: u32, limit:
         nodes.iter().enumerate().filter_map(|(i, x)| if let Node::Rule { atom, .. } = x { Some((atom, i)) } else { None }).collect();
     let mut out = vec![];
     for (k, &i) in order.iter().enumerate() {
-        // Found by its text with representatives; shown under the names first declared (spec 12).
+        // Found by its text with representatives; shown under the names first declared (spec 13.2).
         let raw = plain(j.text(view, i));
         let text = built.shown(&raw);
         out.push(match &nodes[i] {
@@ -711,7 +711,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         }
     };
     // The kernel's flag is coarse: a justification that holds as written for every completion does not hang on the
-    // witness, even when an open absence leaves it without a certificate (spec 5, "Certificate search").
+    // witness, even when an open absence leaves it without a certificate (spec 5.7).
     let wd = (j.flags.witness_dependent && (certificate.is_some() || !cert.everywhere(&j))) || (!reach.is_empty() && certificate.is_none());
     let hangs_on: Vec<String> = if wd {
         let mut h: Vec<String> =

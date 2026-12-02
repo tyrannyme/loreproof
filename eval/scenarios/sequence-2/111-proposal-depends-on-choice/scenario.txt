@@ -2,7 +2,7 @@ title: Benedek on the tour, proposed
 submitter: agent:pip
 role: contributor
 category: choices
-tests: section 13 with a choice: a proposal is accepted as a proposal (class A); its status is whether adopting it now would be accepted. attended(benedek_crane,ev_tour) would violate dead_actor for ?t_tour 381..384, so it `conflicts`, shown as for a rejected contribution, with the first violating assignment ?t_tour=381
+tests: section 9 with a choice: a proposal is accepted as a proposal (class A); its status is whether adopting it now would be accepted. attended(benedek_crane,ev_tour) would violate dead_actor for ?t_tour 381..384, so it `conflicts`, shown as for a rejected contribution, with the first violating assignment ?t_tour=381
 depends: 101
 expect: accepted
 class: A

@@ -1,4 +1,4 @@
-//! `attest` (system spec 11): a blind review of one artifact. The reviewer's extraction is a judgement; only
+//! `attest` (system spec 11.2): a blind review of one artifact. The reviewer's extraction is a judgement; only
 //! the comparison with what the contribution declared is mechanical.
 use crate::canon::ClaimSet;
 use crate::contrib::{Claim, ClaimLine, Section, Src, Stance, Standing};
@@ -28,7 +28,7 @@ pub fn attest(
         return Err(format!("entry {n} does not exist"));
     }
     let (_, verdict) = st.read_entry(n)?;
-    // Same-name rule (spec 7, 14): nobody attests an artifact of an entry they wrote, whatever role they act in.
+    // Same-name rule (spec 7.1, 11.2): nobody attests an artifact of an entry they wrote, whatever role they act in.
     let author = &world.canon.entry(n).author;
     if crate::authority::party(who) == crate::authority::party(author) {
         return Err(format!(
@@ -53,7 +53,7 @@ pub fn attest(
         rec["continuity"] = json!(cont);
         rec["results"] = json!(results);
     }
-    // Telling rules (spec 14): the reviewer's verdict on each rule in force, for this artifact.
+    // Telling rules (spec 11.2): the reviewer's verdict on each rule in force, for this artifact.
     let mut changed = false;
     if let Some(tf) = telling {
         let rules = world.canon.tellings_in_force();
@@ -72,7 +72,7 @@ pub fn attest(
             tj.push(json!({"rule": rule, "verdict": verdict, "quote": quote, "assurance": "attested"}));
             let was = before.iter().find(|v| v.entry == n && v.artifact == artifact && &v.rule == rule);
             let was_broken = was.is_some_and(|v| v.verdict == "broken");
-            // A broken verdict stands until a steward or the owner records another (spec 14).
+            // A broken verdict stands until a steward or the owner records another (spec 11.2).
             let stands = was_broken && verdict != "broken" && !crate::telling::overrules(who);
             if let Some(w) = was.filter(|_| stands) {
                 s += &format!(
@@ -95,7 +95,7 @@ pub fn attest(
             + 1;
     store::write_atomic(&dir.join(format!("{k:03}.json")), store::to_json(&rec).as_bytes())?;
     if changed {
-        // A recorded verdict is an input to the statuses, so they are recomputed as replay would (spec 14).
+        // A recorded verdict is an input to the statuses, so they are recomputed as replay would (spec 11.2).
         let mut w = world.clone();
         w.canon.verdicts = st.telling_verdicts(w.canon.head())?;
         if w.canon.texts.is_empty() {

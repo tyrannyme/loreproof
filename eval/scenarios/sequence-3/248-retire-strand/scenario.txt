@@ -2,9 +2,9 @@ title: Retiring a strand
 submitter: agent:bex
 role: contributor
 category: merged
-tests: section 7: retiring a continuity is class C, parked for the owner
-tests: section 17 (as amended): "Retiring a strand does not remove its facts: a retired strand is closed to contributions and is no longer checked, but it remains what happened, and what was carried from it stands". 233 (Hale's road, carried from fled) and 244 (the sealed gate opener, carried from fled) stay active, and the road is still in after
-corrected: specification change after this build (system-spec commit d1136fc, 2026-12-01 18:27, after the row was written): the first version followed the authoring guide ("if it leaves the strand's view (retracted, quarantined, excluded, or the strand retired), the entry that carried it is quarantined in M"): 233 and 244 quarantined, as the build does. The guide still says so and now contradicts section 17
+tests: section 7.2: retiring a continuity is class C, parked for the owner
+tests: section 4.4 (as amended): "Retiring a strand does not remove its facts: a retired strand is closed to contributions and is no longer checked, but it remains what happened, and what was carried from it stands". 233 (Hale's road, carried from fled) and 244 (the sealed gate opener, carried from fled) stay active, and the road is still in after
+corrected: specification change after this build (system-spec commit d1136fc, 2026-12-01 18:27, after the row was written): the first version followed the authoring guide ("if it leaves the strand's view (retracted, quarantined, excluded, or the strand retired), the entry that carried it is quarantined in M"): 233 and 244 quarantined, as the build does. The guide still says so and now contradicts section 4.4
 known-difference: d
 depends: 233 244
 expect: pending-owner

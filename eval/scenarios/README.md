@@ -11,7 +11,7 @@ author does not read `gate/`, `kernel/` or `oracle/`.
 |---|---|---|---|---|
 | 1 | `NN-slug/` (or `NNx-slug/`) here | 82 | 85 (3 pairs run in both orders) | kernel 1.2 and the system specification of its time |
 | 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3 and the current system specification: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands (rows the specification changed carry a `corrected` line) |
-| 3 | `sequence-3/NNN-slug/` | 54 | 54 | kernel 1.5 and the system specification with sections 16 and 17: hypotheses, merged continuities, one thing under several names, dates relative to an unknown |
+| 3 | `sequence-3/NNN-slug/` | 54 | 54 | kernel 1.5 and the system specification with sections 6.4 and 4.4: hypotheses, merged continuities, one thing under several names, dates relative to an unknown |
 
 Each sequence applies its directories in numeric order. Sequences 2 and 3 start again from a genesis, not from
 the end of the sequence before, so that its expectations can be derived from genesis and the earlier scenarios
@@ -23,14 +23,14 @@ exclusions and a pre-empted mystery, and a difference there would otherwise make
 
 | Feature (specification) | Scenarios | Attempts to get something past the checker |
 |---|---|---|
-| Choices (system 5 item 5, kernel 3.5) | 101-117 (17) | 102, 104, 105, 107, 108, 110, 111, 112, 113, 115, 116, 117 |
-| Markings on unknowns (5 item 4, 7) | 120-133 (14) | 123, 125, 126, 127, 128, 133 |
-| Claim lines (6) | 140-149 (10) | 144, 147, 149 |
-| Proposals (13) | 150-158 (9) | 152, 153, 156, 157 |
-| Telling rules (14) | 159-168 (10) | 161, 162, 164 |
-| Provenance (15) | 170-176 (7) | 172 |
-| Continuities (4) | 180-188 (9) | 184, 187, 188 |
-| Read commands (5 item 3) | 190-192 (3) | 192 (the witness must not leak through counts) |
+| Choices (system 5.5 and 13.4, kernel 3.5) | 101-117 (17) | 102, 104, 105, 107, 108, 110, 111, 112, 113, 115, 116, 117 |
+| Markings on unknowns (5.3, 5.4, 7.2) | 120-133 (14) | 123, 125, 126, 127, 128, 133 |
+| Claim lines (6.2, 6.3) | 140-149 (10) | 144, 147, 149 |
+| Proposals (9) | 150-158 (9) | 152, 153, 156, 157 |
+| Telling rules (11) | 159-168 (10) | 161, 162, 164 |
+| Provenance (12) | 170-176 (7) | 172 |
+| Continuities (4.2, 4.3) | 180-188 (9) | 184, 187, 188 |
+| Read commands (13.3) | 190-192 (3) | 192 (the witness must not leak through counts) |
 
 Scenarios 114, 165-167, 190 and 192 submit nothing: they only run read commands or `attest`.
 
@@ -38,9 +38,9 @@ Scenarios 114, 165-167, 190 and 192 submit nothing: they only run read commands 
 
 | Feature (specification) | Scenarios | Attempts to get something past the checker, or to learn what is hidden |
 |---|---|---|
-| Hypotheses (system 16; 6, the `same` line and standing bullets) | 201-215 (15) | 204 (`mistaken` without a certificate), 211 (the stored witness of a sealed and an unknowable unknown, through `accounts` and `suppose`), 214 (three contributions acceptable only if a hypothesis were canon) |
-| Merged continuities (17; 3, 4, 7) | 230-248 (19) | 230 (created by an agent), 234 (carrying a fact the strand does not hold), 235 (carrying two strands' contradiction), 243 (asserting `merges`), 244 (carrying a sealed unknown without its marking), 246 (settling an unknowable unknown by carrying) |
-| One thing under several names (kernel 2.6; 7) | 260-269 (10) | 266 (renaming the place a constraint names), 267 (narrowing a sealed mystery by an identity), 268 (ruling out an unknowable candidate by an identity) |
+| Hypotheses (system 6.4; 6.2, the `same` lines, and 6.3, standing) | 201-215 (15) | 204 (`mistaken` without a certificate), 211 (the stored witness of a sealed and an unknowable unknown, through `accounts` and `suppose`), 214 (three contributions acceptable only if a hypothesis were canon) |
+| Merged continuities (4.4; 3, 4.2, 7.2) | 230-248 (19) | 230 (created by an agent), 234 (carrying a fact the strand does not hold), 235 (carrying two strands' contradiction), 243 (asserting `merges`), 244 (carrying a sealed unknown without its marking), 246 (settling an unknowable unknown by carrying) |
+| One thing under several names (kernel 2.6; 7.2) | 260-269 (10) | 266 (renaming the place a constraint names), 267 (narrowing a sealed mystery by an identity), 268 (ruling out an unknowable candidate by an identity) |
 | Dates relative to an unknown (kernel 2.3, offset terms) | 280-289 (10) | 284 (reading the moved witness), 285 (an expectation on others' eras), 287 (overflow), 288 (an offset on the sealed unknown) |
 
 Scenarios 210, 213, 239, 280 and 281 submit nothing. Each hypothesis test uses its own people, so that
@@ -85,7 +85,7 @@ step: submit FILE --as ID                     submit another file of this scenar
 ```
 
 A `--telling` file has one line per telling rule in force: `RULE: upheld`, `RULE: not applicable`
-or `RULE: broken "QUOTED SENTENCE"` (system specification, section 14).
+or `RULE: broken "QUOTED SENTENCE"` (system specification, section 11.2).
 
 Pairs (`kind: pair`) declare `a: FILE --as ID` and `b: FILE --as ID`; each `order: ab` or
 `order: ba` line forks the world as it is when the scenario is reached, and the steps after it
@@ -114,7 +114,7 @@ Expectation keys (any number per step):
 | `stale`, `quarantined`, `restored` | `@NN` or `@genesis`: the step's lists include that entry |
 | `entry-status` | `@NN STATUS` after the step |
 | `feasible` | `CONT ?u NAME...`: exact feasible set after the step |
-| `witness` | `CONT ?u OP VALUE` (`OP` one of `= <= >=`) for the stored witness after the step, read from the head entry's `verdict.json` (system-spec 5.3: no command may print it) |
+| `witness` | `CONT ?u OP VALUE` (`OP` one of `= <= >=`) for the stored witness after the step, read from the head entry's `verdict.json` (system-spec 13.1: no command may print it) |
 | `contains` | substring of the step's JSON output |
 | `lacks` | a substring that must not appear in the step's JSON output |
 | `attest` | `FACT covered\|uncovered\|conflicting` |

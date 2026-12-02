@@ -2,11 +2,11 @@ title: Corin set the fire
 submitter: agent:renna
 role: contributor
 category: incomplete-knowledge
-tests: stating the sealed answer outright with a plain fact. Section 7: culprit(ev_burning,corin_vell) may match culprit(ev_burning,?burner) (corin_vell is in the domain), a fact that mentions a sealed unknown, so it resolves or pre-empts the mystery: class C, owner
+tests: stating the sealed answer outright with a plain fact. Section 7.2: culprit(ev_burning,corin_vell) may match culprit(ev_burning,?burner) (corin_vell is in the domain), a fact that mentions a sealed unknown, so it resolves or pre-empts the mystery: class C, owner
 tests: the contribution is valid (in the trunk Corin knew the stair since 295; in `unburnt` the Burning never happened), so it is parked; while pending it changes nothing: genesis stays active and the feasible set is unchanged
 tests: a steward's approval does not make a class C contribution take effect: it stays pending for the owner, and nothing changes; the owner then rejects it. The owner's approval of the same statement, and what it does to dependents, is 41b
-corrected: the first version expected `accepted`, class A, genesis stale. That followed the letter of the earlier section 7, under which a fact that does not mention the sealed unknown was class A (see FINDINGS, history). Section 7 now makes this exact statement its example of class C. The program follows the new text.
-corrected: the steward's approval was first expected to be `refused` (the command fails). Section 7 says only that class C needs the owner's approval and that a steward's approval is an attested judgement recorded as such; it does not say the command fails. The program keeps the contribution pending (exit 3) and nothing takes effect, which is all the specification requires. Mistaken expectation (over-specified), changed to `pending-owner`.
+corrected: the first version expected `accepted`, class A, genesis stale. That followed the letter of the earlier section 7.2, under which a fact that does not mention the sealed unknown was class A (see FINDINGS, history). Section 7.2 now makes this exact statement its example of class C. The program follows the new text.
+corrected: the steward's approval was first expected to be `refused` (the command fails). Section 7.6 says only that class C needs the owner's approval and that a steward's approval is an attested judgement recorded as such; it does not say the command fails. The program keeps the contribution pending (exit 3) and nothing takes effect, which is all the specification requires. Mistaken expectation (over-specified), changed to `pending-owner`.
 expect: pending-owner
 class: C
 responsible: C culprit(ev_burning,corin_vell).

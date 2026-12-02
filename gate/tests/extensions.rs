@@ -1,6 +1,6 @@
-//! The extensions of the specification that need no kernel change: claim lines (system spec 6), proposals (13), telling
-//! rules (14), provenance (15), continuities as entities and retirement (4), reads without enumeration (5), and the
-//! authority each needs (7).
+//! The extensions of the specification that need no kernel change: claim lines (system spec 6.2), proposals (9), telling
+//! rules (11), provenance (12), continuities as entities and retirement (4.2, 4.3), reads without enumeration (13.3), and the
+//! authority each needs (7.2).
 mod common;
 use common::*;
 use serde_json::Value;
@@ -232,7 +232,7 @@ fn telling_rules_are_checked_mechanically_and_attested_by_reviewers() {
     assert!(lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:rhea"]).has("does not occur"));
     std::fs::write(&v, "no_bell_name: upheld\n").unwrap();
     assert!(lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:rhea"]).has("no verdict for"));
-    // Another reviewer's upheld does not clear a broken verdict; a steward's overruling verdict does (spec 14).
+    // Another reviewer's upheld does not clear a broken verdict; a steward's overruling verdict does (spec 11.2).
     std::fs::write(&v, "no_bell_name: not applicable\nno_judgement: upheld\n").unwrap();
     let o = lp(&["attest", &w, "3", "--artifact", "b.md", "--telling", v.to_str().unwrap(), "--as", "reviewer:ivo"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);

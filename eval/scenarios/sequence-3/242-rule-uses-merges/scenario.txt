@@ -2,7 +2,7 @@ title: A rule that uses merges(...)
 submitter: agent:bex
 role: contributor
 category: merged
-tests: section 17: "the system prelude declares pred merges(continuity, continuity), and M's view contains merges(M, Ei) for each strand, so a rule can refer to them". A new predicate with its rule is class B
+tests: section 4.2: "the system prelude declares pred merges(continuity, continuity), and M's view contains merges(M, Ei) for each strand, so a rule can refer to them". A new predicate with its rule is class B
 tests: after approval, merged_strand holds in after for its three strands, in coda for its two, and nowhere in the trunk
 depends: 231 241
 expect: pending-steward

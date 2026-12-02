@@ -1,6 +1,6 @@
-//! What canon leaves open (system spec 5, items 3 to 6), in one place: the kinds of open term (kernel 1.3: unknowns,
+//! What canon leaves open (system spec 5.2 to 5.5), in one place: the kinds of open term (kernel 1.3: unknowns,
 //! with at most one marking, and universal choices), and what each requires. The users are:
-//! - `authority` (spec 7): the class a declaration needs (`Marking::declaration`), which unknowns are protected, and
+//! - `authority` (spec 7.2): the class a declaration needs (`Marking::declaration`), which unknowns are protected, and
 //!   what settling one requires (`Marking::settling`);
 //! - `inspect::unknowns`: the marking's word;
 //! - the read commands (`bounds`, `query`, `claims`): every open term, unknown or choice, takes all its values, and
@@ -10,7 +10,7 @@ use crate::authority::Class;
 use loreproof_kernel::check::{Symbol, View};
 use loreproof_kernel::syntax::{Kind, Marking as KMarking, Stmt};
 
-/// What a `?name` is (spec 5, items 3 to 5): an unknown and why it is unknown, or a choice.
+/// What a `?name` is (spec 5.2, 5.3, 5.5): an unknown and why it is unknown, or a choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Marking {
     /// A value nobody recorded.
@@ -25,7 +25,7 @@ pub enum Marking {
     Choice,
 }
 
-/// What settling an unknown with a marking requires (spec 7).
+/// What settling an unknown with a marking requires (spec 7.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Settle {
     /// Nothing beyond what the statements need anyway.
@@ -71,12 +71,12 @@ impl Marking {
     pub fn is_choice(self) -> bool {
         self == Marking::Choice
     }
-    /// Whether a fact that mentions it needs more than class A (spec 7): sealed and unknowable unknowns. They are also
-    /// the deliberate mysteries whose candidates the gate tracks and tests exhaustively (spec 5, item 6; spec 8).
+    /// Whether a fact that mentions it needs more than class A (spec 7.2): sealed and unknowable unknowns. They are also
+    /// the deliberate mysteries whose candidates the gate tracks and tests exhaustively (spec 5.4; spec 8).
     pub fn protected(self) -> bool {
         matches!(self, Marking::Sealed | Marking::Unknowable)
     }
-    /// The class a declaration with this marking needs, and why (spec 7).
+    /// The class a declaration with this marking needs, and why (spec 7.2).
     pub fn declaration(self, u: &str) -> (Class, String) {
         match self {
             Marking::Unmarked => (Class::A, "unmarked unknown".into()),
@@ -84,7 +84,7 @@ impl Marking {
             m => (Class::B, format!("{} unknown {u}", m.word())),
         }
     }
-    /// What settling an unknown with this marking requires (spec 5, item 4; spec 7).
+    /// What settling an unknown with this marking requires (spec 5.4; spec 7.2).
     pub fn settling(self) -> Settle {
         match self {
             Marking::Unmarked | Marking::Choice => Settle::Free,

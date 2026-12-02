@@ -2,7 +2,7 @@ title: An almanac, accurate, of negations, disjunctions and conditionals
 submitter: agent:juno
 role: contributor
 category: claim-lines
-tests: standing over claim lines: `accurate` needs every line entailed; a `not` line entailed by refutation, an `or` line, an `if` line entailed through its conclusion, and an `if` line entailed vacuously, which section 6 counts as entailed ("only in that thin sense"): accepted
+tests: standing over claim lines: `accurate` needs every line entailed; a `not` line entailed by refutation, an `or` line, an `if` line entailed through its conclusion, and an `if` line entailed vacuously, which section 6.2 counts as entailed ("only in that thin sense"): accepted
 expect: accepted
 class: A
 claim: juno_almanac attended(oriel_morrow,ev_masque) if attended(anselm_crane,ev_masque) status=entailed vacuous=yes

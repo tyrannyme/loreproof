@@ -2,7 +2,7 @@ title: Anselm at the Vigil withdrawn
 submitter: agent:pip
 role: contributor
 category: proposals
-tests: withdrawal (section 13): the proposal's author supersedes it (own entry, nothing depends on it: class A); it leaves the list of open proposals, and 111's proposal stays there
+tests: withdrawal (section 9): the proposal's author supersedes it (own entry, nothing depends on it: class A); it leaves the list of open proposals, and 111's proposal stays there
 depends: 151 111
 expect: accepted
 class: A

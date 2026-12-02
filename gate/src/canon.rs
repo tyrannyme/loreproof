@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
 
-/// The system prelude (spec 4, 17), in canonical form: claim sets, when they are held, continuities, and which
+/// The system prelude (spec 4.2), in canonical form: claim sets, when they are held, continuities, and which
 /// continuities a merged continuity merges.
 pub const PRELUDE: [&str; 8] = [
     "sort claimset.",
@@ -20,7 +20,7 @@ pub const PRELUDE: [&str; 8] = [
     "pred merges(continuity,continuity).",
 ];
 
-/// Predicates whose facts belong to the system: each view states its own (spec 4, 17).
+/// Predicates whose facts belong to the system: each view states its own (spec 4.2).
 pub const SYSTEM_FACTS: [&str; 2] = ["in_continuity", "merges"];
 
 /// Messages of the prelude's constraints.
@@ -35,7 +35,7 @@ pub enum Status {
     Stale,
     Quarantined,
     Superseded,
-    /// Every piece of its content is in a retired continuity (spec 4).
+    /// Every piece of its content is in a retired continuity (spec 4.3).
     Retired,
 }
 
@@ -49,7 +49,7 @@ impl Status {
             Status::Retired => "retired",
         }
     }
-    /// Whether the contribution's statements are in views (spec 4).
+    /// Whether the contribution's statements are in views (spec 4.1).
     pub fn in_view(self) -> bool {
         matches!(self, Status::Active | Status::Stale)
     }
@@ -61,13 +61,13 @@ pub struct CStmt {
     pub cont: String,
     pub src: Src,
     pub retracted: Option<u32>,
-    /// The entry whose proposal this statement was adopted from (spec 13).
+    /// The entry whose proposal this statement was adopted from (spec 9).
     pub adopted_from: Option<u32>,
-    /// For a fact carried into a merged continuity, the strand it was carried from (spec 17).
+    /// For a fact carried into a merged continuity, the strand it was carried from (spec 4.4).
     pub carried: Option<String>,
 }
 
-/// A proposed statement (spec 13): on record, never in a view.
+/// A proposed statement (spec 9): on record, never in a view.
 #[derive(Clone, Debug)]
 pub struct Proposal {
     pub owner: u32,
@@ -79,7 +79,7 @@ pub struct Proposal {
     pub retract: bool,
 }
 
-/// A telling rule (spec 14).
+/// A telling rule (spec 11.1).
 #[derive(Clone, Debug)]
 pub struct Telling {
     pub owner: u32,
@@ -89,7 +89,7 @@ pub struct Telling {
     pub line: usize,
 }
 
-/// A reviewer's recorded verdict on one telling rule for one artifact (spec 14, `attested`).
+/// A reviewer's recorded verdict on one telling rule for one artifact (spec 11.2, `attested`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TellingVerdict {
     pub entry: u32,
@@ -128,7 +128,7 @@ pub struct Exp {
 }
 
 impl Exp {
-    /// The constraint name the expectation compiles to (spec 4).
+    /// The constraint name the expectation compiles to (spec 4.1).
     pub fn name(&self) -> String {
         format!("expect_{}_{}", self.owner, self.index)
     }
@@ -154,7 +154,7 @@ pub struct Entry {
     pub contrib: Contribution,
     pub author: String,
     pub status: Status,
-    /// When its content was decided: its `date:`, else the date it was accepted; empty when not recorded (spec 15).
+    /// When its content was decided: its `date:`, else the date it was accepted; empty when not recorded (spec 12).
     pub date: String,
 }
 
@@ -163,9 +163,9 @@ pub struct Cont {
     pub name: String,
     pub parent: Option<String>,
     pub owner: u32,
-    /// The entry that retired it (spec 4).
+    /// The entry that retired it (spec 4.3).
     pub retired: Option<u32>,
-    /// For a merged continuity, the continuities it merges (its strands, spec 17); empty otherwise.
+    /// For a merged continuity, the continuities it merges (its strands, spec 4.4); empty otherwise.
     pub merges: Vec<String>,
 }
 
@@ -191,7 +191,7 @@ pub struct Canon {
     pub proofs: Vec<ProofFile>,
     pub proposals: Vec<Proposal>,
     pub tellings: Vec<Telling>,
-    /// Artifact texts by entry (path, text), loaded when telling rules need them (spec 14).
+    /// Artifact texts by entry (path, text), loaded when telling rules need them (spec 11.1).
     pub texts: BTreeMap<u32, Vec<(String, String)>>,
     /// Reviewers' verdicts on telling rules, in the order they were recorded.
     pub verdicts: Vec<TellingVerdict>,
@@ -231,7 +231,7 @@ pub struct Built {
     /// Each representative with its other names, in bytewise order (`View::aliases`).
     pub aka: BTreeMap<String, Vec<String>>,
     /// Each representative whose class was first declared under another name, with that name: what output shows
-    /// (spec 12: an entity is shown under the name it was first declared with, followed by its other names).
+    /// (spec 13.2: an entity is shown under the name it was first declared with, followed by its other names).
     pub display: HashMap<String, String>,
     /// What each statement added with `add_text` is, by its index there (a claim line supposed true, say); empty: "the
     /// fact being tested".
@@ -341,7 +341,7 @@ impl Built {
             format!("{name} (also known as {})", all.join(", "))
         }
     }
-    /// The name an entity is shown under: the one its class was first declared with (spec 12).
+    /// The name an entity is shown under: the one its class was first declared with (spec 13.2).
     pub fn shown_name<'a>(&'a self, name: &'a str) -> &'a str {
         let r = self.rep(name);
         self.display.get(r).map_or(r, String::as_str)
@@ -464,7 +464,7 @@ impl Canon {
         }
         by.into_values().collect()
     }
-    /// Who decided a statement and when (spec 15): its `@by`, else its entry's author and date. For an adopted
+    /// Who decided a statement and when (spec 12): its `@by`, else its entry's author and date. For an adopted
     /// statement, the proposal's entry. Returns (name, date, note).
     pub fn decided(&self, owner: u32, src: &Src, adopted_from: Option<u32>) -> (String, String, String) {
         if let Some(Attr { name, date, note, .. }) = &src.by {
@@ -524,7 +524,7 @@ impl Canon {
     }
 
     /// Statements in a continuity's view; with `as_retired`, also those of entries retired with their continuity: the
-    /// view a retired continuity had, which is what happened there (spec 17).
+    /// view a retired continuity had, which is what happened there (spec 4.4).
     fn stmts_of(&self, cont: &str, as_retired: bool) -> Vec<usize> {
         let chain = self.chain(cont);
         let ex = self.exclusions(&chain);
@@ -550,12 +550,12 @@ impl Canon {
             b.add("system", Stmt::Entity(n.clone(), "claimset".into()), Origin::Claim(i));
             b.add("system", Stmt::Fact(Atom { pred: "claimset".into(), args: vec![Term::Ent(n.clone())] }), Origin::Claim(i));
         }
-        // Every continuity is an entity; the view of `cont` says it is in `cont` and in each ancestor (spec 4).
+        // Every continuity is an entity; the view of `cont` says it is in `cont` and in each ancestor (spec 4.2).
         for c in &self.conts {
             b.add("system", Stmt::Entity(c.name.clone(), "continuity".into()), Origin::System);
         }
         for c in self.chain(cont) {
-            // A merged continuity's view, and those below it, say which continuities it merges (spec 17).
+            // A merged continuity's view, and those below it, say which continuities it merges (spec 4.2).
             for e in self.cont(&c).map(|x| x.merges.clone()).unwrap_or_default() {
                 let args = vec![Term::Ent(c.clone()), Term::Ent(e)];
                 b.add("system", Stmt::Fact(Atom { pred: "merges".into(), args }), Origin::System);
@@ -603,7 +603,7 @@ impl Canon {
 
     /// The contribution with each `@adopts N` also given as `@in` sections holding entry `N`'s open proposed
     /// statements, and `@retract` sections holding its proposed removals (at the line of the `@adopts`): what
-    /// classification and the pipeline count as its own (spec 13).
+    /// classification and the pipeline count as its own (spec 9).
     pub fn expand_adoptions(&self, c: &Contribution) -> Contribution {
         let mut x = c.clone();
         for s in &c.sections {
@@ -668,7 +668,7 @@ impl Canon {
                 }
             }
         }
-        // Retirements next, so that nothing in this contribution can add to what it retires (spec 4).
+        // Retirements next, so that nothing in this contribution can add to what it retires (spec 4.3).
         let mut retiring = false;
         for s in &c.sections {
             if let Section::Retire { cont, line } = s {
@@ -851,7 +851,7 @@ impl Canon {
                             continue;
                         }
                         if p.retract {
-                            // A proposed removal is a retraction once adopted: a revision (spec 9, 13).
+                            // A proposed removal is a retraction once adopted: a revision (spec 10.1, 9).
                             let mut hit = false;
                             for st in self
                                 .stmts
@@ -942,7 +942,7 @@ impl Canon {
                 probs.push(problem(e.src.line, format!("{} is not in an ancestor of {}, so it cannot be excluded", e.src.text, e.cont)));
             }
         }
-        // Entries whose every piece of content is now in a retired continuity are retired with it (spec 4).
+        // Entries whose every piece of content is now in a retired continuity are retired with it (spec 4.3).
         if retiring {
             for o in 1..n {
                 if matches!(self.status(o), Status::Active | Status::Stale) && self.all_retired(o) {
@@ -957,7 +957,7 @@ impl Canon {
         }
     }
 
-    /// Why `@continuity name from parent merges ...` cannot create a merged continuity (spec 17), if it cannot. The
+    /// Why `@continuity name from parent merges ...` cannot create a merged continuity (spec 4.4), if it cannot. The
     /// strands must exist, be live and distinct, at least two, and each be the base or below it. Every continuity a
     /// merged one refers to exists before it and names are never reused, so the graph of parents and strands has no
     /// cycle: no continuity can merge itself, its descendants or a continuity created after it.
@@ -995,12 +995,12 @@ impl Canon {
     }
 
     /// The statements of strand `e`'s view (indices into `stmts`). A retired strand keeps its facts: it is closed to
-    /// contributions and no longer checked, but it remains what happened (spec 17).
+    /// contributions and no longer checked, but it remains what happened (spec 4.4).
     fn strand_stmts(&self, e: &str) -> Vec<usize> {
         self.stmts_of(e, self.retired(e))
     }
 
-    /// The carried facts that are no longer the strand's (spec 17), with why: each statement index into `stmts` of a
+    /// The carried facts that are no longer the strand's (spec 4.4), with why: each statement index into `stmts` of a
     /// live carried fact (not retracted, of an entry in view, in a continuity that is not retired) that has left its
     /// strand's view, or that would no longer mean in the merged continuity what it means in the strand: an unknown it
     /// mentions is declared differently there (the marking included, so that no carried fact sheds a marking's

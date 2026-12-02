@@ -10,11 +10,11 @@ pub struct Src {
     pub stmt: Stmt,
     pub text: String,
     pub line: usize,
-    /// The `@by` attribution in force at this statement (spec 15), if any.
+    /// The `@by` attribution in force at this statement (spec 12), if any.
     pub by: Option<Attr>,
 }
 
-/// An attribution, `@by NAME on DATE note` (spec 15): who decided the statements that follow it, and when.
+/// An attribution, `@by NAME on DATE note` (spec 12): who decided the statements that follow it, and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attr {
     pub name: String,
@@ -24,7 +24,7 @@ pub struct Attr {
     pub line: usize,
 }
 
-/// One claim line (spec 6): a fact, a negative belief, a disjunction, or a conditional (material implication).
+/// One claim line (spec 6.2): a fact, a negative belief, a disjunction, or a conditional (material implication).
 #[derive(Clone, Debug)]
 pub enum Claim {
     Atom(Atom),
@@ -32,9 +32,9 @@ pub enum Claim {
     Or(Vec<Atom>),
     /// Conclusion, and conditions `(negated, atom)`.
     If(Atom, Vec<(bool, Atom)>),
-    /// `same e1 = e2.`: the source takes two names for one being (spec 6, identity lines).
+    /// `same e1 = e2.`: the source takes two names for one being (spec 6.2).
     Same(String, String),
-    /// `not same e1 = e2.`: the source denies that two names are one being (spec 6, identity lines).
+    /// `not same e1 = e2.`: the source denies that two names are one being (spec 6.2).
     NotSame(String, String),
 }
 
@@ -47,7 +47,7 @@ pub struct ClaimLine {
     pub by: Option<Attr>,
 }
 
-/// A claim set's declared standing (spec 6).
+/// A claim set's declared standing (spec 6.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum Standing {
@@ -92,44 +92,44 @@ pub enum Section {
         excludes: Vec<Src>,
         line: usize,
     },
-    /// `@proposed C`: statements offered for `C`, not canon (spec 13).
+    /// `@proposed C`: statements offered for `C`, not canon (spec 9).
     Proposed {
         cont: String,
         stmts: Vec<Src>,
         line: usize,
     },
     /// `@proposed-retract C`: statements of `C` that adopting the proposal would retract; nothing is retracted until
-    /// then (spec 3, 13).
+    /// then (spec 3, 9).
     ProposedRetract {
         cont: String,
         stmts: Vec<Src>,
         line: usize,
     },
-    /// `@adopts N`: entry `N`'s proposed statements become canon as this contribution's own (spec 13).
+    /// `@adopts N`: entry `N`'s proposed statements become canon as this contribution's own (spec 9).
     Adopts {
         entry: u32,
         line: usize,
     },
-    /// `@telling NAME`: a rule about how the world is told (spec 14).
+    /// `@telling NAME`: a rule about how the world is told (spec 11.1).
     Telling {
         name: String,
         text: String,
         forbid: Vec<String>,
         line: usize,
     },
-    /// `@retire C`: retires `C` and its descendants (spec 4).
+    /// `@retire C`: retires `C` and its descendants (spec 4.3).
     Retire {
         cont: String,
         line: usize,
     },
-    /// `@continuity C from P`, or `@continuity M from B merges E1, E2, ...` with the strands it merges (spec 17).
+    /// `@continuity C from P`, or `@continuity M from B merges E1, E2, ...` with the strands it merges (spec 4.4).
     Continuity {
         name: String,
         parent: String,
         merges: Vec<String>,
         line: usize,
     },
-    /// `@carry E` after an `@in M` section: facts of strand `E`'s view that hold in the merged continuity `M` (spec 17).
+    /// `@carry E` after an `@in M` section: facts of strand `E`'s view that hold in the merged continuity `M` (spec 4.4).
     Carry {
         cont: String,
         strand: String,
@@ -183,7 +183,7 @@ pub struct Contribution {
     pub author: String,
     pub base: u32,
     pub summary: String,
-    /// `date:` (`YYYY-MM-DD`), when the content was decided, if not when it was submitted (spec 15); empty if absent.
+    /// `date:` (`YYYY-MM-DD`), when the content was decided, if not when it was submitted (spec 12); empty if absent.
     pub date: String,
     pub sections: Vec<Section>,
     /// `%!` messages by constraint name.
@@ -347,7 +347,7 @@ fn claim_lit(file: &str, line: usize, text: &str) -> Result<(bool, Atom), Malfor
     Ok((neg, a))
 }
 
-/// A claim line: `atom.`, `not atom.`, `atom or atom.`, `atom if atom, not atom.` (spec 6).
+/// A claim line: `atom.`, `not atom.`, `atom or atom.`, `atom if atom, not atom.` (spec 6.2).
 fn claim_line(file: &str, line: usize, text: &str) -> Result<Claim, Malformed> {
     let pos = |t: &str| -> Result<Atom, Malformed> {
         match claim_lit(file, line, t)? {

@@ -3,7 +3,7 @@ submitter: agent:tobi
 role: contributor
 category: reads
 tests: an unknown whose domain is very wide ([-1000000000, 1000000000]); class A, accepted
-tests: section 5 item 3: whether an answer holds for every completion "is decided without enumerating values, so the size of a domain never matters": reads answer normally. The base fact is shown with its unknown; a ground query that holds for one value only is left out and counted, hanging on ?t_far; `unknowns` lists it
+tests: section 13.3: whether an answer holds for every completion "is decided without enumerating values, so the size of a domain never matters": reads answer normally. The base fact is shown with its unknown; a ground query that holds for one value only is left out and counted, hanging on ?t_far; `unknowns` lists it
 expect: accepted
 class: A
 step: run query 'happened(ev_far_omen, P, T)'

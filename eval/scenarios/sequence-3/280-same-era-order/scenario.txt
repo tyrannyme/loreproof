@@ -3,7 +3,7 @@ role: reader
 category: offsets
 tests: kernel 2.3 offset terms: the census is in year 3 of the Lamp Reckoning (?lamp_era + 3) and the Lamp Fair in year 12 (?lamp_era + 12). The guard ?lamp_era + 3 < ?lamp_era + 12 is certain whatever the start (kernel 4.3, the unknown cancels), so earlier(ev_lamp_census, ev_lamp_fair) is shown, `proved`, with no before fact in canon
 tests: the reverse order holds for no start and is not shown
-corrected: the first version also required the reverse order (true for no start) to be left out of the count (left-out 0). Section 5 item 3 excludes such an answer only for choices ("does not mention one that holds under none"); for unknowns it says only that an answer not shown is counted, and deciding that one holds in no completion needs reasoning the gate is not required to do. The build counts it (1, hanging on ?lamp_era); the row no longer asserts the count
+corrected: the first version also required the reverse order (true for no start) to be left out of the count (left-out 0). Section 13.3 excludes such an answer only for choices ("does not mention one that holds under none"); for unknowns it says only that an answer not shown is counted, and deciding that one holds in no completion needs reasoning the gate is not required to do. The build counts it (1, hanging on ?lamp_era); the row no longer asserts the count
 step: run query 'earlier(ev_lamp_census, ev_lamp_fair)'
 exit: 0
 answers: 1

@@ -2,7 +2,7 @@ title: Adopting Anselm at the Vigil
 submitter: agent:juno
 role: contributor
 category: proposals
-tests: adopting a proposal that conflicts: the adopted statements are counted as the contribution's own and verified (section 13), so dead_actor(anselm_crane,412) rejects it at submission
+tests: adopting a proposal that conflicts: the adopted statements are counted as the contribution's own and verified (section 9), so dead_actor(anselm_crane,412) rejects it at submission
 depends: 151
 expect: rejected
 constraint: dead_actor

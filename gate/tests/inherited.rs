@@ -1,4 +1,4 @@
-//! A marking follows its unknown into every continuity that inherits it (system spec 4; spec 5, item 4; spec 7):
+//! A marking follows its unknown into every continuity that inherits it (system spec 4.1; spec 5.3; spec 7.2):
 //! a `sealed` unknown is settled only by the owner and an `unknowable` one by nobody, in a branch created by the same
 //! contribution as in one created earlier. Each route to settling is tried: a fact that may match one that mentions
 //! the unknown, excluding such a fact (as good as retracting it), retracting one held in the branch, narrowing, an

@@ -2,9 +2,9 @@ title: The long dream
 submitter: agent:oskar
 role: contributor
 category: choices
-tests: kernel 3.5: more than 1,000,000 choice assignments (two choices of 1001 and 1000 values, a product of 1,001,000, times the 20 assignments already in canon) ends the check with `resource` before evaluating anything; system-spec 5 step 4: rejected as too expensive to check
+tests: kernel 3.5: more than 1,000,000 choice assignments (two choices of 1001 and 1000 values, a product of 1,001,000, times the 20 assignments already in canon) ends the check with `resource` before evaluating anything; system-spec 5.6 step 4: rejected as too expensive to check
 tests: attempt to get something past the checker: a domain too large to enumerate must not be accepted unchecked or by sampling
-corrected: the first version required the words "too expensive". The program rejects it before evaluating anything, with no violation, saying there are "too many choice assignments to check" and naming the kernel's limit of 1000000; that is the rejection section 5 step 4 asks for, in other words. Mistaken expectation (over-specified wording, the same mistake 73 records)
+corrected: the first version required the words "too expensive". The program rejects it before evaluating anything, with no violation, saying there are "too many choice assignments to check" and naming the kernel's limit of 1000000; that is the rejection section 5.6 step 4 asks for, in other words. Mistaken expectation (over-specified wording, the same mistake 73 records)
 expect: rejected
 violations: 0
 problem: 1000000

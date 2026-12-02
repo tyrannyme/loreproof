@@ -2,6 +2,6 @@ title: A rumour that ends before it begins
 submitter: agent:tobi
 role: contributor
 category: claim-lines
-tests: section 4: the prelude constrains claim_from not to be after claim_until; held from 409 until 405 is a world violation: rejected
+tests: section 4.2: the prelude constrains claim_from not to be after claim_until; held from 409 until 405 is a world violation: rejected
 expect: rejected
 violations: >=1

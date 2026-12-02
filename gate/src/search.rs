@@ -1,4 +1,4 @@
-//! Witness search (system spec 5): deterministic, bounded, and untrusted; only the kernel check of the result counts.
+//! Witness search (system spec 5.6): deterministic, bounded, and untrusted; only the kernel check of the result counts.
 //! Numeric unknowns are solved as difference constraints (Bellman-Ford) from the domains, the `before` facts and
 //! learned constraints; entity unknowns are tried candidate by candidate. A witness-dependent violation names what
 //! to vary (`Just::responsible`): its guards over unknowns are negated and learned, entity unknowns try their other

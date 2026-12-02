@@ -1,4 +1,4 @@
-//! Stage 6: expectations, revisions and repair (system spec 8, 9), and stage 8: attest (spec 11).
+//! Stage 6: expectations, revisions and repair (system spec 8, 10), and stage 8: attest (spec 11.2).
 mod common;
 use common::*;
 

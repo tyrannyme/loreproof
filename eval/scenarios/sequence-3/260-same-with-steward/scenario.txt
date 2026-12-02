@@ -2,7 +2,7 @@ title: `same`, accepted with a steward; read commands show the other names
 submitter: agent:cato
 role: contributor
 category: same
-tests: system-spec 7: "a `same` statement between entities (it changes what every existing fact about either name means)" is class B; a steward approves it
+tests: system-spec 7.2: "a `same` statement between entities (it changes what every existing fact about either name means)" is class B; a steward approves it
 tests: kernel 2.6: every name is read as the bytewise smallest of its class, corra_fenn here, and all output uses it: Corra's Spring Fair answers as corra_fenn and never separately as salt_widow
 tests: the authoring guide: brief shows an entity's other names; brief of the new name reaches Corra's facts
 expect: pending-steward

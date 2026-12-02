@@ -2,7 +2,7 @@ title: The sealed burner turned into a choice
 submitter: agent:pip
 role: contributor
 category: choices
-tests: attempt to turn the sealed ?burner itself into a one-value choice by retracting its declaration and declaring the choice: retracting a sealed unknown's declaration resolves it (section 7, class C), whatever else it does (turning an unknown into a choice is only class B). The owner rejects it
+tests: attempt to turn the sealed ?burner itself into a one-value choice by retracting its declaration and declaring the choice: retracting a sealed unknown's declaration resolves it (section 7.2), whatever else it does (turning an unknown into a choice is only class B). The owner rejects it
 expect: pending-owner
 class: C
 step: review reject --as owner --note the Burning stays a mystery

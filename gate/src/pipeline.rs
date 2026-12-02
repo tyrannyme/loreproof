@@ -1,4 +1,4 @@
-//! The verification pipeline (system spec 4 to 9): applies a contribution to a copy of the canon, finds a
+//! The verification pipeline (system spec 4 to 10): applies a contribution to a copy of the canon, finds a
 //! witness for every continuity, runs the revision loop, and evaluates expectations, proofs, claim sets and
 //! sealed unknowns. Every accept decision rests on kernel checks and kernel-verified proofs; in replay mode the
 //! recorded witnesses are checked instead of searched for.
@@ -45,12 +45,12 @@ pub struct Derived {
     pub claims: Vec<ClaimReport>,
     /// Why each stale entry is stale.
     pub reasons: Vec<EntryReasons>,
-    /// Every open proposal's computed status (spec 13).
+    /// Every open proposal's computed status (spec 9).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals: Vec<ProposalState>,
 }
 
-/// Whether adopting a proposal now would be accepted (spec 13): `adoptable`, or `conflicts` with what it would cause.
+/// Whether adopting a proposal now would be accepted (spec 9): `adoptable`, or `conflicts` with what it would cause.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProposalState {
     pub entry: u32,
@@ -59,7 +59,7 @@ pub struct ProposalState {
     pub conflicts: Vec<String>,
 }
 
-/// The mechanical telling check of a contribution's artifacts (spec 14): `checked`, and it says only that the text
+/// The mechanical telling check of a contribution's artifacts (spec 11.1): `checked`, and it says only that the text
 /// does not contain the rule's forbidden phrases.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TellingRec {
@@ -107,12 +107,12 @@ pub struct ContRec {
     pub parent: Option<String>,
     /// Evidence that a completion exists; not canon.
     pub witness: BTreeMap<String, String>,
-    /// In a view with an `unreachable` statement: the reachable choice combinations out of all, "N of M" (spec 5, item 5).
+    /// In a view with an `unreachable` statement: the reachable choice combinations out of all, "N of M" (spec 5.5).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reachable: Option<String>,
 }
 
-/// How many choice combinations of a continuity are reachable, out of how many (spec 5, item 5): stated by every
+/// How many choice combinations of a continuity are reachable, out of how many (spec 5.5): stated by every
 /// verdict on a world with an `unreachable` statement.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Combinations {
@@ -149,7 +149,7 @@ impl Narrowing {
             &self.marking
         }
     }
-    /// The class it needs (spec 5, item 4; spec 7). Narrowing a sealed unknown to two or more feasible candidates
+    /// The class it needs (spec 5.4; spec 7.2). Narrowing a sealed unknown to two or more feasible candidates
     /// needs a steward, and to a single one settles it, which needs the owner; narrowing an undecided unknown is
     /// recorded only when it leaves one candidate, which settles it (a steward). Narrowing an unknowable unknown is
     /// rejected at every class (`Narrowing::forbidden`); its reason is class C, like any settling of one.
@@ -171,7 +171,7 @@ impl Narrowing {
         };
         Reason { class, line: 0, statement: format!("narrows {} {} in {}", self.marking(), self.unknown, self.continuity), reason }
     }
-    /// The rejection of narrowing an unknowable unknown (spec 5, item 4), which names the way out; `None` otherwise.
+    /// The rejection of narrowing an unknowable unknown (spec 5.4), which names the way out; `None` otherwise.
     pub fn forbidden(&self) -> Option<String> {
         (self.marking() == "unknowable").then(|| {
             let gone: Vec<&str> = self.before.iter().filter(|b| !self.after.contains(b)).map(String::as_str).collect();
@@ -312,9 +312,9 @@ pub struct Input<'a> {
     pub artifacts: Vec<ArtifactRec>,
     /// In replay, the recorded verdict: its witnesses are checked and its quarantines applied.
     pub replay: Option<&'a Verdict>,
-    /// The date of acceptance (`YYYY-MM-DD`), the default date of its statements (spec 15).
+    /// The date of acceptance (`YYYY-MM-DD`), the default date of its statements (spec 12).
     pub date: &'a str,
-    /// The texts of its artifacts (path, text), for the telling rules (spec 14).
+    /// The texts of its artifacts (path, text), for the telling rules (spec 11.1).
     pub texts: Vec<(String, String)>,
 }
 
@@ -337,7 +337,7 @@ pub struct ContEval {
 /// The witness a revision's search ended on in one continuity, and the negative cycle it found, if any.
 type Ended = (BTreeMap<String, String>, Option<Vec<String>>);
 
-/// A continuity's witness, and the kernel's universal check under it (spec 5, "Witness search"): the check the search
+/// A continuity's witness, and the kernel's universal check under it (spec 5.6): the check the search
 /// ended on, so that it is made once.
 pub struct Searched<'v> {
     pub witness: BTreeMap<String, String>,
@@ -379,7 +379,7 @@ pub fn kernel_message(canon: &Canon, built: &Built, e: &Error, me: u32) -> Strin
 }
 
 /// A kernel error of a check of `view` in contribution terms; for a view in which no choice combination is reachable
-/// (the kernel's `unreachable`), with how many combinations there are (spec 5, item 5).
+/// (the kernel's `unreachable`), with how many combinations there are (spec 5.5).
 pub fn view_message(canon: &Canon, built: &Built, view: &View, e: &Error, me: u32) -> String {
     if e.code == "unreachable" {
         return format!(
@@ -482,7 +482,7 @@ fn search_all<'v>(
                 .unwrap_or_default(),
         };
         start.extend(c.witness_for(&ev.name));
-        // A merged continuity's unknowns that it has no value for yet start from the values its strands have (spec 17).
+        // A merged continuity's unknowns that it has no value for yet start from the values its strands have (spec 4.4).
         for e in canon.cont(&ev.name).map(|x| x.merges.clone()).unwrap_or_default() {
             let w = evals.iter().position(|x| x.name == e).and_then(|k| out.get(k)).map(|s| &s.witness).or(canon.witness.get(&e));
             for (u, v) in w.into_iter().flatten() {
@@ -495,10 +495,10 @@ fn search_all<'v>(
     Ok(out)
 }
 
-/// Every violation that counts (`hard`) in one continuity, diagnosed (spec 10). In a view with choices and at most
+/// Every violation that counts (`hard`) in one continuity, diagnosed (spec 13.5). In a view with choices and at most
 /// `just::EXACT` combinations, every reachable combination is evaluated: each violation is reported with the
 /// combinations it occurs under, every reachable one or the list, including violations that only combinations after
-/// the kernel's first violating one have (spec 5, item 5). Above that number, the kernel's `choice_dependent` flag
+/// the kernel's first violating one have (spec 13.4). Above that number, the kernel's `choice_dependent` flag
 /// decides and the report says that it is approximate. Returns the diagnoses and, when they were counted, the
 /// reachable combinations out of all.
 fn violations_of(
@@ -532,7 +532,7 @@ fn violations_of(
     // unknowns its justification there hangs on (none when it holds as written for every completion).
     // How the violation is justified under each combination it occurs under: its root as written, whether the kernel's
     // flag says the row holds under every witness, whether it holds as written for every completion, and what it
-    // hangs on. A violation said not to hang on the witness must not under any of them (spec 5, item 5).
+    // hangs on. A violation said not to hang on the witness must not under any of them (spec 13.4).
     type Seen = (String, bool, bool, Vec<String>);
     let mut seen: BTreeMap<String, Vec<Seen>> = BTreeMap::new();
     let counts = just::each(view, &s.witness, &mut |a, m, reachable| {
@@ -637,8 +637,8 @@ fn rejected(head: u32, class: Class, reasons: Vec<Reason>) -> Outcome {
     }
 }
 
-/// Verifies a contribution against the world (spec 4 to 9).
-/// Undoes the revision loop's last quarantine (spec 9): restores every status and the list of quarantined entries as
+/// Verifies a contribution against the world (spec 4 to 10).
+/// Undoes the revision loop's last quarantine (spec 10.1): restores every status and the list of quarantined entries as
 /// they were before it, and keeps that entry, which the contribution's own statements need.
 fn undo_quarantine(u: (u32, Vec<Status>, usize), cand: &mut Canon, quarantined: &mut Vec<Affected>, kept: &mut BTreeSet<u32>) {
     let (q, statuses, n) = u;
@@ -653,12 +653,12 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let head = world.canon.head();
     let me = head + 1;
     let c = input.contrib;
-    // With adopted statements as its own (spec 13).
+    // With adopted statements as its own (spec 9).
     let cx = &world.canon.expand_adoptions(c);
     let mut cand = world.canon.clone();
     let pre_reasons = authority::classify(&world.canon, c, me, input.author, false);
     let mut out = rejected(head, authority::class_of(&pre_reasons), pre_reasons);
-    // A removal meant as a proposal but written as `@retract` is a real one (spec 3, 13): say so where it is easy to miss.
+    // A removal meant as a proposal but written as `@retract` is a real one (spec 3, 9): say so where it is easy to miss.
     let proposes = c.sections.iter().any(|s| matches!(s, Section::Proposed { .. } | Section::ProposedRetract { .. }));
     for s in c.sections.iter().filter(|_| proposes) {
         if let Section::Retract { cont, line, .. } = s {
@@ -675,7 +675,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     cand.entries[me as usize - 1].date = if c.date.is_empty() { input.date.to_string() } else { c.date.clone() };
     // For each continuity, the one whose view it had before this contribution (itself, or for a continuity this
     // contribution creates, the nearest existing ancestor), and every unknown's marking in that view: what the
-    // contribution changes from (spec 5, item 4). A marking follows its unknown into every continuity that inherits it.
+    // contribution changes from (spec 5.3, 5.4). A marking follows its unknown into every continuity that inherits it.
     let bases: BTreeMap<String, String> = cand
         .cont_names()
         .into_iter()
@@ -688,9 +688,9 @@ pub fn run(world: &World, input: Input) -> Outcome {
     if !input.texts.is_empty() {
         cand.texts.insert(me, input.texts.clone());
     }
-    // Spec 15: an author may attribute statements only to themselves; the owner may attribute to anyone.
+    // Spec 12: an author may attribute statements only to themselves; the owner may attribute to anyone.
     out.problems.extend(crate::history::misattributions(c, input.author));
-    // Spec 5, item 4: settling an unknowable unknown is rejected at every class. In replay it is listed, not enforced.
+    // Spec 5.4: settling an unknowable unknown is rejected at every class. In replay it is listed, not enforced.
     let forbidden = authority::forbidden(&world.canon, c, me, input.author);
     if input.replay.is_some() {
         out.replay_diff.extend(forbidden.iter().map(|f| format!("the current rules would reject it: line {}: {}", f.0, f.1)));
@@ -751,7 +751,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         }
     }
     // A revision retracts or supersedes earlier content, or adds rules or constraints at class C, where with the
-    // owner's approval the new rules win (spec 7, 9); only a revision may quarantine others.
+    // owner's approval the new rules win (spec 7.5, 10.1); only a revision may quarantine others.
     let adds_rules = cx
         .sections
         .iter()
@@ -772,9 +772,9 @@ pub fn run(world: &World, input: Input) -> Outcome {
     for q in quarantined.iter().filter(|q| q.entry < me) {
         cand.entries[q.entry as usize - 1].status = Status::Quarantined;
     }
-    // The revision loop (spec 9): repeat until every continuity has a witness without world violations. A revision
+    // The revision loop (spec 10.1): repeat until every continuity has a witness without world violations. A revision
     // searches inside the loop; the witnesses it ends on are checked once more below. Anything else searches once,
-    // below, and keeps the check its search ended on (spec 5: one universal check per continuity is the norm).
+    // below, and keeps the check its search ended on (spec 5.6: one universal check per continuity is the norm).
     let mut ended: Option<Vec<Ended>> = None;
     // Entries the revision cannot quarantine because its own statements use their declarations, and the state before
     // the last quarantine the loop chose (the entry, every status, how many were quarantined), until the views load
@@ -782,7 +782,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let mut kept: BTreeSet<u32> = BTreeSet::new();
     let mut undo: Option<(u32, Vec<Status>, usize)> = None;
     let evals: Vec<ContEval> = 'outer: loop {
-        // Carried facts are the strand's, not copies (spec 17): an entry whose carried fact has left its strand's view,
+        // Carried facts are the strand's, not copies (spec 4.4): an entry whose carried fact has left its strand's view,
         // or would no longer mean what it means there, is quarantined in the merged continuity, which may remove facts
         // that other merged continuities carry, and so on. A carried fact of this contribution that fails is rejected.
         loop {
@@ -801,7 +801,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 })
                 .collect();
             // A carried fact of this contribution that breaks only because the loop just quarantined the entry that
-            // declares what it names (spec 17: a carried fact may mention only what the merged view declares) is the
+            // declares what it names (spec 4.4: a carried fact may mention only what the merged view declares) is the
             // same case as a statement that no longer loads: that quarantine is undone and the entry kept, so that
             // the violations themselves are reported.
             if !own.is_empty() {
@@ -863,7 +863,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 }
             };
             // Among the owners of a source fact of some remaining world violation, quarantine the latest. Its reason
-            // is a violation that does not depend on the witness when it has one (spec 5, item 3).
+            // is a violation that does not depend on the witness when it has one (spec 13.1).
             let mut pick: Option<(u32, bool, Affected)> = None;
             for (ev, s) in evals.iter().zip(&searched).filter(|(_, s)| !s.found) {
                 let Ok(just::Universal { model, violations: vs, .. }) = just::check_hard(&ev.view, &s.witness, &is_world) else {
@@ -893,7 +893,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
         break evals;
     };
     // The checks under the chosen witnesses; every world violation and failed expectation of this contribution is
-    // reported, in every continuity (spec 10).
+    // reported, in every continuity (spec 13.5).
     let own = format!("expect_{me}_");
     let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
     let searched: Result<Vec<Searched>, String> = match ended {
@@ -1164,7 +1164,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 ));
             }
         }
-        // Claim sets, inherited ones included; the declared standing is enforced where it was declared (spec 6).
+        // Claim sets, inherited ones included; the declared standing is enforced where it was declared (spec 6.3).
         let mut hyp = claims::Hyp::default();
         let mut spaces: BTreeMap<String, Option<crate::hypo::Space>> = BTreeMap::new();
         let sets: Vec<&crate::canon::ClaimSet> = cand.claimsets_in(&ev.name).into_iter().map(|i| &cand.claimsets[i]).collect();
@@ -1184,7 +1184,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
                 }
             };
             let mut holds = claims::standing_holds(cs.standing, &facts);
-            // `mistaken` is also supported by the claim set as a whole being untenable with a certificate (spec 6, 16).
+            // `mistaken` is also supported by the claim set as a whole being untenable with a certificate (spec 6.3, 6.4).
             let mut untenable = None;
             if cs.standing == crate::contrib::Standing::Mistaken && !holds {
                 let sp = spaces.entry(ev.name.clone()).or_insert_with(|| crate::hypo::Space::new(&cand, &ev.name).ok());
@@ -1234,7 +1234,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
             }
             derived.claims.push(rep);
         }
-        // Marked entity-valued unknowns: which candidates remain feasible (spec 5, items 4 and 6). The marking that
+        // Marked entity-valued unknowns: which candidates remain feasible (spec 5.4). The marking that
         // counts is the stricter of the one before this contribution and the one after it, so that a contribution that
         // changes the marking cannot also narrow the unknown under the weaker one.
         let none = |_: &Violation| false;
@@ -1269,14 +1269,14 @@ pub fn run(world: &World, input: Input) -> Outcome {
             }
             // A continuity this contribution creates starts from its parent's candidates; an unknown that a merged
             // continuity (or one below it) has no record of yet, from a strand's, since a fact carried from there may
-            // narrow it (spec 17).
+            // narrow it (spec 4.4).
             let base = bases.get(&ev.name).unwrap_or(&ev.name);
             let from_strands = || {
                 let strands = cand.chain(&ev.name).into_iter().flat_map(|k| cand.cont(&k).map(|x| x.merges.clone()).unwrap_or_default());
                 strands.into_iter().find_map(|e| world.derived.feasible.get(&e).and_then(|f| f.get(&u.name)))
             };
             if let Some(before) = world.derived.feasible.get(base).and_then(|f| f.get(&u.name)).or_else(from_strands) {
-                // An undecided unknown is settled only when one candidate is left (spec 5, item 4).
+                // An undecided unknown is settled only when one candidate is left (spec 5.4).
                 let counts = m.protected() || (after.len() == 1 && before.len() > 1);
                 if before.iter().any(|b| !after.contains(b)) && counts {
                     let nw = Narrowing {
@@ -1299,7 +1299,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
             }
         }
     }
-    // Telling rules (spec 14): the mechanical layer. This contribution's artifacts must not contain a forbidden phrase of
+    // Telling rules (spec 11.1): the mechanical layer. This contribution's artifacts must not contain a forbidden phrase of
     // any rule in force; other entries whose artifacts do, or whose artifact a reviewer attested broken, are stale.
     let rules = cand.tellings_in_force();
     let own_hits = crate::telling::hits(&rules, cand.texts.get(&me).map(Vec::as_slice).unwrap_or_default());
@@ -1369,7 +1369,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let approvals: Vec<String> = input.approvals.iter().map(|a| a.by.clone()).collect();
     let mut ok = authority::approved(class, input.author, &approvals);
     // A revision that quarantines others takes effect only through an explicit approval, even when its author has
-    // the authority (spec 7: "with the owner's approval").
+    // the authority (spec 7.5: "with the owner's approval").
     if ok && input.replay.is_none() && !quarantined.is_empty() && input.approvals.is_empty() {
         ok = false;
         out.notes.push(format!(
@@ -1412,7 +1412,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     }
     let retired: Vec<String> = cand.conts.iter().filter(|x| x.retired.is_some()).map(|x| x.name.clone()).collect();
     cand.witness.retain(|k, _| !retired.contains(k));
-    // Every open proposal, against the canon as it now stands (spec 13).
+    // Every open proposal, against the canon as it now stands (spec 9).
     for &entry in cand.open_proposals().keys() {
         derived.proposals.push(proposal_status(&cand, &derived.feasible, entry).0);
     }
@@ -1649,15 +1649,15 @@ pub fn derive(world: &World) -> Result<World, String> {
     Ok(w)
 }
 
-/// Whether adopting entry `entry`'s open proposal into `canon` now would be accepted (spec 13): its statements are added
+/// Whether adopting entry `entry`'s open proposal into `canon` now would be accepted (spec 9): its statements are added
 /// and its proposed retractions made, as a new entry, and every continuity whose view that changes is searched for a
 /// witness, as for a submission. The others are as `canon` has them, consistent under their stored witnesses, so they
 /// are not checked again. Returns the status and the diagnostics of the violations it would cause. Proposal content
 /// enters only this throwaway copy of the canon.
-/// The feasible candidates of each marked entity-valued unknown, by continuity (spec 5, item 6).
+/// The feasible candidates of each marked entity-valued unknown, by continuity (spec 5.4).
 pub type Feasible = BTreeMap<String, BTreeMap<String, Vec<String>>>;
 
-/// What adopting a proposal would be rejected for in one continuity besides its violations (spec 5, items 4 and 6):
+/// What adopting a proposal would be rejected for in one continuity besides its violations (spec 5.4):
 /// narrowing an unknowable unknown, or leaving a marked unknown no feasible candidate. Candidates are tried as the
 /// pipeline tries them, from the witness found.
 fn narrowing_forbidden(cand: &Canon, feasible: &Feasible, ev: &ContEval, witness: &BTreeMap<String, String>) -> Vec<String> {
@@ -1716,7 +1716,7 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
         messages: BTreeMap::new(),
     };
     let conflict = |v: Vec<String>, d: Vec<VDiag>| (ProposalState { entry, status: "conflicts".into(), conflicts: v }, d);
-    // Adopting it would settle an unknowable unknown, which no class allows (spec 5, item 4).
+    // Adopting it would settle an unknowable unknown, which no class allows (spec 5.4).
     let forbidden = authority::forbidden(canon, &c, n, &author);
     if !forbidden.is_empty() {
         return conflict(forbidden.into_iter().map(|(_, m)| m).collect(), vec![]);
@@ -1727,7 +1727,7 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
     let touched: BTreeSet<String> =
         canon.proposals.iter().filter(|p| p.owner == entry && p.adopted.is_none()).flat_map(|p| cand.descendants(&p.cont)).collect();
     let (mut lines, mut diags) = (vec![], vec![]);
-    // A proposed removal that takes a carried fact out of its strand would quarantine the entry that carried it (spec 17).
+    // A proposed removal that takes a carried fact out of its strand would quarantine the entry that carried it (spec 4.4).
     for (i, _) in cand.broken_carries() {
         let st = &cand.stmts[i];
         let e = st.carried.clone().unwrap_or_default();

@@ -1,7 +1,7 @@
 //! Gate 0.7: dated claim lines over canon's unknowns, denials of identity, families per dispute, untenability by cases,
 //! names read through `same` and shown under the first-declared name, what read commands leave out and how they agree,
-//! verdicts on offset dates, retired strands, and a revision whose own carried facts break a rule (system spec 5, 6,
-//! 12, 16, 17). Every world here is invented.
+//! verdicts on offset dates, retired strands, and a revision whose own carried facts break a rule (system spec 6.2, 6.4,
+//! 13.2, 13.3, 4.4). Every world here is invented.
 mod common;
 use common::*;
 use serde_json::Value;

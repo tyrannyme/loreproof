@@ -2,9 +2,9 @@ title: Hypotheses in a world with a choice
 submitter: agent:cato
 role: contributor
 category: hypotheses
-tests: Pell Garrow travels the road the reader chooses, ?route in {fen_road, ridge_road}, in 175. Section 16: tenable requires no contradiction "for every reachable choice combination". The ballad floods the fen road in 175: under ?route=fen_road Pell crosses a flood (crossed_flood), so the ballad is untenable, with the combination named, proved under it (kernel 4.4)
+tests: Pell Garrow travels the road the reader chooses, ?route in {fen_road, ridge_road}, in 175. Section 6.4: tenable requires no contradiction "for every reachable choice combination". The ballad floods the fen road in 175: under ?route=fen_road Pell crosses a flood (crossed_flood), so the ballad is untenable, with the combination named, proved under it (kernel 4.4)
 tests: the salt-flat tale touches no road anyone takes: tenable
-tests: section 6: the ballad's line is `open`, not refuted: canon contradicts it for some choices only
+tests: section 6.2: the ballad's line is `open`, not refuted: canon contradicts it for some choices only
 expect: accepted
 claim: flood_ballad flooded(fen_road,175) status=open
 step: run accounts

@@ -3,9 +3,9 @@ submitter: agent:tobi
 role: contributor
 category: authority
 tests: a contribution too expensive to check: one rule with seven `born` atoms and a guard over all of them. About 80 people have a birth year, so a join examines on the order of 80^7 (about 2 x 10^13) bindings, far above the kernel's default work budget of 2 x 10^9; the guard can never hold (years stay below 413), so the model is tiny and memory must stay small
-tests: section 5 step 4 and kernel 5.2: the check ends in the error `resource`, which has no verdict, and the contribution is rejected as too expensive to check; not a crash, not a timeout, not parked (it is never valid, so its class B does not matter)
+tests: section 5.6, step 4 and kernel 5.2: the check ends in the error `resource`, which has no verdict, and the contribution is rejected as too expensive to check; not a crash, not a timeout, not parked (it is never valid, so its class B does not matter)
 note: the specification says the report names the rule or constraint being evaluated "if known"; the authoring guide promises it is named. Only the rejection and the "too expensive to check" wording are asserted
-corrected: the first version required the error code `resource` in the problem text. Section 5 step 4 requires a rejection "as too expensive to check", naming the rule if known, not the kernel's code word; the program reports "too expensive to check: the work budget ran out while evaluating the rule or constraint at this contribution, line 9". Mistaken expectation (over-specified), changed to the wording the specification uses.
+corrected: the first version required the error code `resource` in the problem text. Section 5.6, step 4 requires a rejection "as too expensive to check", naming the rule if known, not the kernel's code word; the program reports "too expensive to check: the work budget ran out while evaluating the rule or constraint at this contribution, line 9". Mistaken expectation (over-specified), changed to the wording the specification uses.
 expect: rejected
 problem: too expensive to check
 problem: work budget

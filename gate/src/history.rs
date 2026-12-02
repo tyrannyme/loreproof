@@ -1,4 +1,4 @@
-//! Provenance (system spec 15): who decided each statement and when. Attributions are asserted, not authenticated,
+//! Provenance (system spec 12): who decided each statement and when. Attributions are asserted, not authenticated,
 //! and are always shown as "attributed to".
 use crate::authority::party;
 use crate::canon::{Canon, Problem, Status};
@@ -8,7 +8,7 @@ use loreproof_kernel::syntax::{Atom, Dom, Stmt, Term};
 use serde_json::{json, Value};
 
 /// The `@by` attributions of a contribution that its author may not make: an author may attribute statements only to
-/// themselves; the owner may attribute to anyone (spec 15).
+/// themselves; the owner may attribute to anyone (spec 12).
 pub fn misattributions(c: &Contribution, author: &str) -> Vec<Problem> {
     if author == "owner" {
         return vec![];

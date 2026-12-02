@@ -2,9 +2,9 @@ title: The Reed custom
 submitter: agent:juno
 role: contributor
 category: authority
-tests: a constraint over existing predicates switched on by a new zero-argument predicate: the switch shares no variable with the body, so it anchors nothing and the constraint is class C (section 7)
+tests: a constraint over existing predicates switched on by a new zero-argument predicate: the switch shares no variable with the body, so it anchors nothing and the constraint is class C (section 7.3)
 tests: consistent: every recorded Brisk ringer (Morwen, Tamas, Gil in 45) joined the League
-note: formerly known difference a (the earlier build made it class B); section 7 now states the anchoring rule explicitly, with a zero-argument switch as its example of class C, so the expectation is unchanged
+note: formerly known difference a (the earlier build made it class B); section 7.3 now states the anchoring rule explicitly, with a zero-argument switch as its example of class C, so the expectation is unchanged
 expect: pending-owner
 class: C
 step: review reject --as owner

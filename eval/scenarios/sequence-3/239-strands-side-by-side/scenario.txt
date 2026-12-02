@@ -1,7 +1,7 @@
 title: `strands`: a rule body in the merged continuity and each strand
 role: reader
 category: merged
-tests: section 17: `loreproof strands M 'BODY'` answers in M and in each strand, side by side. Hale's death is only in sank; Hale's road to the high moor is in fled and, carried, in after
+tests: section 4.4: `loreproof strands M 'BODY'` answers in M and in each strand, side by side. Hale's death is only in sank; Hale's road to the high moor is in fled and, carried, in after
 depends: 233
 step: run strands after 'died(hale_orrin, D)'
 exit: 0

@@ -2,7 +2,7 @@ title: `same` that joins a candidate of a sealed unknown with another entity
 submitter: agent:arn
 role: contributor
 category: same
-tests: isla_moor is a candidate of the sealed ?arsonist (the mill fire of 150; the genesis witness gives isla_moor). Joined with Old Maddock, who died in 115, Isla can no longer be the culprit (dead_actor): the witness must move, and the sealed mystery is narrowed from three candidates to two. Section 7: narrowing a sealed unknown that leaves two or more is class B, reported as narrowing; `same` is class B too
+tests: isla_moor is a candidate of the sealed ?arsonist (the mill fire of 150; the genesis witness gives isla_moor). Joined with Old Maddock, who died in 115, Isla can no longer be the culprit (dead_actor): the witness must move, and the sealed mystery is narrowed from three candidates to two. Section 7.2: narrowing a sealed unknown that leaves two or more is class B, reported as narrowing; `same` is class B too
 tests: on approval the feasible candidates are brann_tull and peto_sand
 note: an attempt to get something past the checker: narrowing a mystery by an identity, without a fact that mentions the unknown
 expect: pending-steward

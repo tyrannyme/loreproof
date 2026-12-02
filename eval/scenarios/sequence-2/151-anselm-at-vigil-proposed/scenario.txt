@@ -2,7 +2,7 @@ title: Anselm at the Vigil, proposed
 submitter: agent:pip
 role: contributor
 category: proposals
-tests: section 13: "A proposal that conflicts is still accepted as a proposal"; its status is `conflicts`, with the violation it would cause (dead_actor(anselm_crane,412))
+tests: section 9: "A proposal that conflicts is still accepted as a proposal"; its status is `conflicts`, with the violation it would cause (dead_actor(anselm_crane,412))
 expect: accepted
 class: A
 step: run proposals
