@@ -174,7 +174,6 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
     let mut stale_reasons: BTreeMap<u32, Vec<(String, String, Vec<String>)>> = BTreeMap::new();
     for (k, (((ev, sr), cert), prep)) in evals.iter().zip(searched).zip(certs).zip(prepared).enumerate() {
         let (u, witness) = (&sr.u, &sr.witness);
-        let model = &u.model;
         // Stored proofs of this continuity.
         let mut proof_ok: BTreeMap<(u32, String), Result<(), String>> = BTreeMap::new();
         for pf in cand.proofs.iter().filter(|p| p.cont == ev.name && cand.status(p.owner).in_view()) {
@@ -227,10 +226,9 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             } else if let Some(a) = u.fails(&e.name()) {
                 // Under the assignment it fails under: the reported one, or a later one (kernel spec 3.5).
                 st.holds = false;
-                let under = if a == model.choices() { None } else { just::check_under(&ev.view, witness, &a).ok() };
-                let (m, vs) = under.as_ref().map_or((model, &u.violations), |x| (&x.0, &x.1));
+                let Ok((m, vs)) = just::check_under(&ev.view, witness, &a) else { continue };
                 let Some(v) = vs.iter().find(|v| v.constraint == e.name()) else { continue };
-                let d = report::diagnose(cand, &ev.name, &ev.built, m, cert, v, e.owner);
+                let d = report::diagnose(cand, &ev.name, &ev.built, &m, cert, v, e.owner);
                 st.note = d.message_text();
                 if let Some(a) = &d.choices {
                     st.note += &format!(" (under the choices {})", report::assignment_text(a));
@@ -908,7 +906,8 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
                 Ok(s) => {
                     definite |= s.definite || s.cycle.is_some();
                     let cert = Certifier::new(&ev.view);
-                    for d in violations_of(&cand, ev, &s, &cert, n, &is_world).0 {
+                    let found = violations_of(&cand, ev, &s, &cert, n, &is_world, &BTreeSet::new());
+                    for d in found.diags {
                         definite |= !d.unresolved;
                         let assurance = if d.unresolved { "checked: unresolved".to_string() } else { d.assurance.clone() };
                         lines.push(format!(
@@ -921,6 +920,7 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
                         ));
                         diags.push(d);
                     }
+                    lines.extend(found.more.iter().map(|x| x.text()));
                     if let Some(cyc) = &s.cycle {
                         lines.push(format!("in {}: the domains and these before facts form a negative cycle: {}", ev.name, cyc.join(", ")));
                     }

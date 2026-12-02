@@ -100,10 +100,7 @@ pub fn demonstrate(
     let w = &searched.witness;
     // An expectation's truth under a witness: no choice assignment violates it. A check without world violations has
     // taken every other violated constraint out until no assignment violates anything, so it names them all.
-    let failing = |u: &just::Universal| -> BTreeSet<String> {
-        u.violations.iter().map(|v| v.constraint.clone()).chain(u.elsewhere.keys().cloned()).collect()
-    };
-    let stored = failing(&searched.u);
+    let stored = searched.u.failing();
     let truth = |vs: &BTreeSet<String>, i: usize| !vs.contains(&canon.expects[i].name());
     let mut sealed: Vec<&str> = view
         .syms()
@@ -183,7 +180,7 @@ pub fn demonstrate(
                 continue;
             };
             let Some(checked) = f.universal.as_ref().filter(|_| f.found) else { continue };
-            let vs = failing(checked);
+            let vs = checked.summary().failing();
             for (i, _) in &targets {
                 if !differs.contains_key(i) && truth(&vs, *i) != truth(&stored, *i) {
                     differs.insert(*i, u.clone());

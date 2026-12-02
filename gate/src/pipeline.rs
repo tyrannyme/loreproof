@@ -315,6 +315,9 @@ pub struct Outcome {
     pub class_reasons: Vec<Reason>,
     pub problems: Vec<Problem>,
     pub violations: Vec<VDiag>,
+    /// The violations that were counted and not diagnosed (spec 13.5).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub undiagnosed: Vec<Undiagnosed>,
     pub proof_failures: Vec<String>,
     pub claims: Vec<ClaimReport>,
     pub notes: Vec<String>,
@@ -403,9 +406,9 @@ pub struct ContEval {
 /// The witness a revision's search ended on in one continuity, and the negative cycle it found, if any.
 type Ended = (BTreeMap<String, String>, Option<Vec<String>>);
 
-/// A continuity's witness, and the kernel's universal check under it (spec 5.6): the check the search
-/// ended on, so that it is made once.
-pub struct Searched<'v> {
+/// A continuity's witness, and what the kernel's universal check under it said (spec 5.6). The model is not kept: one is
+/// held at a time, not one for every continuity.
+pub struct Searched {
     pub witness: BTreeMap<String, String>,
     /// Whether the witness leaves no hard violation (no world violation, no failed expectation of this contribution).
     pub found: bool,
@@ -413,7 +416,7 @@ pub struct Searched<'v> {
     pub definite: bool,
     pub cycle: Option<Vec<String>>,
     /// The check under `witness`, in which this contribution's expectations count.
-    pub u: just::Universal<'v>,
+    pub u: just::Summary,
 }
 
 pub(crate) enum Fail {
@@ -514,13 +517,13 @@ pub(crate) fn load_cont(canon: &Canon, cont: &str, me: u32) -> Result<ContEval, 
 
 /// Searches for a witness of a loaded continuity from `start` (or checks the recorded one), keeping the kernel's check
 /// of the witness it ends on.
-pub(crate) fn search_cont<'v>(
+pub(crate) fn search_cont(
     canon: &Canon,
-    ev: &'v ContEval,
+    ev: &ContEval,
     me: u32,
     start: &BTreeMap<String, String>,
     recorded: Option<&BTreeMap<String, String>>,
-) -> Result<Searched<'v>, String> {
+) -> Result<Searched, String> {
     let hard = hard_of(me);
     let soft = |v: &Violation| !hard(v);
     let kerr = |e: Error| view_message(canon, &ev.built, &ev.view, &e, me);
@@ -538,13 +541,13 @@ pub(crate) fn search_cont<'v>(
         }
     };
     let found = cycle.is_none() && !u.violations.iter().any(&hard);
-    Ok(Searched { witness, found, definite, cycle, u })
+    Ok(Searched { witness, found, definite, cycle, u: u.summary() })
 }
 
 /// Searches every loaded continuity in order, parents first: each starts from its stored witness, else its parent's,
 /// with the values the contribution proposes. An error names the continuity.
-fn search_all<'v>(canon: &Canon, evals: &'v [ContEval], me: u32, c: &Contribution) -> Result<Vec<Searched<'v>>, String> {
-    let mut out: Vec<Searched<'v>> = vec![];
+fn search_all(canon: &Canon, evals: &[ContEval], me: u32, c: &Contribution) -> Result<Vec<Searched>, String> {
+    let mut out: Vec<Searched> = vec![];
     for ev in evals {
         let parent = canon.cont(&ev.name).and_then(|x| x.parent.clone());
         let mut start = match canon.witness.get(&ev.name) {
@@ -578,8 +581,40 @@ fn search_all<'v>(canon: &Canon, evals: &'v [ContEval], me: u32, c: &Contributio
     Ok(out)
 }
 
-/// The violations diagnosed in one continuity, and the reachable combinations out of all when they were counted.
-pub(crate) type Diagnosed = (Vec<VDiag>, Option<(u64, u64)>);
+/// Violations diagnosed in full in one continuity; those after them are counted (spec 13.5).
+pub const DIAGNOSED: usize = 100;
+
+/// Violations of one constraint in one continuity that were counted and not diagnosed (spec 13.5).
+#[derive(Clone, Debug, Serialize)]
+pub struct Undiagnosed {
+    pub continuity: String,
+    pub constraint: String,
+    pub count: u64,
+}
+
+impl Undiagnosed {
+    /// In words; an expectation by its number.
+    pub fn text(&self) -> String {
+        let what = match self.constraint.strip_prefix("expect_").and_then(|x| x.split_once('_')) {
+            Some((entry, index)) => format!("expectation {entry}.{index}"),
+            None => format!("constraint {}", self.constraint),
+        };
+        let (n, cont) = (self.count, &self.continuity);
+        let s = if n == 1 { "" } else { "s" };
+        format!("{n} more violation{s} of {what} in {cont}, counted and not diagnosed (the first {DIAGNOSED} in {cont} are)")
+    }
+}
+
+/// The violations of one continuity: the first `DIAGNOSED` diagnosed, the rest counted by constraint.
+#[derive(Default)]
+pub(crate) struct Diagnosed {
+    pub diags: Vec<VDiag>,
+    pub more: Vec<Undiagnosed>,
+    /// The reachable combinations out of all, when they were counted.
+    pub counts: Option<(u64, u64)>,
+    /// Some were left out because they were to be (`except`).
+    pub left_out: bool,
+}
 
 /// The violations that reject a contribution of entry `me`: world violations, and failed expectations of its own.
 fn hard_of(me: u32) -> impl Fn(&Violation) -> bool {
@@ -587,12 +622,13 @@ fn hard_of(me: u32) -> impl Fn(&Violation) -> bool {
     move |v| is_world(v) || v.constraint.starts_with(&own)
 }
 
-/// Every violation that counts (`hard`) in one continuity, diagnosed (spec 13.5). In a view with choices and at most
+/// Every violation that counts (`hard`) in one continuity but those in `except`, the first `DIAGNOSED` of them diagnosed
+/// and the rest counted by constraint (spec 13.5). In a view with choices and at most
 /// `just::exact()` combinations, every reachable combination is evaluated: each violation is reported with the
 /// combinations it occurs under, every reachable one or the list, including violations that only combinations after
 /// the kernel's first violating one have (spec 13.4). Above that number, the kernel's `choice_dependent` flag
-/// decides and the report says that it is approximate. Returns the diagnoses and, when they were counted, the
-/// reachable combinations out of all.
+/// decides and the report says that it is approximate. The violations are taken in the order of their atoms; with
+/// choices, those of the kernel's first violating combination come first, then those of each later one.
 pub(crate) fn violations_of(
     canon: &Canon,
     ev: &ContEval,
@@ -600,13 +636,33 @@ pub(crate) fn violations_of(
     cert: &Certifier,
     me: u32,
     hard: &dyn Fn(&Violation) -> bool,
+    except: &BTreeSet<String>,
 ) -> Diagnosed {
     let view = &ev.view;
     let diagnose = |m: &Model, v: &Violation| report::diagnose(canon, &ev.name, &ev.built, m, cert, v, me);
-    let mut out: Vec<VDiag> = s.u.violations.iter().filter(|v| hard(v)).map(|v| diagnose(&s.u.model, v)).collect();
-    if out.is_empty() || view.choices().is_empty() {
-        return (out, None);
+    // A check that runs out of work is noted (`just::spent`), and the outcome is then that nothing was decided.
+    let Ok((model, mut first)) = just::check_under(view, &s.witness, &s.u.under) else { return Diagnosed::default() };
+    first.retain(|v| hard(v));
+    if first.is_empty() {
+        return Diagnosed::default();
     }
+    let kept = first.len();
+    first.retain(|v| !except.contains(&v.atom));
+    let mut left_out = first.len() < kept;
+    let mut out: Vec<VDiag> = first.iter().take(DIAGNOSED).map(|v| diagnose(&model, v)).collect();
+    let mut count: BTreeMap<String, u64> = BTreeMap::new();
+    for v in first.iter().skip(DIAGNOSED) {
+        *count.entry(v.constraint.clone()).or_default() += 1;
+    }
+    let more = |count: BTreeMap<String, u64>| -> Vec<Undiagnosed> {
+        count.into_iter().map(|(constraint, count)| Undiagnosed { continuity: ev.name.clone(), constraint, count }).collect()
+    };
+    if view.choices().is_empty() {
+        return Diagnosed { diags: out, more: more(count), counts: None, left_out };
+    }
+    // The violations after the first `DIAGNOSED`, each counted once whatever the combinations it occurs under.
+    let mut rest: BTreeSet<String> = first.into_iter().skip(DIAGNOSED).map(|v| v.atom).collect();
+    drop(model);
     let approximate = |out: &mut Vec<VDiag>| {
         for d in out.iter_mut() {
             d.occurs = Some(report::Occurs::flagged(d));
@@ -615,11 +671,11 @@ pub(crate) fn violations_of(
     if just::combinations(view) > just::exact() {
         approximate(&mut out);
         let counts = if just::has_unreachable(view) { just::each(view, &s.witness, &mut |_, _, _| Ok(())).ok() } else { None };
-        return (out, counts);
+        return Diagnosed { diags: out, more: more(count), counts, left_out };
     }
     let mut under: BTreeMap<String, Vec<just::Assignment>> = BTreeMap::new();
     let mut extra: Vec<VDiag> = vec![];
-    let known: BTreeSet<String> = out.iter().map(|d| d.atom.clone()).collect();
+    let mut known: BTreeSet<String> = out.iter().map(|d| d.atom.clone()).collect();
     // A violation said not to hang on the witness must not under any combination it is listed under: under each, the
     // unknowns its justification there hangs on (none when it holds as written for every completion).
     // How the violation is justified under each combination it occurs under: its root as written, whether the kernel's
@@ -632,11 +688,21 @@ pub(crate) fn violations_of(
         if reachable {
             let mut flags = just::justifier(m);
             for v in crate::just::violations(m).iter().filter(|v| hard(v)) {
-                let list = under.entry(v.atom.clone()).or_default();
-                if list.is_empty() && !known.contains(&v.atom) {
+                if except.contains(&v.atom) {
+                    left_out = true;
+                    continue;
+                }
+                if !known.contains(&v.atom) {
+                    if known.len() >= DIAGNOSED {
+                        if rest.insert(v.atom.clone()) {
+                            *count.entry(v.constraint.clone()).or_default() += 1;
+                        }
+                        continue;
+                    }
+                    known.insert(v.atom.clone());
                     extra.push(diagnose(m, v));
                 }
-                list.push(a.clone());
+                under.entry(v.atom.clone()).or_default().push(a.clone());
                 let free = !flags.flags(v.pred, v.row).inspect_err(just::spent).map_or(true, |f| f.witness_dependent);
                 let j = justify(m, v.pred, v.row);
                 let names =
@@ -683,11 +749,11 @@ pub(crate) fn violations_of(
                     );
                 }
             }
-            (out, Some((reachable, of)))
+            Diagnosed { diags: out, more: more(count), counts: Some((reachable, of)), left_out }
         }
         Err(_) => {
             approximate(&mut out);
-            (out, None)
+            Diagnosed { diags: out, more: more(count), counts: None, left_out }
         }
     }
 }
@@ -1014,13 +1080,13 @@ fn revise(ap: &mut Applied, input: &Input, out: &mut Outcome) -> Option<(Vec<Con
 /// world to store.
 pub(crate) struct Checked<'v> {
     evals: &'v [ContEval],
-    searched: Vec<Searched<'v>>,
+    searched: Vec<Searched>,
     certs: Vec<Certifier<'v>>,
 }
 
 impl<'v> Checked<'v> {
     /// Each continuity's view, its check under the witness to store, and its certifier.
-    pub fn parts(&self) -> (&'v [ContEval], &[Searched<'v>], &[Certifier<'v>]) {
+    pub fn parts(&self) -> (&'v [ContEval], &[Searched], &[Certifier<'v>]) {
         (self.evals, &self.searched, &self.certs)
     }
 }
@@ -1061,14 +1127,17 @@ fn final_check<'v>(
         // Each continuity's given witness is checked on its own, so the checks run side by side.
         Some(ws) => {
             let pairs: Vec<(&ContEval, Ended)> = evals.iter().zip(ws).collect();
-            just::par_map(&pairs, |(ev, (witness, cycle))| {
+            let check = |(ev, (witness, cycle)): &(&ContEval, Ended)| {
                 let u = just::check_hard(&ev.view, witness, &hard)
                     .map_err(|e| format!("in {}: {}", ev.name, view_message(cand, &ev.built, &ev.view, &e, me)))?;
                 let found = cycle.is_none() && !u.violations.iter().any(&hard);
-                Ok(Searched { witness: witness.clone(), found, definite: false, cycle: cycle.clone(), u })
-            })
-            .into_iter()
-            .collect()
+                Ok(Searched { witness: witness.clone(), found, definite: false, cycle: cycle.clone(), u: u.summary() })
+            };
+            // The first alone: what its model holds decides how many of the others run at once (`settings::threads`).
+            let (first, rest) = pairs.split_at(pairs.len().min(1));
+            let mut done: Vec<Result<Searched, String>> = first.iter().map(check).collect();
+            done.extend(just::par_map(rest, check));
+            done.into_iter().collect()
         }
     };
     let searched = match searched {
@@ -1080,12 +1149,17 @@ fn final_check<'v>(
     };
     let certs: Vec<Certifier> = evals.iter().map(|e| Certifier::new(&e.view)).collect();
     for ((ev, s), cert) in evals.iter().zip(&searched).zip(&certs) {
-        let (diags, counts) = if input.replay.is_none() && !s.found {
+        let Diagnosed { diags, more, counts, .. } = if input.replay.is_none() && !s.found {
             failed_search(world, ap, ev, s, cert, input, out)
+        } else if s.found {
+            // Nothing that counts is violated.
+            Diagnosed::default()
         } else {
-            violations_of(cand, ev, s, cert, me, &hard)
+            violations_of(cand, ev, s, cert, me, &hard, &BTreeSet::new())
         };
-        let world_v = diags.iter().any(|d| d.expectation.is_none());
+        let world_v = diags.iter().any(|d| d.expectation.is_none()) || more.iter().any(|x| just::is_world_name(&x.constraint));
+        let all_shown = more.is_empty();
+        out.undiagnosed.extend(more);
         for mut d in diags {
             if let Some(e) = cand.expects.iter().find(|e| e.name() == d.constraint).filter(|e| !e.item.neg) {
                 d.hints.extend(crate::query::why_not_lines(cand, &ev.built, &ev.view, &e.item.atom.text()));
@@ -1117,7 +1191,11 @@ fn final_check<'v>(
                     if ap.kept.len() == 1 { "it" } else { "them" }
                 )
             });
-        } else if !s.found && s.cycle.is_none() && !out.violations.iter().any(|d| d.continuity == ev.name && !d.unresolved) {
+        } else if !s.found
+            && s.cycle.is_none()
+            && (all_shown || !s.definite)
+            && !out.violations.iter().any(|d| d.continuity == ev.name && !d.unresolved)
+        {
             out.notes.push(format!(
                 "in {}: no witness found within {} kernel checks (--search-budget); a violation marked unresolved is checked: unresolved, not a proof of inconsistency",
                 ev.name,
@@ -1157,23 +1235,24 @@ fn failed_search(
     out: &mut Outcome,
 ) -> Diagnosed {
     let hard = hard_of(ap.me);
-    let reported = violations_of(&ap.cand, ev, s, cert, ap.me, &hard);
-    let Some(base) = ap.bases.get(&ev.name) else { return reported };
+    let reported = |except: &BTreeSet<String>| violations_of(&ap.cand, ev, s, cert, ap.me, &hard, except);
+    let all = BTreeSet::new();
+    let Some(base) = ap.bases.get(&ev.name) else { return reported(&all) };
     if let Some(r) = under_canon(world, ap, ev, base, cert, input) {
         return r;
     }
-    let Some(theirs) = canon_has(world, base, &s.witness) else { return reported };
-    let (canon, mine): (Vec<VDiag>, Vec<VDiag>) = reported.0.into_iter().partition(|d| theirs.contains(&d.atom));
-    if mine.is_empty() {
-        return (canon, reported.1);
+    let Some(theirs) = canon_has(world, base, &s.witness) else { return reported(&all) };
+    let mine = reported(&theirs);
+    if mine.diags.is_empty() {
+        return reported(&all);
     }
-    if !canon.is_empty() {
+    if mine.left_out {
         out.notes.push(format!(
             "in {}: violations that canon without this contribution also has under the same values are not listed: they are canon's own under values the search tried, and canon's stored witness satisfies them",
             ev.name
         ));
     }
-    (mine, reported.1)
+    mine
 }
 
 /// The violations of the candidate view `ev` under a completion of canon found from nothing, extended with the values
@@ -1210,8 +1289,9 @@ fn under_canon(world: &World, ap: &Applied, ev: &ContEval, base: &str, cert: &Ce
             if !u.violations.iter().any(&hard) {
                 return None;
             }
-            let s = Searched { witness: f.witness, found: false, definite: f.definite, cycle: f.cycle, u };
-            return Some(violations_of(&ap.cand, ev, &s, cert, ap.me, &hard));
+            let s = Searched { witness: f.witness, found: false, definite: f.definite, cycle: f.cycle, u: u.summary() };
+            drop(u);
+            return Some(violations_of(&ap.cand, ev, &s, cert, ap.me, &hard, &BTreeSet::new()));
         }
         known.extend(sure);
     }

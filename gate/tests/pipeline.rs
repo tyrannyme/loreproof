@@ -357,3 +357,69 @@ fn a_check_that_would_hold_too_much_rejects_the_contribution() {
         assert!(p.contains("too expensive to check") && p.contains(&format!("this contribution, line {line}")), "{p}");
     }
 }
+
+/// A world where every pair of people violates a constraint, and how many people a contribution adds to it.
+fn crowd(name: &str, rules: &str, n: usize) -> (std::path::PathBuf, String, String) {
+    let genesis = format!(
+        "@contribution\ntitle: G\nauthor: owner\nbase: 0\n\n@in trunk\nsort person.\npred p(person).\n{rules}entity a0 : person.\n"
+    );
+    let (s, w) = tiny(name, &genesis);
+    let people: String = (0..n).map(|i| format!("entity e{i} : person.\np(e{i}).\n")).collect();
+    let c = contribution(&s, "crowd", "agent:m", &format!("@in trunk\n{people}"));
+    (s, w, c)
+}
+
+#[test]
+fn every_violation_is_counted_and_the_first_hundred_of_a_continuity_are_diagnosed() {
+    let rules = "constraint alone(X) :- p(X).\nconstraint bad(X, Y) :- p(X), p(Y).\n";
+    let (s, w, c) = crowd("counted", rules, 30);
+    let o = check(&w, &c);
+    assert_eq!(o.code, 1, "{}", o.stdout);
+    let j = o.json();
+    let vs = j["violations"].as_array().unwrap();
+    // In the order of their atoms: all 30 of `alone`, then 70 of the 900 of `bad`.
+    assert_eq!(vs.len(), 100);
+    assert!(vs.iter().all(|v| !v["justification"]["nodes"].as_array().unwrap().is_empty()));
+    let atoms: Vec<&str> = vs.iter().map(|v| v["violation"].as_str().unwrap()).collect();
+    assert!(atoms.is_sorted() && atoms[29] == "alone(e9)" && atoms[30] == "bad(e0,e0)", "{atoms:?}");
+    assert_eq!(j["undiagnosed"], serde_json::json!([{"continuity": "trunk", "constraint": "bad", "count": 830}]));
+    let t = lp(&["check", &w, &c]);
+    assert!(
+        t.has("830 more violations of constraint bad in trunk, counted and not diagnosed (the first 100 in trunk are)"),
+        "{}",
+        t.stdout
+    );
+    // Each continuity has its own hundred.
+    let f = contribution(&s, "fork", "owner", "@continuity side from trunk\n");
+    assert_eq!(submit(&w, &f, "owner").code, 0);
+    let j = check(&w, &c).json();
+    assert_eq!(j["violations"].as_array().unwrap().len(), 200);
+    assert_eq!(j["undiagnosed"].as_array().unwrap().len(), 2);
+    // With choices, a violation counts once whatever the combinations it occurs under.
+    let rules = "choice ?c : time in [1, 3].\npred at(time).\nat(?c).\nconstraint bad(X, Y) :- p(X), p(Y), at(T), T > 1.\n";
+    let (_, w, c) = crowd("counted_choices", rules, 12);
+    let j = check(&w, &c).json();
+    assert_eq!(j["violations"].as_array().unwrap().len(), 100);
+    assert_eq!(j["violations"][0]["occurs"]["count"], 2);
+    assert_eq!(j["undiagnosed"], serde_json::json!([{"continuity": "trunk", "constraint": "bad", "count": 44}]));
+    // At a hundred, nothing is left to count.
+    let (_, w, c) = crowd("counted_all", "constraint bad(X, Y) :- p(X), p(Y).\n", 10);
+    let j = check(&w, &c).json();
+    assert_eq!((j["violations"].as_array().unwrap().len(), j.get("undiagnosed")), (100, None));
+}
+
+/// The gate holds one continuity's model at a time, not one for each (spec 5.6).
+#[cfg(target_os = "linux")]
+#[test]
+fn the_models_of_many_continuities_are_not_held_at_once() {
+    let (s, w, c) = crowd("held_at_once", "pred q(person, person, person).\nq(X, Y, Z) :- p(X), p(Y), p(Z).\n", 100);
+    let f = contribution(&s, "forks", "owner", &(1..=6).map(|i| format!("@continuity b{i} from trunk\n\n")).collect::<String>());
+    assert_eq!(submit(&w, &f, "owner").code, 0);
+    let sh = |args: &str| {
+        let run = format!("ulimit -v 300000; exec '{}' {args}", env!("CARGO_BIN_EXE_loreproof"));
+        let o = std::process::Command::new("sh").args(["-c", &run]).output().unwrap();
+        assert!(o.status.success(), "{args}: {} {}", o.status, String::from_utf8_lossy(&o.stderr));
+    };
+    sh(&format!("submit '{w}' '{c}' --as agent:m --threads 1"));
+    sh(&format!("replay '{w}' --threads 1"));
+}

@@ -191,6 +191,26 @@ fn the_work_budget_never_changes_what_is_written() {
 }
 
 #[test]
+fn what_changes_a_world_takes_no_work_budget_above_the_default() {
+    let (s, w) = tiny("store_work_raised", TINY);
+    let c = contribution(&s, "a", "agent:ann", "@in trunk\nentity dee : person.\ndied(dee, 5).\n");
+    for args in [
+        vec!["init", "never", &c],
+        vec!["submit", &w, &c, "--as", "agent:ann"],
+        vec!["review", &w, "p1", "approve", "--as", "owner"],
+        vec!["attest", &w, "1", "--artifact", "x", "--as", "reviewer:r"],
+        vec!["replay", &w, "--write"],
+    ] {
+        let o = lp(&[&args[..], &["--max-work", "2000000001"]].concat());
+        assert!(o.code == 2 && o.has("takes a --max-work of at most 2000000000"), "{args:?}: {} {}", o.code, o.stderr);
+    }
+    for args in [vec!["check", &w, &c], vec!["query", &w, "died(P, T)"], vec!["replay", &w]] {
+        code(&lp(&[&args[..], &["--max-work", "2000000001"]].concat()), 0);
+    }
+    code(&lp(&["submit", &w, &c, "--as", "agent:ann", "--max-work", "2000000000"]), 0);
+}
+
+#[test]
 fn the_search_budget_is_replayed_and_never_smaller_than_the_default() {
     let (s, w) = tiny("store_search", TINY);
     let c = contribution(&s, "a", "agent:ann", "@in trunk\nentity dee : person.\ndied(dee, 5).\n");

@@ -53,6 +53,15 @@ fn names_that_mean_something_else_on_some_platform_are_refused_on_every_one() {
         "conin$",
         "trail.",
         "d./x",
+        ".hidden",
+        ".git/config",
+        ".gitignore",
+        ".gitattributes",
+        "x/.gitattributes",
+        "git~1/config",
+        "caf\u{e9}.md",
+        "cafe\u{301}.md",
+        "a%20b.md",
     ]
     .iter()
     .enumerate()
@@ -62,7 +71,7 @@ fn names_that_mean_something_else_on_some_platform_are_refused_on_every_one() {
         assert_eq!(o.code, 2, "{p}: {}{}", o.stdout, o.stderr);
         assert!(o.has("artifact path"), "{p}: {}", o.stderr);
     }
-    for (k, p) in ["stories/a.md", "console.md", "com10.txt", "a.b.c", "é.md", ".hidden"].iter().enumerate() {
+    for (k, p) in ["stories/a.md", "console.md", "com10.txt", "a.b.c", "Tale_2-b.md"].iter().enumerate() {
         std::fs::create_dir_all(s.join("artifacts/stories")).unwrap();
         let f = with(&s, &format!("g{k}"), p, b"text");
         let o = lp(&["submit", &w, &f, "--as", "agent:m"]);

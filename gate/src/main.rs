@@ -67,11 +67,13 @@ every command takes --json; identities are owner, agent:NAME, steward:NAME (and 
 name owner is reserved for the owner
 options:
   --max-work N         work budget of each kernel check (default 2000000000, the kernel's own); a check that
-                       exceeds it has no verdict
+                       exceeds it has no verdict; commands that change a world take at most the default, so that
+                       what they accept can be checked without it
   --search-budget N    kernel checks per witness search of a continuity (default 64)
   --lock-wait SECONDS  how long a command that changes a world waits for another one to finish (default 120)
   --threads N          threads for independent checks (default: the cores available, at most 8, and at most one per
-                       200,000 statements of the largest view, at least 1); results do not depend on it
+                       200,000 statements of the largest view, at least 1); fewer run when the models are large;
+                       results do not depend on it
   --limit N            justification nodes shown by explain (default 200; 0 shows all)
 exit status:
   0  accepted; the command did what it was asked; what explain or prove was asked holds
@@ -290,6 +292,9 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
         for v in &o.violations {
             s += &report::render(v, &mut shared);
         }
+        for x in &o.undiagnosed {
+            s += &format!("  {}\n", x.text());
+        }
     }
     for p in &o.proof_failures {
         s += &format!("proof failure: {p}\n");
@@ -504,6 +509,15 @@ fn run(raw: &[String]) -> Result<Done, Done> {
     if ["init", "submit", "review", "attest"].contains(&cmd.as_str()) && num(&a, "--search-budget")?.is_some_and(|n| n < least) {
         return Err(usage(&format!("{cmd} takes a --search-budget of at least {least}, the default")));
     }
+    // What is accepted can be checked by everyone who does not raise the work budget (spec 2, 5.6).
+    let most = loreproof_kernel::DEFAULT_MAX_WORK;
+    let writes = ["init", "submit", "review", "attest"].contains(&cmd.as_str()) || a.flags.contains_key("--write");
+    if writes && num(&a, "--max-work")?.is_some_and(|n| n > most) {
+        let cmd = if cmd == "replay" { "replay --write" } else { &cmd };
+        return Err(usage(&format!(
+            "{cmd} takes a --max-work of at most {most}, the default: a world that needs more could not be checked by anyone who does not raise it"
+        )));
+    }
     let need = |k: usize| if a.pos.len() == k { Ok(()) } else { Err(usage(&format!("{cmd} takes {} argument(s)", k - 1))) };
     let store = Store::new(&PathBuf::from(a.pos.get(1).cloned().unwrap_or_default()));
     match cmd.as_str() {
@@ -654,7 +668,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             let note = a.flags.get("--note").cloned().unwrap_or_default();
             if note.chars().any(text::control) {
-                return Err(usage("--note is text without control characters"));
+                return Err(usage("--note is text without control or invisible format characters"));
             }
             match a.pos[3].as_str() {
                 "reject" => {
@@ -835,6 +849,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let code_open = if cmd == "why-not" { 0 } else { 1 };
             let notes_text = |notes: &[String]| notes.iter().map(|n| format!("note: {n}\n")).collect::<String>();
             match f {
+                query::Found::Undeclared(msg) => Err(fail(msg, 2)),
                 query::Found::Missing(msg) => done(format!("{msg}\n"), json!({"holds": false, "missing": msg}), code_open),
                 query::Found::LeftOut { hangs_on, choices, notes } => {
                     let s = query::Found::left_out_text(&atom, &hangs_on, &choices);
