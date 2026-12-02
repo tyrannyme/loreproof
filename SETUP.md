@@ -34,7 +34,7 @@ Do not edit shell startup files; if the person wants it permanent, give them the
 loreproof # exit 2
 ```
 
-It prints every command, starting with `usage:`, and exits with status 2, which is normal with no arguments. There is no `--version`; the version is recorded in each world's `state.json` as `"gate"`.
+It prints every command, starting with `usage:`, and exits with status 2, which is normal with no arguments. `loreproof --version` prints the version of the gate and of the kernel, explain and system specifications it implements; the gate version is also recorded in each world's `state.json` as `"gate"`.
 
 ## 3. A five-minute check
 
