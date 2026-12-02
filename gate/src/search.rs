@@ -233,7 +233,13 @@ impl<'a> Search<'a, '_> {
     /// Runs the search. An error is a kernel error (such as `resource`) of some check.
     pub fn run(&self) -> Result<Found<'a>, Error> {
         let view = self.view;
-        let g = Graph::new(view, true);
+        // A choice stands for its worst value, so that what is solved for holds under every assignment. When some
+        // assignments are unreachable, the worst value may be one of them: if that leaves no solution, choices are
+        // solved for as nodes instead (what some assignment admits), and the kernel's check decides.
+        let mut g = Graph::new(view, true);
+        if just::has_unreachable(view) && g.shortest(false, &[]).is_err() {
+            g = Graph::new(view, false);
+        }
         let (mut prefs, mut ents) = (BTreeMap::new(), BTreeMap::new());
         for (u, k) in view.syms.iter().enumerate().filter(|(u, _)| !crate::open::is_choice(view, *u)) {
             let v = self.fixed.get(&k.name).or(self.start.get(&k.name));
@@ -277,6 +283,10 @@ impl<'a> Search<'a, '_> {
         let mut heap = BinaryHeap::from([Reverse((0usize, 0usize, 0usize, State { learned: pins, ents, push: BTreeMap::new() }))]);
         let (mut seen, mut checks, mut seq) = (BTreeSet::new(), 0, 0);
         let mut best: Option<Best<'a>> = None;
+        // The unknowns that decide which choice assignments are reachable: what to vary when none is (kernel error
+        // `unreachable`) or when a violation arises only under some assignments.
+        let reach = just::reach_unknowns(view);
+        let mut none_reachable: Option<Error> = None;
         while let Some(Reverse((_, _, _, s))) = heap.pop() {
             if checks >= self.budget {
                 break;
@@ -289,9 +299,23 @@ impl<'a> Search<'a, '_> {
             let Some(nums) = g.solve(view, &s.learned, &p) else { continue };
             let w = text(&s, &nums);
             // The kernel's universal check: a witness counts only when every choice assignment is free of hard violations.
-            let u = just::check_kind(view, &w, self.hard)?;
+            // A witness under which no assignment is reachable is no witness, but another may make some reachable.
+            let u = match just::check_kind(view, &w, self.hard) {
+                Err(e) if e.code == "unreachable" && !reach.is_empty() => {
+                    checks += 1;
+                    for t in self.vary(&s, &nums, &reach) {
+                        if !seen.contains(&t) && heap.len() < 4096 {
+                            seq += 1;
+                            heap.push(Reverse((usize::MAX, 0, seq, t)));
+                        }
+                    }
+                    none_reachable.get_or_insert(e);
+                    continue;
+                }
+                r => r?,
+            };
             checks += 1;
-            let (next, score, keep) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0));
+            let (next, score, keep) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0), &reach);
             if keep {
                 best = Some((score, w, u));
             }
@@ -305,6 +329,7 @@ impl<'a> Search<'a, '_> {
         }
         Ok(match best {
             Some((score, witness, u)) => Found { found: score.0 == 0, witness, cycle: None, universal: Some(u) },
+            None if none_reachable.is_some() => return Err(none_reachable.expect("checked")),
             None => Found { found: false, witness: BTreeMap::new(), cycle: None, universal: None },
         })
     }
@@ -317,6 +342,7 @@ impl<'a> Search<'a, '_> {
         nums: &BTreeMap<usize, i64>,
         u: &just::Universal,
         best: Option<(usize, usize)>,
+        reach: &[usize],
     ) -> (Option<Vec<State>>, (usize, usize), bool) {
         let view = self.view;
         let (model, vs) = (&u.model, &u.violations);
@@ -328,9 +354,13 @@ impl<'a> Search<'a, '_> {
             return (None, score, better);
         }
         // A violation that is not witness-dependent is reported under every witness: no search can remove it. With
-        // choices it may arise under another assignment than earlier states reported, so it is what is reported.
+        // choices it may arise under another assignment than earlier states reported, so it is what is reported. One
+        // that arises only under some assignments is not settled so when which are reachable hangs on unknowns.
         let mut flags = Justifier::new(model);
-        if hard.iter().any(|v| !flags.flags(v.pred, v.row).witness_dependent) {
+        if hard.iter().any(|v| {
+            let f = flags.flags(v.pred, v.row);
+            !f.witness_dependent && (reach.is_empty() || !f.choice_dependent)
+        }) {
             return (None, score, better || !view.choices().is_empty());
         }
         let Some(t) = hard.first().or(soft.first()) else { return (None, score, better) };
@@ -364,7 +394,14 @@ impl<'a> Search<'a, '_> {
             next.push(all);
         }
         let j = justify(model, t.pred, t.row);
-        let (guards, unks) = if j.flags.witness_dependent { j.responsible(view) } else { (vec![], vec![]) };
+        let (guards, mut unks) = if j.flags.witness_dependent { j.responsible(view) } else { (vec![], vec![]) };
+        if j.flags.choice_dependent {
+            for &u in reach {
+                if !unks.contains(&u) {
+                    unks.push(u);
+                }
+            }
+        }
         for gi in guards {
             for ds in learn(view, &j.sym[gi]).unwrap_or_default() {
                 let mut t = s.clone();
@@ -374,8 +411,16 @@ impl<'a> Search<'a, '_> {
                 next.push(t);
             }
         }
-        for u in unks {
-            let k = &view.syms[u];
+        next.extend(self.vary(s, nums, &unks));
+        (Some(next), score, better)
+    }
+
+    /// The states that vary each of the unknowns `unks` (not fixed ones): an entity-valued one takes each other
+    /// candidate; a numeric one is pushed to either end of its feasible range.
+    fn vary(&self, s: &State, nums: &BTreeMap<usize, i64>, unks: &[usize]) -> Vec<State> {
+        let mut next = vec![];
+        for &u in unks {
+            let k = &self.view.syms[u];
             match &k.dom {
                 Dom::Set(cands) if !self.fixed.contains_key(&k.name) => {
                     for &c in cands.iter().filter(|&&c| s.ents.get(&u) != Some(&c)) {
@@ -400,7 +445,7 @@ impl<'a> Search<'a, '_> {
                 _ => {}
             }
         }
-        (Some(next), score, better)
+        next
     }
 }
 

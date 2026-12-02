@@ -264,8 +264,17 @@ pub fn justify(m: &Model, pred: usize, row: u32) -> Just {
         }
         let atom_of = |s: &Option<Sym>| if let Some(Sym::Atom(a)) = s { Some(a.clone()) } else { None };
         sym[i] = Some(match &tree.nodes[i] {
-            // A literal source holds whatever the witness; otherwise the first source as written.
-            Node::Fact { atom, sources } => Sym::Atom(sources.iter().find(|s| !has_sym(s)).or(sources.first()).unwrap_or(atom).clone()),
+            // A literal source holds whatever the witness and the choices; otherwise one with no unknown holds whatever
+            // the witness (the kernel's flag is then false); otherwise the first source as written.
+            Node::Fact { atom, sources } => Sym::Atom(
+                sources
+                    .iter()
+                    .find(|s| !has_sym(s))
+                    .or(sources.iter().find(|s| !has_unknown(view, s)))
+                    .or(sources.first())
+                    .unwrap_or(atom)
+                    .clone(),
+            ),
             Node::Seen { atom } => Sym::Atom(target.get(atom).and_then(|&t| atom_of(&sym[t])).unwrap_or_else(|| atom.clone())),
             Node::Absent { written, .. } => Sym::Absent(written.clone()),
             Node::Guard { written, .. } => Sym::Guard(written.clone()),
@@ -327,6 +336,86 @@ pub fn base_deps(view: &View, pred: usize) -> BTreeSet<usize> {
         }
     }
     out
+}
+
+/// Whether an absent pattern, as written, could be present under another witness. A base pattern could be when some
+/// fact may match it and the two do not both stand for fixed values: the fact has an unknown, or the pattern has one
+/// (`not stamp(?u)` beside `stamp(5)` fails when `?u` is 5). A derived pattern could be when anything it depends on is
+/// a fact with an unknown, or when the pattern has an unknown and the predicate can hold for some value at all: it has
+/// facts beneath it, or a rule with no positive atom.
+pub fn absence_varies(view: &View, p: &RAtom) -> bool {
+    let unknown_facts = |q: usize| view.facts.iter().any(|f| f.pred == q && has_unknown(view, f));
+    if view.preds[p.pred].derived {
+        let deps = base_deps(view, p.pred);
+        if deps.iter().any(|&q| unknown_facts(q)) {
+            return true;
+        }
+        has_unknown(view, p) && (view.facts.iter().any(|f| deps.contains(&f.pred)) || groundless_rule(view, p.pred))
+    } else {
+        let pu = has_unknown(view, p);
+        view.facts.iter().any(|f| (pu || has_unknown(view, f)) && view.may_match(f, p))
+    }
+}
+
+/// Whether some rule that `pred` depends on (its own included) has no positive atom, so that it may hold without any
+/// fact.
+fn groundless_rule(view: &View, pred: usize) -> bool {
+    let (mut seen, mut todo) = (BTreeSet::from([pred]), vec![pred]);
+    while let Some(p) = todo.pop() {
+        for r in view.rules.iter().filter(|r| r.head.pred == p) {
+            if !r.body.iter().any(|l| matches!(l, RLit::Pos(_))) {
+                return true;
+            }
+            for l in &r.body {
+                if let RLit::Pos(a) | RLit::Neg(a) = l {
+                    if view.preds[a.pred].derived && seen.insert(a.pred) {
+                        todo.push(a.pred);
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+/// The unknowns (not choices) on which it may depend which choice assignments are reachable (kernel spec 3.5): those
+/// written in an `unreachable` body or in a rule it depends on, and those of the facts beneath it. When there are
+/// none, every witness has the same reachable assignments; otherwise an assignment reachable under one witness may
+/// not be under another, so a violation that arises only under some assignments may vanish under another witness
+/// even when the kernel's `witness_dependent` flag, which is about one assignment, is false.
+pub fn reach_unknowns(view: &View) -> Vec<usize> {
+    let mut seen: BTreeSet<usize> = view.preds.iter().enumerate().filter(|(_, p)| p.unreachable).map(|(i, _)| i).collect();
+    let mut todo: Vec<usize> = seen.iter().copied().collect();
+    let mut out: BTreeSet<usize> = BTreeSet::new();
+    let unknown = |t: &T, out: &mut BTreeSet<usize>| {
+        if let T::Sym(k, _) = t {
+            if !crate::open::is_choice(view, *k) {
+                out.insert(*k);
+            }
+        }
+    };
+    while let Some(p) = todo.pop() {
+        if !view.preds[p].derived && !view.preds[p].constraint {
+            for f in view.facts.iter().filter(|f| f.pred == p) {
+                f.args.iter().for_each(|t| unknown(t, &mut out));
+            }
+            continue;
+        }
+        for r in view.rules.iter().filter(|r| r.head.pred == p) {
+            for l in &r.body {
+                match l {
+                    RLit::Pos(a) | RLit::Neg(a) => {
+                        a.args.iter().for_each(|t| unknown(t, &mut out));
+                        if seen.insert(a.pred) {
+                            todo.push(a.pred);
+                        }
+                    }
+                    RLit::Guard(x, _, y, _) => x.iter().chain(y).for_each(|t| unknown(&t.1, &mut out)),
+                }
+            }
+        }
+    }
+    out.into_iter().collect()
 }
 
 impl Just {

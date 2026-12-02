@@ -223,6 +223,29 @@ fn certificate_under(model: &Model, v: &Violation) -> Option<String> {
     (!verdicts.is_empty() && verdicts.iter().all(|(_, r)| r.is_ok())).then_some(text)
 }
 
+/// Whether a violation arises under every choice assignment, reachable or not, under the witness of `model`, each time
+/// with a justification that holds as written for every completion and whose root, as written, is `root` (the same
+/// violation whatever the values): then it arises whatever the witness, under whichever assignments it makes reachable.
+fn arises_everywhere(model: &Model, cert: &Certifier, v: &Violation, root: &str) -> bool {
+    let view = model.view;
+    let w: BTreeMap<String, String> =
+        crate::open::unknowns(view).map(|k| (view.syms[k].name.clone(), view.val(view.syms[k].ty, model.vals[k]))).collect();
+    let mut all = true;
+    let r = crate::just::each(view, &w, &mut |_, m, _| {
+        if all {
+            let found = loreproof_kernel::justify::violations(m).into_iter().find(|x| x.atom == v.atom);
+            all = found.is_some_and(|x| {
+                !loreproof_kernel::Justifier::new(m).flags(x.pred, x.row).witness_dependent || {
+                    let j = justify(m, x.pred, x.row);
+                    j.root(view) == root && cert.everywhere(&j)
+                }
+            });
+        }
+        Ok(())
+    });
+    r.is_ok() && all
+}
+
 /// Where a kernel position (a generated file and line) came from, in contribution terms.
 pub fn place(canon: &Canon, built: &Built, file: &str, line: usize, me: u32) -> String {
     match built.locate(file, line) {
@@ -351,7 +374,9 @@ impl Taint {
                     }
                 }
                 (Node::Absent { pattern, .. }, Sym::Absent(p))
-                    if !view.preds[pattern.pred].derived && unknown_facts.iter().any(|f| view.may_match(f, p)) =>
+                    if !view.preds[pattern.pred].derived
+                        && (unknown_facts.iter().any(|f| view.may_match(f, p))
+                            || (crate::just::has_unknown(view, p) && view.facts.iter().any(|f| view.may_match(f, p)))) =>
                 {
                     t.revealing = true;
                 }
@@ -588,9 +613,17 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     let j = justify(model, v.pred, v.row);
     let Sym::Atom(goal) = &j.sym[0] else { unreachable!("a violation's root is its constraint") };
     let certificate = cert.for_just(&j, goal, true, "contradiction").or_else(|| cert.search(goal, true, "contradiction"));
-    // A contradiction that arises for particular choice values is proved under that combination, or not at all.
+    // Which choice assignments are reachable may hang on unknowns (an `unreachable` statement depends on one): a
+    // violation that arises only under some assignments may then vanish under another witness, which makes them
+    // unreachable, even when the kernel's flag (about one assignment) says it does not hang on the witness.
+    // It is safe from that when it arises under every combination, reachable or not, as written for every completion,
+    // or has a certificate with the choices left opaque.
+    let reach: Vec<usize> = if certificate.is_some() { vec![] } else { crate::just::reach_unknowns(view) };
+    let reach: Vec<usize> = if reach.is_empty() || arises_everywhere(model, cert, v, &j.root(view)) { vec![] } else { reach };
+    // A contradiction that arises for particular choice values is proved under that combination, or not at all; a
+    // certificate under one combination says nothing when that combination may be unreachable under another witness.
     let (certificate, proved_under) = match certificate {
-        None if j.flags.choice_dependent => match certificate_under(model, v) {
+        None if j.flags.choice_dependent && reach.is_empty() => match certificate_under(model, v) {
             Some(c) => (Some(c), Some(model.choices().into_iter().collect::<BTreeMap<String, String>>())),
             None => (None, None),
         },
@@ -679,9 +712,16 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     };
     // The kernel's flag is coarse: a justification that holds as written for every completion does not hang on the
     // witness, even when an open absence leaves it without a certificate (spec 5, "Certificate search").
-    let wd = j.flags.witness_dependent && (certificate.is_some() || !cert.everywhere(&j));
+    let wd = (j.flags.witness_dependent && (certificate.is_some() || !cert.everywhere(&j))) || (!reach.is_empty() && certificate.is_none());
     let hangs_on: Vec<String> = if wd {
-        j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect()
+        let mut h: Vec<String> =
+            j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();
+        if certificate.is_none() {
+            h.extend(reach.iter().map(|&k| view.syms[k].name.clone()));
+        }
+        h.sort();
+        h.dedup();
+        h
     } else {
         vec![]
     };
@@ -690,6 +730,13 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     let mut hints = vec![];
     if !all_open.is_empty() {
         hints.push("missing: recording one of the open absences, or a fact that derives it, may resolve this".into());
+    }
+    if !reach.is_empty() && certificate.is_none() {
+        let names: Vec<&str> = reach.iter().map(|&k| view.syms[k].name.as_str()).collect();
+        hints.push(format!(
+            "which choice combinations are reachable depends on {} (an unreachable statement depends on it), and this violation does not arise under every combination: under other values the combinations it arises under may be unreachable",
+            names.join(", ")
+        ));
     }
     let justification = if withheld {
         let unknowns = if hangs_on.is_empty() { "the unknowns".to_string() } else { hangs_on.join(", ") };
