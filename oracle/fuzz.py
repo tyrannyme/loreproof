@@ -9,7 +9,7 @@ import tempfile
 import time
 import traceback
 
-from check_json import ValidationError, decode_json, validate_output
+from check_json import ValidationError, validate_output
 from fuzz_inputs import Input, sample_view
 from proof_candidates import mutations, proof_text, trace_proof
 from ref_lpk import (
@@ -43,32 +43,42 @@ def write_input(case, directory):
     return arguments
 
 
+def in_process_evaluator(prefix, enabled):
+    if not enabled or prefix is None:
+        return None
+    script = Path(prefix[-1]).resolve()
+    if script == HERE / "ref_lpk.py":
+        return cli
+    if script == HERE / "to_clingo.py":
+        from to_clingo import evaluate
+
+        def evaluate_cli(**kwargs):
+            return cli(evaluate, allow_proofs=False, **kwargs)
+
+        return evaluate_cli
+    return None
+
+
 class Implementation:
-    def __init__(self, command, in_process, check_only=False):
+    def __init__(self, command, in_process, check_only=False, explainer=None):
         self.command = command
         self.prefix = command_prefix(command)
-        script = Path(self.prefix[-1]).resolve()
-        self.check_only = check_only or script == HERE / "to_clingo.py"
-        if in_process and script == HERE / "ref_lpk.py":
-            self.evaluator = cli
-        elif in_process and script == HERE / "to_clingo.py":
-            from to_clingo import evaluate
+        self.check_only = check_only or Path(self.prefix[-1]).resolve() == HERE / "to_clingo.py"
+        self.evaluator = in_process_evaluator(self.prefix, in_process)
+        self.explainer = explainer
+        self.explain_prefix = command_prefix(explainer) if explainer is not None else None
+        self.explain_evaluator = in_process_evaluator(self.explain_prefix, in_process)
 
-            def evaluate_cli(**kwargs):
-                return cli(evaluate, allow_proofs=False, **kwargs)
-
-            self.evaluator = evaluate_cli
-        else:
-            self.evaluator = None
-
-    def run(self, arguments, cwd):
-        if self.evaluator is None:
-            return invoke(self.prefix, arguments, cwd)
+    def run(self, arguments, cwd, *, explain=False):
+        prefix, evaluator = ((self.explain_prefix, self.explain_evaluator) if explain
+                             else (self.prefix, self.evaluator))
+        if evaluator is None:
+            return invoke(prefix, arguments, cwd)
         argv = [str(cwd / arg) if arg in {"view.lore", "missing.lore", "witness", "choices", "proof"} else arg
                 for arg in arguments]
         lines = []
         try:
-            return self.evaluator(argv=argv, output=lines.append), lines, ""
+            return evaluator(argv=argv, output=lines.append), lines, ""
         except Exception:
             return -1, lines, traceback.format_exc()
 
@@ -76,18 +86,19 @@ class Implementation:
 def compare(case, implementations, directory, *, validate_json=False):
     arguments = write_input(case, directory)
     outputs = [implementation.run(arguments, directory) for implementation in implementations]
-    if case.proof is None and any(
+    resource_skip = case.proof is None and any(
         code == 2 and normalize(lines) == ["status error", "error resource"] for code, lines, _ in outputs
-    ):
-        return None, (), outputs
+    )
     signature = tuple(
         (code, tuple(normalize(lines)))
         for code, lines, _ in outputs
     )
-    bad = len(set(signature)) > 1
+    bad = not resource_skip and len(set(signature)) > 1
     for code, lines, _ in outputs:
         if not lines or code not in (0, 1, 2) or code != expected_exit(lines):
             bad = True
+        elif resource_skip:
+            continue
         elif case.proof is None and case.defect is not None:
             bad |= normalize(lines) != ["status error", f"error {case.defect}"]
         elif case.proof is None and code == 2:
@@ -98,16 +109,10 @@ def compare(case, implementations, directory, *, validate_json=False):
         witness = directory / "witness" if case.witness is not None else None
         choices = directory / "choices" if case.choices is not None else None
         for index, (implementation, (code, lines, stderr)) in enumerate(zip(implementations, outputs)):
-            json_code, json_lines, json_stderr = implementation.run([*arguments, "--json"], directory)
+            if implementation.explain_prefix is None:
+                continue
+            json_code, json_lines, json_stderr = implementation.run([*arguments, "--json"], directory, explain=True)
             try:
-                if json_code == 2:
-                    data = decode_json(json_lines)
-                    if isinstance(data, dict) and data.get("status") == "error" and any(
-                        isinstance(error, dict) and error.get("code") == "resource"
-                        for error in data.get("errors", [])
-                    ):
-                        validate_output(json_code, json_lines, files, witness, choices_file=choices, dump=case.dump)
-                        return None, (), outputs
                 validate_output(
                     json_code, json_lines, files, witness, choices_file=choices, dump=case.dump,
                     expected=normalize(lines),
@@ -117,7 +122,7 @@ def compare(case, implementations, directory, *, validate_json=False):
                 reason = str(error) if isinstance(error, ValidationError) else traceback.format_exc()
                 output = f"JSON validation failed: {reason}\nJSON exit {json_code}\n" + source(json_lines)
                 outputs[index] = code, lines, stderr + output + json_stderr
-    return bad, signature, outputs
+    return None if resource_skip and not bad else bad, signature, outputs
 
 
 def drop_proof_steps(lines):
@@ -185,7 +190,9 @@ def save_failure(case, implementations, number, seed, work, deadline, *, validat
     _, _, outputs = compare(reduced, implementations, destination, validate_json=validate_json)
     for index, (implementation, (code, lines, stderr)) in enumerate(zip(implementations, outputs), 1):
         (destination / f"implementation-{index}.txt").write_text(
-            f"command {implementation.command}\nexit {code}\n" + source(lines)
+            f"command {implementation.command}\n"
+            + (f"explainer {implementation.explainer}\n" if implementation.explainer is not None else "")
+            + f"exit {code}\n" + source(lines)
             + (f"stderr\n{stderr}" if stderr else ""), encoding="utf-8",
         )
     print(f"disagreement in case {number}, saved {destination}", flush=True)
@@ -203,8 +210,10 @@ def main():
                         help="one-based index of a command with no verify-proof support")
     parser.add_argument("--in-process", action="store_true",
                         help="use the Python CLI entry points directly for the two bundled scripts")
+    parser.add_argument("--explainer", metavar=("INDEX", "COMMAND"), nargs=2, action="append", default=[],
+                        help="one-based checker index and quoted command prefix for check --json")
     parser.add_argument("--validate-json", action="store_true",
-                        help="validate JSON output from every implementation")
+                        help="validate configured explainer commands (also enabled by --explainer)")
     args = parser.parse_args()
     if (len(args.implementations) < 2 or args.size < 2 or args.cases < 0 or args.time_limit <= 0
             or not 0 <= args.proof_rate <= 1 or any(
@@ -212,10 +221,20 @@ def main():
             )):
         parser.error("need at least two commands, size >= 2, cases >= 0, and valid time/rate/indices")
 
-    implementations = [
-        Implementation(command, args.in_process, index in args.check_only)
-        for index, command in enumerate(args.implementations, 1)
-    ]
+    explainers = {}
+    try:
+        for index_text, command in args.explainer:
+            index = int(index_text)
+            if not 1 <= index <= len(args.implementations) or index in explainers:
+                parser.error("--explainer needs a unique checker index in range")
+            explainers[index] = command
+        implementations = [
+            Implementation(command, args.in_process, index in args.check_only, explainers.get(index))
+            for index, command in enumerate(args.implementations, 1)
+        ]
+    except ValueError as error:
+        parser.error(str(error))
+    validate_json = args.validate_json or bool(explainers)
     proof_implementations = [implementation for implementation in implementations if not implementation.check_only]
     if args.proof_rate and not proof_implementations:
         parser.error("need a proof-capable implementation or --proof-rate 0")
@@ -234,14 +253,14 @@ def main():
             case = sample_view(rng, args.size)
             totals["cases"] += 1
             totals["well_formed" if case.defect is None else "ill_formed"] += 1
-            bad, signature, _ = compare(case, implementations, work, validate_json=args.validate_json)
+            bad, signature, _ = compare(case, implementations, work, validate_json=validate_json)
             if bad is None:
                 totals["resource"] += 1
                 continue
             if bad:
                 totals["disagreements"] += 1
                 save_failure(case, implementations, number, args.seed, work, deadline,
-                             validate_json=args.validate_json)
+                             validate_json=validate_json)
                 continue
             _, verdict = signature[0]
             totals["all_unreachable"] += "error unreachable" in verdict
@@ -315,6 +334,9 @@ def main():
         f"({totals['restricted_proofs']} restricted, {totals['invalid_mutations']} invalid mutations), "
         f"{totals['disagreements']} disagreements"
     )
+    for index, implementation in enumerate(implementations, 1):
+        if implementation.explain_prefix is None:
+            print(f"JSON validation skipped for implementation {index} (no explainer command)")
     return int(bool(totals["disagreements"]))
 
 

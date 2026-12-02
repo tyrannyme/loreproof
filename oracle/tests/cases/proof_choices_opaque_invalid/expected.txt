@@ -1,1 +1,1 @@
-proof picked invalid step 2: no covering closure
+proof picked invalid step 2: no closure covers the pattern

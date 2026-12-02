@@ -1,0 +1,5 @@
+pred p(int).
+pred b(int).
+b(1).
+p(X) :- b(X).
+p(X) :- p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X), p(X).

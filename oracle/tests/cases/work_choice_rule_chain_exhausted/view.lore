@@ -1,0 +1,41 @@
+choice ?c0:int in [0,1].
+choice ?c1:int in [0,1].
+choice ?c2:int in [0,1].
+choice ?c3:int in [0,1].
+choice ?c4:int in [0,1].
+pred g(int).
+g(?c0).
+pred p0(int).
+p0(1).
+pred p1(int).
+p1(X) :- p0(X), g(Y).
+pred p2(int).
+p2(X) :- p1(X), g(Y).
+pred p3(int).
+p3(X) :- p2(X), g(Y).
+pred p4(int).
+p4(X) :- p3(X), g(Y).
+pred p5(int).
+p5(X) :- p4(X), g(Y).
+pred p6(int).
+p6(X) :- p5(X), g(Y).
+pred p7(int).
+p7(X) :- p6(X), g(Y).
+pred p8(int).
+p8(X) :- p7(X), g(Y).
+pred p9(int).
+p9(X) :- p8(X), g(Y).
+pred p10(int).
+p10(X) :- p9(X), g(Y).
+pred p11(int).
+p11(X) :- p10(X), g(Y).
+pred p12(int).
+p12(X) :- p11(X), g(Y).
+pred p13(int).
+p13(X) :- p12(X), g(Y).
+pred p14(int).
+p14(X) :- p13(X), g(Y).
+pred p15(int).
+p15(X) :- p14(X), g(Y).
+pred p16(int).
+p16(X) :- p15(X), g(Y).

@@ -4,7 +4,7 @@ import clingo
 
 from ref_lpk import (
     Atom, BUILTIN_LOCATION, DEFAULT_MAX_WORK, Guard, KernelError, MAX_INT, MIN_INT, Offset, WorkBudget, canonical, cli,
-    evaluate as trace_model, is_var,
+    is_var,
 )
 
 
@@ -17,6 +17,8 @@ class Program:
         self.value_ids = {}
         self.guards = []
         self.locations = []
+        names = len(view.predicates) + len(view.constraints) - 2 + (len(view.unreachable) if view.choices else 0)
+        self.budget.spend(BUILTIN_LOCATION, names * names.bit_length())
         self.head_checks = view.constraints | (view.unreachable if view.choices else {})
         self.names = {
             **{name: f"p{i}" for i, name in enumerate(sorted(view.predicates))},
@@ -66,7 +68,7 @@ class Program:
         return guard_id, f"@guard({','.join([str(guard_id), *variables])})"
 
     def rule(self, rule):
-        self.budget.spend(rule.location)
+        self.budget.spend(rule.location, (len(rule.body) + 1) // 2)
         index = len(self.locations)
         self.locations.append(rule.location)
         positives = []
@@ -81,6 +83,7 @@ class Program:
                 positives.append(self.atom(literal.atom, location=rule.location))
         # Meter positive bindings during grounding, including those rejected
         # by a guard or negation. Clingo may simplify duplicate bindings.
+        self.budget.spend(rule.location, len(guards) * len(positives))
         variables = sorted({
             term for literal in rule.body if not isinstance(literal, Guard) and not literal.negative
             for term in literal.atom.args if is_var(term)
@@ -95,7 +98,14 @@ class Program:
         self.lines.append(f"{head} :- {', '.join(body)}." if body else f"{head}.")
 
     def translate(self):
-        for fact in sorted(self.view.facts, key=canonical):
+        count = len(self.view.facts)
+        self.budget.spend(BUILTIN_LOCATION, count * count.bit_length())
+
+        def source_key(fact):
+            self.budget.spend(BUILTIN_LOCATION, len(fact.args))
+            return canonical(fact)
+
+        for fact in sorted(self.view.facts, key=source_key):
             self.emit(self.atom(fact, location=self.view.fact_locations.get(fact, BUILTIN_LOCATION)), [])
         for rules in self.view.rules.values():
             for rule in rules:
@@ -148,7 +158,7 @@ class GuardValues:
         return clingo.Number(int(holds[guard.op]))
 
 
-def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=None):
+def evaluate(view, witness, *, max_work=DEFAULT_MAX_WORK, budget=None):
     if budget is None:
         budget = WorkBudget(max_work)
     program = Program(view, witness, budget)
@@ -167,12 +177,7 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=Non
     for symbol in symbols:
         atom = Atom(names[symbol.name], tuple(map(program.decode, symbol.arguments)))
         categories[symbol.name[0]].add(atom)
-    facts, violations, unreachable = categories["p"], categories["v"], categories["u"]
-    if trace is not None and violations and not unreachable:
-        # The solver supplies the model and verdict. Reuse reference provenance
-        # for explanations, since clingo's model does not include derivations.
-        trace_model(view, witness, trace=trace, max_work=None)
-    return facts, violations, unreachable
+    return categories["p"], categories["v"], categories["u"]
 
 
 if __name__ == "__main__":
