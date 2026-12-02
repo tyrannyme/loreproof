@@ -10,7 +10,7 @@ class: A
 witness: trunk ?t_warned <= 105
 witness: trunk ?t_survey <= 105
 witness: unburnt ?t_warned <= 105
-# section 5.3 (added during the run, newer than the build): no command prints the value the
+# section 13.1: no command prints the value the
 # witness gives any unknown. The witness checks above read the head entry's verdict.json, the audit
 # record; `status` must not carry a witness.
 step: status

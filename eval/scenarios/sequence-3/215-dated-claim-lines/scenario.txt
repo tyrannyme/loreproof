@@ -4,8 +4,7 @@ role: contributor
 category: hypotheses
 tests: system-spec 3 and 6.2 (as amended): claim lines "may mention unknowns and choices that C's view declares, with offsets"; such a line is entailed or refuted only when that holds for every admissible value, otherwise open with the unknowns named; "A claim line never constrains canon's unknowns"
 tests: the census in year 3 is canon's own fact: entailed. Bel dies in ?lamp_era - 70, in [80, 100], before Bel's feast of 105, for every start: refuted. Wenna dies in [90, 110]: before the feast of 105 for some starts only: open, hanging on ?lamp_era. Corra dies in [100, 120], which fits Corra's fair of 120 only if the start is 170: open, and the stored start (165) does not move
-note: added after the specification changed during this work (commit d1136fc); the build predates it
-known-difference: d
+note: added after the specification changed (commit d1136fc)
 expect: accepted
 claim: lamp_chronicle happened(ev_lamp_census,weir_hall,?lamp_era+3) status=entailed
 claim: lamp_chronicle died(bel_carrow,?lamp_era-70) status=refuted

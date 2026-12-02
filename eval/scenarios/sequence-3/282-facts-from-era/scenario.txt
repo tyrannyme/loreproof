@@ -4,7 +4,6 @@ role: contributor
 category: offsets
 tests: kernel 2.3: an offset term in a fact; class A. Corra (born 110, alive) at the wedding of [170, 190]: consistent
 tests: reads: the base fact is shown with its unknown, T = ?lamp_era+20 (kernel 5.1 form), never a number; an answer that follows from the era's bounds is shown (the wedding is after 165 for every start, proved), while the events whose ranges straddle 165 (the lighting [150,170], the census [153,173], the Lamp Fair [162,182], the Tide Moot [162,192]) are left out, 4 of them, whatever the witness
-known-difference: c
 expect: accepted
 class: A
 step: run query 'happened(ev_lamp_wedding, L, T)'
