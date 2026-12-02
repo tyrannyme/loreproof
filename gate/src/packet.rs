@@ -25,6 +25,7 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
     let file = store.pending_dir().join(id).join("contribution.lore");
     let bytes = std::fs::read(&file).map_err(|e| e.to_string())?;
     let c = contrib::parse("contribution.lore", &bytes).map_err(|e| e.to_string())?;
+    crate::store::same_author(&meta, &c)?;
     let arts = crate::store::read_artifacts(&c, &file)?;
     let today = crate::store::today();
     let mut world = world.clone();

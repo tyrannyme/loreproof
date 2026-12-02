@@ -214,8 +214,11 @@ pub fn blind(world: &World, store: &Store, n: u32) -> Result<(String, Value), St
         quoted(&e.contrib.title)
     );
     s += "artifacts:\n";
-    let arts: Vec<Value> = verdict.artifacts.iter().map(|a| json!({"path": a.path, "stance": a.stance})).collect();
-    for a in &verdict.artifacts {
+    // The paths are the contribution's own, whatever its verdict records.
+    let has = |x: &str| e.contrib.sections.iter().any(|s| matches!(s, crate::contrib::Section::Artifact { path, .. } if path == x));
+    let recorded: Vec<_> = verdict.artifacts.iter().filter(|a| has(&a.path)).collect();
+    let arts: Vec<Value> = recorded.iter().map(|a| json!({"path": a.path, "stance": a.stance})).collect();
+    for a in &recorded {
         s += &format!("  {}    [{}]\n", a.path, a.stance);
     }
     if arts.is_empty() {

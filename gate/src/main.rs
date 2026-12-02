@@ -191,12 +191,7 @@ fn identity(id: &str, reviewer: bool) -> Result<String, Done> {
     if authority::reserved(id) {
         return Err(usage(&format!("'{id}' is not an identity: the name owner is reserved for the owner (spec 7.1)")));
     }
-    let ok_name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
-    let valid = id == "owner"
-        || id.strip_prefix("agent:").is_some_and(ok_name)
-        || id.strip_prefix("steward:").is_some_and(ok_name)
-        || (reviewer && id.strip_prefix("reviewer:").is_some_and(ok_name));
-    if valid {
+    if authority::is_identity(id, reviewer) {
         Ok(id.to_string())
     } else {
         Err(usage(&format!("'{id}' is not an identity (owner, agent:NAME, steward:NAME{})", if reviewer { ", reviewer:NAME" } else { "" })))
@@ -436,6 +431,7 @@ fn lock(store: &Store) -> Result<store::WorldLock, Done> {
     if !store.exists() {
         return Err(no_world(store));
     }
+    store.refuse_unsafe().map_err(|e| fail(e, 2))?;
     if store.legacy().map_err(|e| fail(e, 2))? {
         return Err(fail(LEGACY, 2));
     }
@@ -448,11 +444,14 @@ const LEGACY: &str = "this world was written before the log's hash chain covered
 /// The world for a dry run: when `state.json` was written by another gate version, the state is rebuilt from the log
 /// in memory (nothing is written), so that the dry run says what `submit` would do.
 fn current_world(store: &Store) -> Result<(pipeline::World, Option<String>), Done> {
-    let (world, st) = state_of(store)?;
-    if st.gate == pipeline::GATE {
-        return Ok((world, None));
+    if !store.exists() {
+        return Err(no_world(store));
     }
-    let r = store.replay().map_err(|e| fail(format!("rebuilding the state from the log failed: {e}"), 2))?;
+    store.refuse_unsafe().map_err(|e| fail(e, 2))?;
+    if store.read_state().map_err(|e| fail(e, 2))?.gate == pipeline::GATE {
+        return Ok((world_of(store)?, None));
+    }
+    let r = store.replay().map_err(|e| fail(format!("rebuilding the state from the log failed: {}", e.msg), 2))?;
     if !r.legacy && !r.diffs.is_empty() {
         return Err(fail(store::REBUILD_DIFFERS, 2));
     }
@@ -506,8 +505,13 @@ fn run(raw: &[String]) -> Result<Done, Done> {
     let cmd = a.pos.first().cloned().unwrap_or_default();
     // What is written never rests on a smaller search than the default (spec 5.6).
     let least = just::settings::DEFAULT_SEARCH;
-    if ["init", "submit", "review", "attest"].contains(&cmd.as_str()) && num(&a, "--search-budget")?.is_some_and(|n| n < least) {
+    let writes = ["init", "submit", "review", "attest"].contains(&cmd.as_str());
+    if writes && num(&a, "--search-budget")?.is_some_and(|n| n < least) {
         return Err(usage(&format!("{cmd} takes a --search-budget of at least {least}, the default")));
+    }
+    // Nor does a record hold a larger one than replay would search with (spec 2).
+    if writes && num(&a, "--search-budget")?.is_some_and(|n| n > store::MAX_SEARCH) {
+        return Err(usage(&format!("{cmd} takes a --search-budget of at most {}", store::MAX_SEARCH)));
     }
     // What is accepted can be checked by everyone who does not raise the work budget (spec 2, 5.6).
     let most = loreproof_kernel::DEFAULT_MAX_WORK;
@@ -690,6 +694,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                     meta.approvals.push(Approval { by: who.clone(), assurance: "attested".into(), note, class: Some(meta.class) });
                     let file = store.pending_dir().join(&meta.id).join("contribution.lore");
                     let (bytes, c, arts) = read_contribution(&file)?;
+                    store::same_author(&meta, &c).map_err(|e| fail(e, 2))?;
                     let mut world = world_of(&store)?;
                     with_texts(&store, &mut world, &c)?;
                     let recs: Vec<_> = arts.iter().map(|x| x.0.clone()).collect();
@@ -1106,6 +1111,9 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             if !store.exists() {
                 return Err(no_world(&store));
             }
+            // A world that is refused is input that cannot be used (exit 2), like one that cannot be read; 1 is a difference.
+            store.refuse_unsafe().map_err(|e| fail(e, 2))?;
+            let failed = |what: &str, e: store::Failed| fail(format!("{what}: {}", e.msg), if e.differs { 1 } else { 2 });
             // The whole log, whatever head `state.json` records (spec 2); with --write, under the lock.
             let (write, upgrade) = (a.flags.contains_key("--write"), a.flags.contains_key("--upgrade"));
             if upgrade && !write {
@@ -1114,7 +1122,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let _lk = if write { Some(store.acquire().map_err(lock_failed)?) } else { None };
             let stale = if write { store.stale_state().map_err(|e| fail(e, 2))? } else { None };
             let disk_state = store.read_state().ok();
-            let mut r = store.replay().map_err(|e| fail(format!("replay failed: {e}"), 1))?;
+            let mut r = store.replay().map_err(|e| failed("replay failed", e))?;
             let mut s = String::new();
             if r.legacy {
                 s += "note: this world was written before the log's hash chain covered each entry's decision record (format 1): its verdicts are not covered by the chain, and it was replayed under the earlier rules, read-only\n";
@@ -1124,7 +1132,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 s += &r.log.iter().map(|l| format!("{l}\n")).collect::<String>();
                 upgraded = store.upgrade().map_err(|e| fail(format!("upgrade failed: {e}"), 2))?;
                 s += &upgraded.iter().map(|l| format!("{l}\n")).collect::<String>();
-                r = store.replay().map_err(|e| fail(format!("replay after the upgrade failed: {e}"), 1))?;
+                r = store.replay().map_err(|e| failed("replay after the upgrade failed", e))?;
             } else if upgrade {
                 s += "note: the log is in the current format and reproduced; nothing to upgrade\n";
             }
@@ -1133,10 +1141,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let exact = disk.as_deref() == Some(rebuilt.as_str());
             // The versions that wrote a state are information: the same state written by another version is the same.
             let older = disk_state.as_ref().is_some_and(|x| x.gate != pipeline::GATE);
-            let same = exact
-                || disk_state.as_ref().is_some_and(|x| {
-                    store::StateFile { gate: r.state.gate.clone(), kernel: r.state.kernel.clone(), ..x.clone() } == r.state
-                });
+            let same = exact || disk_state.as_ref().is_some_and(|x| x.reproduces(&r.state));
             // Entries that are not reproduced (in format 1, what the current rules would decide differently, is only listed).
             let failing = !r.legacy && !r.diffs.is_empty();
             // A state this gate does not reproduce the log of is written only when that was asked for, with --upgrade.
@@ -1144,7 +1149,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             if rewrite {
                 store::write_atomic(&store.dir.join("state.json"), rebuilt.as_bytes()).map_err(|e| fail(e, 2))?;
             }
-            if write && store.read_state().is_ok() {
+            if write && (same || rewrite) {
                 s += &store.reconcile_pending().map_err(|e| fail(e, 2))?.iter().map(|n| format!("note: {n}\n")).collect::<String>();
             }
             s += &r.log.iter().map(|l| format!("{l}\n")).collect::<String>();
@@ -1153,6 +1158,12 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             s += &match (same, disk.is_some(), older) {
                 (true, ..) if exact => "state.json reproduced byte for byte\n".to_string(),
+                (true, _, false) => {
+                    format!(
+                        "state.json reproduced, but not byte for byte{}\n",
+                        if rewrite { "; rewritten" } else { " (replay --write rewrites it)" }
+                    )
+                }
                 (true, ..) => {
                     format!("state.json reproduced; it was written by another gate version{}\n", if rewrite { "; rewritten" } else { "" })
                 }
@@ -1192,7 +1203,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 s += &if r.legacy {
                     format!("{n} {entries} accepted by another gate version would be classed or decided differently by the current rules (not changed):\n")
                 } else {
-                    format!("{n} {entries} {differ}: what the verdict records is not what its log gives, or its approvals do not suffice, under the rules of this gate:\n")
+                    format!("{n} {entries} {differ}: what the verdict records is not what its log gives, or its approvals do not suffice, or an identity in its records is not one that can act there, under the rules of this gate:\n")
                 };
                 for (n, version, ds) in &r.diffs {
                     s += &format!("  entry {n} (accepted by {version}):\n");

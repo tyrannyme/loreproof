@@ -289,7 +289,7 @@ fn f12_replay_reports_a_bad_verdict_and_never_crashes() {
     assert!(o.has("entry 2: replay does not reproduce it"), "{}{}", o.stdout, o.stderr);
     std::fs::write(verdict_path(&w, 2), "{ not json").unwrap();
     let o = lp(&["replay", &w]);
-    assert!(o.code == 1 && o.has("entry 2: verdict.json is malformed"), "{}{}", o.stdout, o.stderr);
+    assert!(o.code == 2 && o.has("entry 2: verdict.json is malformed"), "{}{}", o.stdout, o.stderr);
 }
 
 #[test]
