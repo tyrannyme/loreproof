@@ -43,7 +43,7 @@ Rules and constraints apply to every continuity. A fact not stated is unknown, n
 
 ### Dates relative to an unknown: `?u + n`
 
-A source that dates events by an era whose start nobody recorded gives each date as an offset from an unknown: Offset terms go in facts, `before` facts, expectations and claim lines, never on an entity-valued unknown.
+A source that dates events by an era whose start nobody recorded gives each date as an offset from an unknown, such as `?tides + 40`. Offset terms go in facts, `before` facts, expectations and claim lines, never on an entity-valued unknown.
 
 <!-- example tides.lore: check 0 -->
 ```lore
