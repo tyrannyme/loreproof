@@ -21,9 +21,11 @@ use crate::just::{self, settings, Sym};
 use crate::prover::Certifier;
 use crate::report::{self, VDiag};
 use crate::search::Search;
-use loreproof_kernel::check::View;
+use crate::text::Text;
+use loreproof_explain::Node;
 use loreproof_kernel::syntax::{Atom, Lit, Stmt, Term};
-use loreproof_kernel::{Model, Node, Violation};
+use loreproof_kernel::View;
+use loreproof_kernel::{Model, Violation};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -183,10 +185,10 @@ impl<'c> Space<'c> {
         let mut b = base.clone();
         let view = b.view().map_err(|e| crate::pipeline::kernel_message(canon, &b, &e, 0))?;
         let mut prefix = "lp_hyp_".to_string();
-        while view.preds.iter().any(|p| p.name.starts_with(&prefix)) {
+        while view.preds().iter().any(|p| p.name.starts_with(&prefix)) {
             prefix.insert(3, 'h');
         }
-        let derived = |a: &Atom| view.pred(&a.pred).is_some_and(|p| view.preds[p].derived && !view.preds[p].constraint);
+        let derived = |a: &Atom| view.pred(&a.pred).is_some_and(|p| view.preds()[p].derived && !view.preds()[p].constraint);
         let mut sp = Space {
             canon,
             cont: cont.to_string(),
@@ -199,7 +201,7 @@ impl<'c> Space<'c> {
             monotone: !just::has_unreachable(&view),
             views: std::cell::Cell::new(0),
         };
-        let closed: BTreeSet<&str> = view.closures.iter().map(|c| view.preds[c.pred].name.as_str()).collect();
+        let closed: BTreeSet<&str> = view.closures().iter().map(|c| view.preds()[c.pred].name.as_str()).collect();
         for i in canon.claimsets_in(cont) {
             let cs = &canon.claimsets[i];
             let mut adds = SetAdds { fixed: vec![], cases: vec![] };
@@ -218,11 +220,11 @@ impl<'c> Space<'c> {
                 // does not have and the claim set does not declare is alleged too, of the sort of its column.
                 let stmt = |sp: &mut Space, a: &Atom, yes: bool| -> Vec<Add> {
                     let mut out: Vec<Add> = vec![];
-                    let cols = view.pred(&a.pred).map(|p| view.preds[p].cols.clone()).unwrap_or_default();
+                    let cols = view.pred(&a.pred).map(|p| view.preds()[p].cols.clone()).unwrap_or_default();
                     for (t, ty) in a.args.iter().zip(&cols) {
-                        if let (loreproof_kernel::syntax::Term::Ent(e), loreproof_kernel::check::Ty::Sort(sort)) = (t, ty) {
+                        if let (loreproof_kernel::syntax::Term::Ent(e), loreproof_kernel::Ty::Sort(sort)) = (t, ty) {
                             if view.ent(e).is_none() && !cs.entities.iter().any(|x| x.0 == *e) {
-                                out.push(Add { text: format!("entity {e} : {}.", view.sorts[*sort]), line: k });
+                                out.push(Add { text: format!("entity {e} : {}.", view.sorts()[*sort]), line: k });
                             }
                         }
                     }
@@ -230,12 +232,12 @@ impl<'c> Space<'c> {
                         if closed.contains(a.pred.as_str()) {
                             sp.monotone = false;
                         }
-                        out.push(Add { text: format!("{a}."), line: k });
+                        out.push(Add { text: format!("{a}.", a = a.text()), line: k });
                         return out;
                     }
                     let name = format!("{prefix}{}", sp.reqs.len() + 1);
                     sp.reqs.insert(name.clone(), k);
-                    out.push(Add { text: format!("constraint {name}() :- {}{a}.", if yes { "not " } else { "" }), line: k });
+                    out.push(Add { text: format!("constraint {name}() :- {}{a}.", if yes { "not " } else { "" }, a = a.text()), line: k });
                     out
                 };
                 match &cl.claim {
@@ -413,8 +415,8 @@ impl<'c> Space<'c> {
         // Every unknown needs a value; one the start does not give (none here) takes its domain's first.
         let mut witness = witness;
         for k in crate::open::unknowns(&view) {
-            let u = &view.syms[k];
-            witness.entry(u.name.clone()).or_insert_with(|| view.val(u.ty, u.dom.values()[0]));
+            let u = &view.syms()[k];
+            witness.entry(u.name.clone()).or_insert_with(|| view.val(u.ty, u.dom.values().next().unwrap_or_default()));
         }
         let cert = Certifier::new(&view);
         let mut c = Case {
@@ -434,7 +436,7 @@ impl<'c> Space<'c> {
         // kind is read from its justification there, and under another assignment it may rest on no open absence.
         let mut unsupported: Vec<(String, String)> = vec![];
         let mut visit = |m: &Model| {
-            for v in loreproof_kernel::justify::violations(m).iter().filter(|v| just::is_world(v)) {
+            for v in crate::just::violations(m).iter().filter(|v| just::is_world(v)) {
                 let contradiction = just::contradiction(m, v);
                 if seen.contains(&v.atom) || (!contradiction && unsupported.iter().any(|u| u.0 == v.atom)) {
                     continue;
@@ -527,8 +529,7 @@ impl<'c> Space<'c> {
         c: &mut Case,
     ) -> Result<(), loreproof_kernel::Error> {
         let entity_unknown = |n: &str| {
-            view.sym(n)
-                .is_some_and(|k| !crate::open::is_choice(view, k) && matches!(view.syms[k].dom, loreproof_kernel::check::Dom::Set(_)))
+            view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k) && matches!(view.syms()[k].dom, loreproof_kernel::Dom::Set(_)))
         };
         let first: BTreeSet<String> =
             c.contradictions.iter().flat_map(|d| d.hangs_on.iter().cloned()).filter(|n| entity_unknown(n)).collect();
@@ -537,7 +538,7 @@ impl<'c> Space<'c> {
         }
         let candidates = |n: &str| -> Vec<String> {
             let k = view.sym(n).expect("a declared unknown");
-            view.syms[k].dom.values().into_iter().map(|v| view.val(view.syms[k].ty, v)).collect()
+            view.syms()[k].dom.values().map(|v| view.val(view.syms()[k].ty, v)).collect()
         };
         // A worklist of partial assignments; each is split on the unknowns its contradictions still hang on.
         let mut todo: Vec<BTreeMap<String, String>> = vec![BTreeMap::new()];
@@ -559,11 +560,11 @@ impl<'c> Space<'c> {
             }
             let fix_text = |t: &str| -> String { fix_symbols(t, &fixed) };
             let stmts: Vec<loreproof_kernel::syntax::Located> = view
-                .stmts
+                .statements()
                 .iter()
                 .map(|l| loreproof_kernel::syntax::Located { stmt: fix_stmt(&l.stmt, &fixed), at: l.at.clone() })
                 .collect();
-            let fv = crate::canon::kernel_view(stmts)?;
+            let fv = View::new(stmts)?;
             let none = |_: &Violation| false;
             let f = Search {
                 view: &fv,
@@ -576,9 +577,10 @@ impl<'c> Space<'c> {
             .run()?;
             let mut w = f.witness.clone();
             for k in crate::open::unknowns(&fv) {
-                let u = &fv.syms[k];
-                w.entry(u.name.clone())
-                    .or_insert_with(|| c.witness.get(&u.name).cloned().unwrap_or_else(|| fv.val(u.ty, u.dom.values()[0])));
+                let u = &fv.syms()[k];
+                w.entry(u.name.clone()).or_insert_with(|| {
+                    c.witness.get(&u.name).cloned().unwrap_or_else(|| fv.val(u.ty, u.dom.values().next().unwrap_or_default()))
+                });
             }
             if f.found {
                 // A completion free of contradictions: confirmed against the hypothesis view itself.
@@ -649,7 +651,7 @@ impl<'c> Space<'c> {
         for (i, n) in j.tree.nodes.iter().enumerate() {
             match n {
                 Node::Rule { rule, .. } => {
-                    let name = &view.preds[view.rules[*rule].head.pred].name;
+                    let name = &view.preds()[view.rules()[*rule].head.pred].name;
                     out.extend(self.reqs.get(name));
                 }
                 Node::Fact { sources, .. } => {
@@ -665,7 +667,7 @@ impl<'c> Space<'c> {
             };
             names.extend(text.split(['(', ')', ',', ' ']).map(str::to_string));
         }
-        let rep = |x: &str| view.ent(x).map(|k| view.ents[k].0.clone());
+        let rep = |x: &str| view.ent(x).map(|k| view.entities()[k].0.clone());
         for a in adds {
             if let Some(rest) = a.text.strip_prefix("same ") {
                 let (x, y) = rest.trim_end_matches('.').split_once(" = ").unwrap_or(("", ""));
@@ -1177,7 +1179,7 @@ fn fix_stmt(st: &Stmt, fixed: &BTreeMap<String, String>) -> Stmt {
 /// The canonical text of a statement given as text, with each unknown of `fixed` read as its candidate.
 fn fix_symbols(text: &str, fixed: &BTreeMap<String, String>) -> String {
     match loreproof_kernel::syntax::parse_view("fix", text.as_bytes()) {
-        Ok(ls) => ls.iter().map(|l| fix_stmt(&l.stmt, fixed).to_string()).collect::<Vec<_>>().join(" "),
+        Ok(ls) => ls.iter().map(|l| fix_stmt(&l.stmt, fixed).text()).collect::<Vec<_>>().join(" "),
         Err(_) => text.to_string(),
     }
 }

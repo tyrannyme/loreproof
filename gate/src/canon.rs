@@ -1,8 +1,9 @@
 //! The canon: every statement with the entry that owns it, continuities, exclusions, retractions, claim sets,
 //! expectations and proofs (system spec 2, 3, 4), and the kernel input files of a continuity's view.
 use crate::contrib::{Attr, ClaimLine, Contribution, Expect, Section, Src, Standing};
-use loreproof_kernel::check::{self, View};
+use crate::text::Text;
 use loreproof_kernel::syntax::{self, Atom, Lit, Located, Pos, Stmt, Term};
+use loreproof_kernel::View;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, OnceLock};
@@ -156,6 +157,8 @@ pub struct Entry {
     pub status: Status,
     /// When its content was decided: its `date:`, else the date it was accepted; empty when not recorded (spec 12).
     pub date: String,
+    /// The pending record it was approved from, if any (`store::Store::lock` reconciles with it).
+    pub pending: String,
 }
 
 #[derive(Clone, Debug)]
@@ -178,6 +181,44 @@ pub struct Problem {
 
 fn problem(line: usize, message: impl Into<String>) -> Problem {
     Problem { line, message: message.into() }
+}
+
+/// How a statement was retracted: by `@retract`, with its entry by `@supersedes N`, or by adopting entry `N`'s proposed
+/// removal. Only the wording of a reason depends on it, never a class.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Route {
+    Retract,
+    Supersede(u32),
+    Adopt(u32),
+}
+
+/// What applying a contribution changed in the canon: what authority classes (spec 7.2), whatever directives made the
+/// change. Indices are into the canon after the contribution; each change carries the line of what made it.
+#[derive(Clone, Debug, Default)]
+pub struct Effect {
+    /// Statements added (into `stmts`): written in `@in`, adopted from a proposal (`CStmt::adopted_from`), or carried
+    /// from a strand (`CStmt::carried`).
+    pub added: Vec<usize>,
+    /// Statements retracted (into `stmts`), with the line and the route.
+    pub retracted: Vec<(usize, usize, Route)>,
+    /// Exclusions declared (into `excludes`).
+    pub excluded: Vec<usize>,
+    /// Exclusions that leave with their superseded entry (into `excludes`), with the line.
+    pub unexcluded: Vec<(usize, usize)>,
+    /// Continuities created and retired, with the line.
+    pub created: Vec<(String, usize)>,
+    pub retired: Vec<(String, usize)>,
+    /// Entries superseded, and entries whose proposal is adopted, with the line.
+    pub superseded: Vec<(u32, usize)>,
+    pub adopted: Vec<(u32, usize)>,
+    /// Proposed statements and removals made (into `proposals`), and open ones withdrawn with their superseded entry.
+    pub proposed: Vec<usize>,
+    pub withdrawn: Vec<(usize, usize)>,
+    /// Telling rules declared, and those removed with their superseded entry (into `tellings`).
+    pub told: Vec<usize>,
+    pub untold: Vec<(usize, usize)>,
+    /// Expectations declared (into `expects`).
+    pub expects: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -238,20 +279,6 @@ pub struct Built {
     pub labels: Vec<String>,
 }
 
-/// The kernel's built-in statements (kernel spec 2.5), parsed once.
-pub fn builtin() -> &'static [Located] {
-    static B: OnceLock<Vec<Located>> = OnceLock::new();
-    B.get_or_init(|| syntax::parse_view("<builtin>", check::PRELUDE.as_bytes()).expect("the kernel prelude parses"))
-}
-
-/// Statically checks statements (after the kernel's built-ins) into a view: `loreproof_kernel::load` without parsing.
-pub fn kernel_view(stmts: impl IntoIterator<Item = Located>) -> Result<View, loreproof_kernel::Error> {
-    let mut all = builtin().to_vec();
-    let n = all.len();
-    all.extend(stmts);
-    check::check(all, n)
-}
-
 impl Built {
     /// Appends one statement to a pseudo-file.
     fn add(&mut self, file: &str, stmt: Stmt, o: Origin) {
@@ -259,7 +286,7 @@ impl Built {
         lines.push(o);
         let at = Pos { file: name.clone(), line: lines.len() };
         if let Stmt::Fact(a) = &stmt {
-            self.facts.entry(a.to_string()).or_default().push(o);
+            self.facts.entry(a.text()).or_default().push(o);
         }
         self.stmts.push(Located { stmt, at });
     }
@@ -290,8 +317,8 @@ impl Built {
                 first.entry(e.clone()).or_insert(k);
             }
         }
-        let v = kernel_view(std::mem::take(&mut self.stmts))?;
-        for class in v.aliases() {
+        let v = View::new(std::mem::take(&mut self.stmts))?;
+        for class in loreproof_explain::text::aliases(&v) {
             self.aka.insert(class[0].to_string(), class[1..].iter().map(|s| s.to_string()).collect());
             for n in &class[1..] {
                 self.reps.insert(n.to_string(), class[0].to_string());
@@ -518,9 +545,15 @@ impl Canon {
             .collect()
     }
 
-    /// Statements in a continuity's view: indices into `stmts`.
+    /// Statements in a continuity's view: indices into `stmts`. The one definition of what a view contains (spec 4.1).
     pub fn stmts_in(&self, cont: &str) -> Vec<usize> {
         self.stmts_of(cont, false)
+    }
+
+    /// The view of every continuity that is evaluated, as statement indices, computed once: what authority reads
+    /// whenever a rule asks what a continuity's view contains.
+    pub fn index(&self) -> Index {
+        Index { views: self.cont_names().into_iter().map(|c| (c.clone(), self.stmts_in(&c).into_iter().collect())).collect() }
     }
 
     /// Statements in a continuity's view; with `as_retired`, also those of entries retired with their continuity: the
@@ -601,33 +634,6 @@ impl Canon {
         out
     }
 
-    /// The contribution with each `@adopts N` also given as `@in` sections holding entry `N`'s open proposed
-    /// statements, and `@retract` sections holding its proposed removals (at the line of the `@adopts`): what
-    /// classification and the pipeline count as its own (spec 9).
-    pub fn expand_adoptions(&self, c: &Contribution) -> Contribution {
-        let mut x = c.clone();
-        for s in &c.sections {
-            let Section::Adopts { entry, line } = s else { continue };
-            let mut by: BTreeMap<(&str, bool), Vec<Src>> = BTreeMap::new();
-            for p in self.proposals.iter().filter(|p| p.owner == *entry && p.adopted.is_none()) {
-                by.entry((&p.cont, p.retract)).or_default().push(Src { line: *line, ..p.src.clone() });
-            }
-            for ((cont, retract), stmts) in by {
-                x.sections.push(if retract {
-                    Section::Retract { cont: cont.to_string(), stmts, line: *line }
-                } else {
-                    Section::In { cont: cont.to_string(), stmts, excludes: vec![], line: *line }
-                });
-            }
-        }
-        x
-    }
-
-    /// The statements in some view: not retracted, of an entry in view (whatever continuity holds them).
-    pub fn live_stmts(&self) -> impl Iterator<Item = &Stmt> {
-        self.stmts.iter().filter(|s| s.retracted.is_none() && self.status(s.owner).in_view()).map(|s| &s.src.stmt)
-    }
-
     /// The canonical text of every rule and constraint in force (spec 2: hashed into each verdict).
     pub fn rules_text(&self) -> String {
         let mut v: Vec<&str> = self
@@ -641,23 +647,33 @@ impl Canon {
         v.join("\n")
     }
 
-    /// Applies the structure of contribution `n` (spec 3): continuities, supersession, retractions, additions,
-    /// exclusions, claim sets, expectations and proofs. Statuses other than supersession are not touched.
-    pub fn apply(&mut self, n: u32, author: &str, c: &Contribution) -> Result<(), Vec<Problem>> {
-        let mut probs = vec![];
-        self.entries.push(Entry { n, contrib: c.clone(), author: author.to_string(), status: Status::Active, date: c.date.clone() });
+    /// Applies contribution `n` to the canon (spec 3): continuities, retirements, supersession, retractions, additions,
+    /// exclusions, carries, adoptions, proposals, telling rules, claim sets, expectations and proofs; statuses other than
+    /// supersession and retirement are not touched. Returns what changed, for authority to class (spec 7.2), and the
+    /// problems found; with problems, the canon is half-applied and must be dropped.
+    pub fn apply(&mut self, n: u32, author: &str, c: &Contribution) -> (Effect, Vec<Problem>) {
+        let (mut eff, mut probs) = (Effect::default(), vec![]);
+        self.entries.push(Entry {
+            n,
+            contrib: c.clone(),
+            author: author.to_string(),
+            status: Status::Active,
+            date: c.date.clone(),
+            pending: String::new(),
+        });
         // Continuities first, so that later sections may use them whatever their order.
         for s in &c.sections {
-            if let Section::Continuity { name, parent, merges, line } = s {
-                if self.cont(name).is_some() {
-                    probs.push(problem(*line, format!("continuity {name} already exists")));
-                } else if self.cont(parent).is_none() {
-                    probs.push(problem(*line, format!("parent continuity {parent} does not exist")));
-                } else if self.retired(parent) {
-                    probs.push(problem(*line, format!("parent continuity {parent} is retired: it accepts no contributions")));
-                } else if let Some(m) = self.merge_problem(name, parent, merges) {
-                    probs.push(problem(*line, m));
-                } else {
+            let Section::Continuity { name, parent, merges, line } = s else { continue };
+            let why = if self.cont(name).is_some() {
+                Some(format!("continuity {name} already exists"))
+            } else if self.cont(parent).is_none() {
+                Some(format!("parent continuity {parent} does not exist"))
+            } else {
+                self.merge_problem(name, parent, merges)
+            };
+            match why {
+                Some(m) => probs.push(problem(*line, m)),
+                None => {
                     self.conts.push(Cont {
                         name: name.clone(),
                         parent: Some(parent.clone()),
@@ -665,87 +681,25 @@ impl Canon {
                         retired: None,
                         merges: merges.clone(),
                     });
+                    eff.created.push((name.clone(), *line));
                 }
             }
         }
-        // Retirements next, so that nothing in this contribution can add to what it retires (spec 4.3).
-        let mut retiring = false;
-        for s in &c.sections {
-            if let Section::Retire { cont, line } = s {
-                match self.cont(cont) {
-                    None => probs.push(problem(*line, format!("continuity {cont} does not exist"))),
-                    Some(x) if x.parent.is_none() => probs.push(problem(*line, "the trunk cannot be retired")),
-                    Some(x) if x.retired.is_some() => probs.push(problem(*line, format!("continuity {cont} is already retired"))),
-                    Some(_) => {
-                        retiring = true;
-                        for d in self.descendants(cont) {
-                            if let Some(x) = self.conts.iter_mut().find(|x| x.name == d && x.retired.is_none()) {
-                                x.retired = Some(n);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        let known = |me: &Canon, cont: &str, line: usize, probs: &mut Vec<Problem>| {
-            let ok = me.cont(cont).is_some() && !me.retired(cont);
-            if me.cont(cont).is_none() {
-                probs.push(problem(line, format!("continuity {cont} does not exist")));
-            } else if !ok {
-                probs.push(problem(line, format!("continuity {cont} is retired: it accepts no contributions")));
-            }
-            ok
-        };
         // Supersession and retractions act on the canon as it was before this contribution.
         for s in &c.sections {
             match s {
                 Section::Supersedes { entry, line } => {
-                    if *entry >= n {
+                    if *entry == 0 || *entry >= n {
                         probs.push(problem(*line, format!("entry {entry} does not exist yet")));
                     } else if self.status(*entry) == Status::Superseded {
                         probs.push(problem(*line, format!("entry {entry} is already superseded")));
                     } else {
-                        for st in self.stmts.iter_mut().filter(|st| st.owner == *entry && st.retracted.is_none()) {
-                            st.retracted = Some(n);
-                        }
-                        self.entries[*entry as usize - 1].status = Status::Superseded;
+                        self.supersede(*entry, *line, n, &mut eff);
                     }
                 }
                 Section::Retract { cont, stmts, .. } => {
-                    if self.retired(cont) {
-                        probs.push(problem(
-                            stmts.first().map_or(0, |x| x.line),
-                            format!("continuity {cont} is retired: it accepts no contributions"),
-                        ));
-                        continue;
-                    }
                     for src in stmts {
-                        if let Stmt::Fact(a) = &src.stmt {
-                            if SYSTEM_FACTS.contains(&a.pred.as_str()) {
-                                probs.push(problem(
-                                    src.line,
-                                    format!(
-                                        "{} facts belong to the system, which states them in each view; no contribution can retract one",
-                                        a.pred
-                                    ),
-                                ));
-                                continue;
-                            }
-                        }
-                        if prelude().iter().any(|l| l.stmt.to_string() == src.text) {
-                            probs.push(problem(src.line, "this statement is part of the system prelude, which no contribution can change"));
-                            continue;
-                        }
-                        let mut hit = false;
-                        for st in self.stmts.iter_mut() {
-                            if st.cont == *cont && st.src.text == src.text && st.retracted.is_none() && st.owner < n {
-                                st.retracted = Some(n);
-                                hit = true;
-                            }
-                        }
-                        if !hit {
-                            probs.push(problem(src.line, format!("nothing to retract: {} is not a statement of {cont}", src.text)));
-                        }
+                        self.retract(cont, src, src.line, Route::Retract, n, &mut eff, &mut probs);
                     }
                 }
                 _ => {}
@@ -753,64 +707,56 @@ impl Canon {
         }
         let mut new_sets = vec![];
         let mut index = 0;
+        let exists = |me: &Canon, cont: &str, line: usize, probs: &mut Vec<Problem>| {
+            let ok = me.cont(cont).is_some();
+            if !ok {
+                probs.push(problem(line, format!("continuity {cont} does not exist")));
+            }
+            ok
+        };
         for s in &c.sections {
             match s {
                 Section::In { cont, stmts, excludes, line } => {
-                    if !known(self, cont, *line, &mut probs) {
+                    if !exists(self, cont, *line, &mut probs) {
                         continue;
                     }
                     for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
-                        self.stmts.push(CStmt {
-                            owner: n,
-                            cont: cont.clone(),
-                            src: src.clone(),
-                            retracted: None,
-                            adopted_from: None,
-                            carried: None,
-                        });
+                        self.add(n, cont, src.clone(), None, None, &mut eff);
                     }
                     for src in excludes {
+                        eff.excluded.push(self.excludes.len());
                         self.excludes.push(Excl { owner: n, cont: cont.clone(), src: src.clone() });
                     }
                 }
                 Section::Carry { cont, strand, stmts, line } => {
-                    if !known(self, cont, *line, &mut probs) {
+                    if !exists(self, cont, *line, &mut probs) {
                         continue;
                     }
                     let merges = self.cont(cont).map(|x| x.merges.clone()).unwrap_or_default();
                     if merges.is_empty() {
                         probs.push(problem(
                             *line,
-                            format!("{cont} is not a merged continuity: only a merged continuity carries facts (spec 17)"),
+                            format!("{cont} is not a merged continuity: only a merged continuity carries facts (spec 4.4)"),
                         ));
-                        continue;
-                    }
-                    if !merges.contains(strand) {
+                    } else if !merges.contains(strand) {
                         probs
                             .push(problem(*line, format!("{strand} is not one of the continuities {cont} merges ({})", merges.join(", "))));
-                        continue;
-                    }
-                    for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
-                        self.stmts.push(CStmt {
-                            owner: n,
-                            cont: cont.clone(),
-                            src: src.clone(),
-                            retracted: None,
-                            adopted_from: None,
-                            carried: Some(strand.clone()),
-                        });
+                    } else {
+                        for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
+                            self.add(n, cont, src.clone(), None, Some(strand.clone()), &mut eff);
+                        }
                     }
                 }
                 Section::Proposed { cont, stmts, line } => {
-                    if !known(self, cont, *line, &mut probs) {
-                        continue;
-                    }
-                    for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
-                        self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None, retract: false });
+                    if exists(self, cont, *line, &mut probs) {
+                        for src in stmts.iter().filter(|s| placeable(cont, s, &mut probs)) {
+                            eff.proposed.push(self.proposals.len());
+                            self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None, retract: false });
+                        }
                     }
                 }
                 Section::ProposedRetract { cont, stmts, line } => {
-                    if !known(self, cont, *line, &mut probs) {
+                    if !exists(self, cont, *line, &mut probs) {
                         continue;
                     }
                     for src in stmts {
@@ -825,11 +771,12 @@ impl Canon {
                             ));
                             continue;
                         }
+                        eff.proposed.push(self.proposals.len());
                         self.proposals.push(Proposal { owner: n, cont: cont.clone(), src: src.clone(), adopted: None, retract: true });
                     }
                 }
                 Section::Adopts { entry, line } => {
-                    if *entry >= n {
+                    if *entry == 0 || *entry >= n {
                         probs.push(problem(*line, format!("entry {entry} does not exist yet")));
                         continue;
                     }
@@ -839,46 +786,27 @@ impl Canon {
                         .collect();
                     if !st.in_view() {
                         probs.push(problem(*line, format!("entry {entry} is {}: its proposal no longer stands", st.word())));
-                    } else if open.is_empty() {
-                        probs.push(problem(*line, format!("entry {entry} has no open proposal")));
-                    }
-                    if !st.in_view() || open.is_empty() {
                         continue;
                     }
+                    if open.is_empty() {
+                        probs.push(problem(*line, format!("entry {entry} has no open proposal")));
+                        continue;
+                    }
+                    // The adopted statements are this contribution's own (spec 9): a proposed removal is a retraction.
+                    eff.adopted.push((*entry, *line));
                     for i in open {
                         let p = self.proposals[i].clone();
-                        if !known(self, &p.cont, *line, &mut probs) {
-                            continue;
-                        }
                         if p.retract {
-                            // A proposed removal is a retraction once adopted: a revision (spec 10.1, 9).
-                            let mut hit = false;
-                            for st in self
-                                .stmts
-                                .iter_mut()
-                                .filter(|st| st.cont == p.cont && st.src.text == p.src.text && st.retracted.is_none() && st.owner < n)
-                            {
-                                st.retracted = Some(n);
-                                hit = true;
-                            }
-                            if !hit {
-                                probs.push(problem(
-                                    *line,
-                                    format!(
-                                        "entry {entry} proposes retracting {}, which is no longer a statement of {}",
-                                        p.src.text, p.cont
-                                    ),
-                                ));
+                            let before = probs.len();
+                            self.retract(&p.cont, &p.src, *line, Route::Adopt(*entry), n, &mut eff, &mut probs);
+                            for x in probs.iter_mut().skip(before) {
+                                x.message = format!(
+                                    "entry {entry} proposes retracting {}, which is no longer a statement of {}",
+                                    p.src.text, p.cont
+                                );
                             }
                         } else {
-                            self.stmts.push(CStmt {
-                                owner: n,
-                                cont: p.cont,
-                                src: p.src,
-                                retracted: None,
-                                adopted_from: Some(*entry),
-                                carried: None,
-                            });
+                            self.add(n, &p.cont, p.src, Some(*entry), None, &mut eff);
                         }
                         self.proposals[i].adopted = Some(n);
                     }
@@ -888,10 +816,11 @@ impl Canon {
                         probs.push(problem(*line, format!("telling rule {name} is declared twice")));
                         continue;
                     }
+                    eff.told.push(self.tellings.len());
                     self.tellings.push(Telling { owner: n, name: name.clone(), text: text.clone(), forbid: forbid.clone(), line: *line });
                 }
                 Section::Claims { set, cont, standing, entities, lines, line } => {
-                    if !known(self, cont, *line, &mut probs) {
+                    if !exists(self, cont, *line, &mut probs) {
                         continue;
                     }
                     if self.claimsets.iter().any(|x| &x.name == set && self.status(x.owner) != Status::Superseded) {
@@ -909,21 +838,22 @@ impl Canon {
                     });
                 }
                 Section::Expect { cont, items, line } => {
-                    if !known(self, cont, *line, &mut probs) {
+                    if !exists(self, cont, *line, &mut probs) {
                         continue;
                     }
                     for it in items {
                         index += 1;
+                        eff.expects.push(self.expects.len());
                         self.expects.push(Exp { owner: n, cont: cont.clone(), index, item: it.clone() });
                     }
                 }
                 Section::Proof { cont, text, goals, line } => {
-                    if known(self, cont, *line, &mut probs) {
+                    if exists(self, cont, *line, &mut probs) {
                         self.proofs.push(ProofFile { owner: n, cont: cont.clone(), text: text.clone(), goals: goals.clone() });
                     }
                 }
                 Section::Witness { cont, line, .. } => {
-                    known(self, cont, *line, &mut probs);
+                    exists(self, cont, *line, &mut probs);
                 }
                 Section::Artifact { stance: crate::contrib::Stance::InWorld(set), line, .. }
                     if !self.claimsets.iter().any(|x| &x.name == set) && !new_sets.contains(set) =>
@@ -942,19 +872,131 @@ impl Canon {
                 probs.push(problem(e.src.line, format!("{} is not in an ancestor of {}, so it cannot be excluded", e.src.text, e.cont)));
             }
         }
+        // A retired continuity cannot be changed by any route (spec 4.3): this is decided on the effect, once, whatever
+        // directive made the change. Retirements come last, so that nothing in this contribution can change what it
+        // retires either.
+        let changed = self.changed_by(&eff, n);
+        let mut seen = BTreeSet::new();
+        for (c, line, via) in &changed {
+            if self.retired(c) && seen.insert(c.clone()) {
+                let why = format!("continuity {c} is retired: it accepts no contributions, and a retired continuity cannot be changed by any route (spec 4.3)");
+                probs.push(problem(
+                    *line,
+                    via.map_or(why.clone(), |e| format!("entry {e} has content in {c}, so superseding it would change {c}: {why}")),
+                ));
+            }
+        }
+        for s in &c.sections {
+            let Section::Retire { cont, line } = s else { continue };
+            match self.cont(cont) {
+                None => probs.push(problem(*line, format!("continuity {cont} does not exist"))),
+                Some(x) if x.parent.is_none() => probs.push(problem(*line, "the trunk cannot be retired")),
+                Some(x) if x.retired.is_some() => probs.push(problem(*line, format!("continuity {cont} is already retired"))),
+                Some(_) => eff.retired.push((cont.clone(), *line)),
+            }
+        }
+        for (cont, line) in eff.retired.clone() {
+            if let Some((k, ..)) = changed.iter().find(|(k, ..)| self.descendants(&cont).contains(k)) {
+                probs.push(problem(
+                    line,
+                    format!(
+                        "this contribution also changes {k}, which retiring {cont} retires: a retired continuity accepts no contributions"
+                    ),
+                ));
+            }
+            for d in self.descendants(&cont) {
+                if let Some(x) = self.conts.iter_mut().find(|x| x.name == d && x.retired.is_none()) {
+                    x.retired = Some(n);
+                }
+            }
+        }
         // Entries whose every piece of content is now in a retired continuity are retired with it (spec 4.3).
-        if retiring {
+        if !eff.retired.is_empty() {
             for o in 1..n {
                 if matches!(self.status(o), Status::Active | Status::Stale) && self.all_retired(o) {
                     self.entries[o as usize - 1].status = Status::Retired;
                 }
             }
         }
-        if probs.is_empty() {
-            Ok(())
-        } else {
-            Err(probs)
+        (eff, probs)
+    }
+
+    /// Adds a statement of entry `n` to `cont`: written there, adopted from a proposal, or carried from a strand.
+    fn add(&mut self, n: u32, cont: &str, src: Src, adopted_from: Option<u32>, carried: Option<String>, eff: &mut Effect) {
+        eff.added.push(self.stmts.len());
+        self.stmts.push(CStmt { owner: n, cont: cont.to_string(), src, retracted: None, adopted_from, carried });
+    }
+
+    /// Retracts the statements of `cont` whose text is `src`'s (spec 3.2), by entry `n` at `line`.
+    #[allow(clippy::too_many_arguments)]
+    fn retract(&mut self, cont: &str, src: &Src, line: usize, route: Route, n: u32, eff: &mut Effect, probs: &mut Vec<Problem>) {
+        if let Stmt::Fact(a) = &src.stmt {
+            if SYSTEM_FACTS.contains(&a.pred.as_str()) {
+                let m = format!("{} facts belong to the system, which states them in each view; no contribution can retract one", a.pred);
+                probs.push(problem(src.line, m));
+                return;
+            }
         }
+        if prelude().iter().any(|l| l.stmt.text() == src.text) {
+            probs.push(problem(src.line, "this statement is part of the system prelude, which no contribution can change"));
+            return;
+        }
+        let mut hit = false;
+        for i in 0..self.stmts.len() {
+            let st = &mut self.stmts[i];
+            if st.cont == cont && st.src.text == src.text && st.retracted.is_none() && st.owner < n {
+                st.retracted = Some(n);
+                eff.retracted.push((i, line, route));
+                hit = true;
+            }
+        }
+        if !hit {
+            probs.push(problem(src.line, format!("nothing to retract: {} is not a statement of {cont}", src.text)));
+        }
+    }
+
+    /// Supersedes entry `e` by entry `n` at `line` (spec 3.2): all its statements are retracted, and its exclusions,
+    /// proposals and telling rules leave with it.
+    fn supersede(&mut self, e: u32, line: usize, n: u32, eff: &mut Effect) {
+        eff.superseded.push((e, line));
+        for i in 0..self.stmts.len() {
+            if self.stmts[i].owner == e && self.stmts[i].retracted.is_none() {
+                self.stmts[i].retracted = Some(n);
+                eff.retracted.push((i, line, Route::Supersede(e)));
+            }
+        }
+        if self.status(e).in_view() {
+            eff.unexcluded.extend(self.excludes.iter().enumerate().filter(|(_, x)| x.owner == e).map(|(i, _)| (i, line)));
+            eff.withdrawn
+                .extend(self.proposals.iter().enumerate().filter(|(_, p)| p.owner == e && p.adopted.is_none()).map(|(i, _)| (i, line)));
+            eff.untold.extend(self.tellings.iter().enumerate().filter(|(_, t)| t.owner == e).map(|(i, _)| (i, line)));
+        }
+        self.entries[e as usize - 1].status = Status::Superseded;
+    }
+
+    /// Every continuity the effect changes (spec 4.3 counts each as a change), with the line that changes it and, for a
+    /// piece of a superseded entry, that entry: statements added, retracted, excluded or carried into it; proposals,
+    /// claim sets, expectations and proofs declared in it; continuities created below it; and every continuity that holds
+    /// a piece of a superseded entry (its statements, exclusions, claim sets, expectations, proofs or proposals).
+    fn changed_by(&self, eff: &Effect, n: u32) -> Vec<(String, usize, Option<u32>)> {
+        let content = |o: u32| -> Vec<(String, usize)> {
+            let mut v: Vec<(String, usize)> = self.stmts.iter().filter(|s| s.owner == o).map(|s| (s.cont.clone(), s.src.line)).collect();
+            v.extend(self.excludes.iter().filter(|x| x.owner == o).map(|x| (x.cont.clone(), x.src.line)));
+            v.extend(self.claimsets.iter().filter(|x| x.owner == o).map(|x| (x.cont.clone(), 0)));
+            v.extend(self.expects.iter().filter(|x| x.owner == o).map(|x| (x.cont.clone(), x.item.line)));
+            v.extend(self.proofs.iter().filter(|x| x.owner == o).map(|x| (x.cont.clone(), 0)));
+            v.extend(self.proposals.iter().filter(|x| x.owner == o).map(|x| (x.cont.clone(), x.src.line)));
+            v
+        };
+        let mut out: Vec<(String, usize, Option<u32>)> = content(n).into_iter().map(|(c, l)| (c, l, None)).collect();
+        out.extend(
+            eff.retracted.iter().filter(|r| !matches!(r.2, Route::Supersede(_))).map(|&(i, l, _)| (self.stmts[i].cont.clone(), l, None)),
+        );
+        out.extend(eff.created.iter().filter_map(|(c, l)| self.cont(c).and_then(|x| x.parent.clone()).map(|p| (p, *l, None))));
+        for &(e, line) in &eff.superseded {
+            out.extend(content(e).into_iter().map(|(c, _)| (c, line, Some(e))));
+        }
+        out
     }
 
     /// Why `@continuity name from parent merges ...` cannot create a merged continuity (spec 4.4), if it cannot. The
@@ -982,7 +1024,7 @@ impl Canon {
             }
             if !self.chain(e).iter().any(|x| x == parent) {
                 return Some(format!(
-                    "{parent} is not an ancestor of {e}: the base of a merged continuity must be an ancestor of every continuity it merges, or one of them (spec 17)"
+                    "{parent} is not an ancestor of {e}: the base of a merged continuity must be an ancestor of every continuity it merges, or one of them (spec 4.4)"
                 ));
             }
         }
@@ -1133,6 +1175,23 @@ impl Canon {
             .chain(self.conts.iter().filter(|e| e.owner == o).map(|e| e.name.as_str()))
             .collect();
         !conts.is_empty() && conts.iter().all(|c| self.retired(c)) && !self.tellings.iter().any(|t| t.owner == o)
+    }
+}
+
+/// The views of a canon's evaluated continuities (`Canon::index`).
+#[derive(Clone, Debug, Default)]
+pub struct Index {
+    pub views: BTreeMap<String, BTreeSet<usize>>,
+}
+
+impl Index {
+    /// The statements of a continuity's view (empty for one that is retired or does not exist).
+    pub fn view(&self, cont: &str) -> impl Iterator<Item = usize> + '_ {
+        self.views.get(cont).into_iter().flatten().copied()
+    }
+    /// The continuities whose view contains statement `i`.
+    pub fn holding(&self, i: usize) -> impl Iterator<Item = &str> + '_ {
+        self.views.iter().filter(move |(_, v)| v.contains(&i)).map(|(c, _)| c.as_str())
     }
 }
 

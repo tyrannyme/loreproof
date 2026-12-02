@@ -70,8 +70,9 @@ checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
 
 [[package]]
 name = "loreproof"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
+ "loreproof-explain",
  "loreproof-kernel",
  "serde",
  "serde_json",
@@ -80,14 +81,14 @@ dependencies = [
 
 [[package]]
 name = "loreproof-explain"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "loreproof-kernel",
 ]
 
 [[package]]
 name = "loreproof-kernel"
-version = "0.1.0"
+version = "2.0.0"
 
 [[package]]
 name = "memchr"

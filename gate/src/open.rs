@@ -7,8 +7,8 @@
 //!   what is left out names the open terms it hangs on (`hangs_text`, which says which are choices);
 //! - the witness search, which never looks for a value of a choice (`is_choice`).
 use crate::authority::Class;
-use loreproof_kernel::check::{Symbol, View};
 use loreproof_kernel::syntax::{Kind, Marking as KMarking, Stmt};
+use loreproof_kernel::{Symbol, View};
 
 /// What a `?name` is (spec 5.2, 5.3, 5.5): an unknown and why it is unknown, or a choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,12 +97,12 @@ impl Marking {
 
 /// Whether symbol `k` of a view is a choice.
 pub fn is_choice(view: &View, k: usize) -> bool {
-    Marking::of(&view.syms[k]).is_choice()
+    Marking::of(&view.syms()[k]).is_choice()
 }
 
 /// The unknowns of a view (not its choices), as indices into `View::syms`.
 pub fn unknowns(view: &View) -> impl Iterator<Item = usize> + '_ {
-    (0..view.syms.len()).filter(|&k| !is_choice(view, k))
+    (0..view.syms().len()).filter(|&k| !is_choice(view, k))
 }
 
 /// What a read or a report hangs on, in words: the unknowns by name, then the choices, which are said to be choices

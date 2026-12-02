@@ -59,9 +59,15 @@ fn replay_detects_a_forged_witness() {
     let p = std::path::Path::new(&w).join("log/000001/verdict.json");
     let v = std::fs::read_to_string(&p).unwrap().replace("\"?t_warned\": \"113\"", "\"?t_warned\": \"120\"");
     std::fs::write(&p, v).unwrap();
+    // The witness is part of the decision record, which the chain covers (spec 2)...
     let o = lp(&["replay", &w]);
     assert_eq!(o.code, 1, "{}", o.stdout);
-    assert!(o.has("leaves world violations") || o.has("does not re-establish"), "{}", o.stdout);
+    assert!(o.has("hash chain is broken"), "{}{}", o.stdout, o.stderr);
+    // ... and with the chain recomputed, the kernel's check under the forged witness fails.
+    reseal(&w);
+    let o = lp(&["replay", &w]);
+    assert_eq!(o.code, 1, "{}", o.stdout);
+    assert!(o.has("leaves world violations") || o.has("does not re-establish"), "{}{}", o.stdout, o.stderr);
 }
 
 #[test]

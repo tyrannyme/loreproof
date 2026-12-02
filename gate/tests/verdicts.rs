@@ -25,8 +25,8 @@
 //! small world and written under `runs/gate-tests/verdicts-cex/`.
 mod common;
 use common::*;
-use loreproof_kernel::check::View;
-use loreproof_kernel::Justifier;
+use loreproof_explain::Justifier;
+use loreproof_kernel::View;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -561,8 +561,8 @@ struct Brute {
 fn product(view: &View, syms: &[usize]) -> Vec<Map> {
     let mut out: Vec<Map> = vec![Map::new()];
     for &k in syms {
-        let s = &view.syms[k];
-        let vals: Vec<String> = s.dom.values().into_iter().map(|v| view.val(s.ty, v)).collect();
+        let s = &view.syms()[k];
+        let vals: Vec<String> = s.dom.values().map(|v| view.val(s.ty, v)).collect();
         out = out
             .iter()
             .flat_map(|m| {
@@ -581,9 +581,9 @@ impl Brute {
     fn new(text: &str) -> Option<Brute> {
         let view = loreproof_kernel::load(&[("v.lore".into(), text.as_bytes().to_vec())]).ok()?;
         let choices = view.choices();
-        let unknowns: Vec<usize> = (0..view.syms.len()).filter(|k| !choices.contains(k)).collect();
+        let unknowns: Vec<usize> = (0..view.syms().len()).filter(|k| !choices.contains(k)).collect();
         let ws = product(&view, &unknowns);
-        let cs = product(&view, &choices);
+        let cs = product(&view, choices);
         Some(Brute { view, ws, cs, ev: RefCell::new(HashMap::new()), cons: RefCell::new(None) })
     }
     fn has_choices(&self) -> bool {
@@ -602,11 +602,11 @@ impl Brute {
         let ch: String = self.cs[c].iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
         let chf = self.has_choices().then_some(("c", ch.as_bytes()));
         let e = loreproof_kernel::check(&self.view, Some(("w", wit.as_bytes())), chf, 50_000_000).ok().map(|got| {
-            let mut j = Justifier::new(&got.model);
+            let mut j = Justifier::new(&got.model, u64::MAX);
             let viol = got
                 .violations
                 .iter()
-                .map(|v| (v.constraint.clone(), v.args.clone(), j.flags(v.pred, v.row).open_absences.is_empty()))
+                .map(|v| (v.constraint.clone(), v.args.clone(), j.flags(v.pred, v.row).unwrap().open_absences.is_empty()))
                 .collect();
             Rc::new(Ev { reach: got.unreachable.is_empty(), viol, dump: got.model.dump().into_iter().collect() })
         });
@@ -686,7 +686,7 @@ fn conditions(s: &str) -> Vec<String> {
 
 /// An entity name read as the kernel reads it (the representative of its `same` class); anything else unchanged.
 fn rep(view: &View, name: &str) -> String {
-    view.ent(name).map(|k| view.ents[k].0.clone()).unwrap_or_else(|| name.to_string())
+    view.ent(name).map(|k| view.entities()[k].0.clone()).unwrap_or_else(|| name.to_string())
 }
 
 /// `pred(arg, ...)` split, spaces removed, trailing dot dropped.
@@ -947,7 +947,7 @@ struct Truth {
 
 /// Whether an atom names a predicate the view derives.
 fn derived(view: &View, atom: &str) -> bool {
-    split_atom(atom).and_then(|(p, _)| view.pred(&p)).is_some_and(|p| view.preds[p].derived && !view.preds[p].constraint)
+    split_atom(atom).and_then(|(p, _)| view.pred(&p)).is_some_and(|p| view.preds()[p].derived && !view.preds()[p].constraint)
 }
 
 /// The truth of a plain claim atom in a continuity whose view text is `text`.
@@ -2411,6 +2411,36 @@ const REGRESSIONS: &[(&str, usize, &str)] = &[
         === merge
         === candidate
         @in trunk
+",
+    ),
+    (
+        // Found in 0.9.0 during development: an unknown written only in an `unreachable` body, and in no fact, was read
+        // with nothing, so a submission that changed what its candidates depend on reused the old candidates (spec 5.6).
+        "unknown_only_in_a_rule_body",
+        7,
+        "=== genesis
+        @in trunk
+        sort p.
+        entity a : p.
+        entity b : p.
+        entity c : p.
+        pred at(p, time).
+        pred mark(time).
+        pred pick(time).
+        unknown ?e : p in {a, b, c} unknowable.
+        choice ?c : time in [2, 3].
+        pick(?c).
+        at(b, ?c + 1).
+        constraint clash(P) :- at(P, T), mark(T).
+        unreachable w_dep(T) :- pick(T), at(?e, T).
+        @continuity br from trunk
+        @in br
+        at(a, 3).
+        === merge
+        === candidate
+        @in br
+        unknown ?x : time in [3, 4].
+        mark(?x).
 ",
     ),
 ];

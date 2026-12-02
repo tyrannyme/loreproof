@@ -161,7 +161,9 @@ fn attest_compares_a_blind_extraction_with_what_was_declared() {
     assert_eq!(r, ["covered", "covered", "uncovered", "conflicting"]);
     assert_eq!(j["assurance"], "attested");
     assert_eq!(j["reviewer"], "reviewer:rin");
-    assert!(std::path::Path::new(&w).join("log/000002/attestations/001.json").exists());
+    // Recorded in the attestation chain (spec 2).
+    let chain = std::fs::read_to_string(std::path::Path::new(&w).join("attest.log")).unwrap();
+    assert!(chain.lines().count() == 1 && chain.contains("reviewer:rin"), "{chain}");
     assert!(lp(&["attest", &w, "2", "--artifact", "stories/feast.md", "--claims", claims.to_str().unwrap(), "--as", "reviewer:rin"])
         .has("only this comparison is mechanical"));
     // Attestations do not change the canon or what replay reproduces.

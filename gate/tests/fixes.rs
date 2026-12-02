@@ -119,6 +119,8 @@ fn a_change_to_a_world_whose_state_another_gate_version_wrote_rebuilds_it_first(
         v["gate"] = "loreproof 0.0.1".into();
         std::fs::write(&vp, serde_json::to_string_pretty(&v).unwrap()).unwrap();
     }
+    // The gate version is part of the decision record (spec 2): an earlier gate's log is sealed with it.
+    reseal(&w);
     let d = contribution(&s, "nell", "agent:nell", "@in trunk\nentity nell_quell : person.\nborn(nell_quell, 381).\n");
     let o = check(&w, &d);
     assert_eq!(o.code, 0, "{}", o.stdout);

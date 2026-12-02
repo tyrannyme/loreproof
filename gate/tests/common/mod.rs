@@ -1,6 +1,7 @@
 //! Helpers for driving the real `loreproof` binary. World stores live under the git-ignored `runs/` directory.
 #![allow(dead_code)]
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::OnceLock;
@@ -37,7 +38,7 @@ pub fn lp(args: &[&str]) -> Out {
     }
 }
 
-fn copy_dir(from: &Path, to: &Path) {
+pub fn copy_dir(from: &Path, to: &Path) {
     std::fs::create_dir_all(to).unwrap();
     for e in std::fs::read_dir(from).unwrap() {
         let e = e.unwrap();
@@ -144,3 +145,54 @@ culprit(theft, ?thief).
 @witness trunk
 ?thief = ann.
 ";
+
+pub fn sha(b: &[u8]) -> String {
+    Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Recomputes every hash of the log the way someone editing it with the documented algorithm would (spec 2): what a
+/// chain alone cannot catch, and replay must, by deriving the decision's consequences again.
+pub fn reseal(w: &str) {
+    let mut prev = "0".repeat(64);
+    for n in 1.. {
+        let vp = format!("{w}/log/{n:06}/verdict.json");
+        if !Path::new(&vp).exists() {
+            break;
+        }
+        let mut v: Value = serde_json::from_str(&std::fs::read_to_string(&vp).unwrap()).unwrap();
+        let bytes = std::fs::read(format!("{w}/log/{n:06}/contribution.lore")).unwrap();
+        let witnesses: Vec<Value> =
+            v["continuities"].as_array().unwrap().iter().map(|c| serde_json::json!([c["continuity"], c["witness"]])).collect();
+        let or = |k: &str, d: Value| v.get(k).cloned().unwrap_or(d);
+        let d = serde_json::json!({
+            "format": or("format", serde_json::json!(1)), "author": v["author"], "approvals": v["approvals"], "class": v["class"],
+            "class_reasons": v["class_reasons"], "gate": or("gate", serde_json::json!("")), "kernel": v["kernel"], "submitted": or("submitted", serde_json::json!("")),
+            "search_budget": or("search_budget", serde_json::json!(0)), "witnesses": witnesses, "attestations": or("attestations", serde_json::json!(0)),
+            "attestations_sha256": v.get("attestations_sha256").cloned().unwrap_or(serde_json::json!("")), "pending": v.get("pending").cloned().unwrap_or(serde_json::json!("")),
+        });
+        let decision = sha(d.to_string().as_bytes());
+        let content = sha(&bytes);
+        let mut arts: Vec<(String, String)> = v["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|a| (a["path"].as_str().unwrap().to_string(), a["sha256"].as_str().unwrap().to_string()))
+            .collect();
+        arts.sort();
+        let arts: String = arts.iter().map(|(p, h)| format!("artifact {p} {h}\n")).collect();
+        let chain = sha(format!("{prev}\n{content}\n{arts}{decision}").as_bytes());
+        v["content_sha256"] = serde_json::json!(content);
+        v["previous_chain_sha256"] = serde_json::json!(prev);
+        v["decision_sha256"] = serde_json::json!(decision);
+        v["chain_sha256"] = serde_json::json!(chain);
+        std::fs::write(&vp, serde_json::to_string_pretty(&v).unwrap()).unwrap();
+        prev = chain;
+    }
+    // And the head that state.json records, as whoever wrote the log would have left it.
+    let sp = format!("{w}/state.json");
+    if let Ok(text) = std::fs::read_to_string(&sp) {
+        let st: Value = serde_json::from_str(&text).unwrap();
+        let old = st["chain_sha256"].as_str().unwrap().to_string();
+        std::fs::write(&sp, text.replace(&old, &prev)).unwrap();
+    }
+}

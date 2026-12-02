@@ -197,7 +197,16 @@ fn a_fact_that_may_answer_a_sealed_unknown_needs_the_owner() {
     // A person outside the domain cannot match: the column separates them.
     let outside = contribution(&s, "outside", "agent:renna", "@in trunk\nculprit(ev_burning, gil_reed).\n");
     assert_eq!(class_of(&w, &outside).0, "A");
-    // A fact in the branch that may match a fact of the trunk is caught as well.
-    let branch = contribution(&s, "branch", "agent:renna", "@in unburnt\npassed(clapper_of_ommer, anselm_crane, ilse_crane, 301).\n");
+    // A fact in a branch whose view inherits the trunk's fact that mentions ?burner is caught as well...
+    let branch = contribution(
+        &s,
+        "branch",
+        "agent:renna",
+        "@continuity ember from trunk\n@in ember\npassed(clapper_of_ommer, anselm_crane, ilse_crane, 301).\n",
+    );
     assert_eq!(class_of(&w, &branch).0, "C");
+    // ... but not in unburnt, which excludes every fact that mentions ?burner: no view that would contain the new fact
+    // says anything about ?burner, so nothing is settled (spec 5.4 asks only about the views that contain the fact).
+    let unburnt = contribution(&s, "unburnt", "agent:renna", "@in unburnt\npassed(clapper_of_ommer, anselm_crane, ilse_crane, 301).\n");
+    assert_eq!(class_of(&w, &unburnt).0, "A");
 }

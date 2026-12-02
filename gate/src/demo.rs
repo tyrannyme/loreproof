@@ -18,8 +18,9 @@ use crate::canon::Canon;
 use crate::just;
 use crate::pipeline::{ContEval, Searched, SEALED_BUDGET};
 use crate::search::{self, Search};
-use loreproof_kernel::check::Dom;
+use crate::text::Text;
 use loreproof_kernel::syntax::Term;
+use loreproof_kernel::Dom;
 use loreproof_kernel::Violation;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -52,7 +53,7 @@ pub fn demonstrate(
     }
     let view = &ev.view;
     let choice = |n: &str| view.sym(n).is_some_and(|k| crate::open::is_choice(view, k));
-    let protected = |n: &str| view.sym(n).is_some_and(|k| crate::open::Marking::of(&view.syms[k]).protected());
+    let protected = |n: &str| view.sym(n).is_some_and(|k| crate::open::Marking::of(&view.syms()[k]).protected());
     let expect_preds: BTreeSet<&str> = ev.built.expects.iter().map(|&i| canon.expects[i].item.atom.pred.as_str()).collect();
     let read: Vec<&str> = expect_preds.iter().copied().collect();
     // Read with the choices as unknowns (no row counts as needing every combination): the kernel's check already
@@ -71,7 +72,7 @@ pub fn demonstrate(
             .filter(|u| !choice(u))
             .collect();
         let texts: Vec<String> =
-            a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Off(..) | Term::Any) { "_".into() } else { t.to_string() }).collect();
+            a.args.iter().map(|t| if matches!(t, Term::Sym(_) | Term::Off(..) | Term::Any) { "_".into() } else { t.text() }).collect();
         let (certain, possible) = r.rows(&a.pred);
         let any = |rows: &[Vec<String>]| rows.iter().any(|r| bounds::matches(r, &texts));
         // Settled: the same truth in every completion.
@@ -102,7 +103,7 @@ pub fn demonstrate(
     let stored = failing(&searched.u);
     let truth = |vs: &BTreeSet<String>, i: usize| !vs.contains(&canon.expects[i].name());
     let mut sealed: Vec<&str> = view
-        .syms
+        .syms()
         .iter()
         .filter(|u| crate::open::Marking::of(u).protected() && matches!(u.dom, Dom::Set(_)))
         .map(|u| u.name.as_str())
@@ -111,8 +112,8 @@ pub fn demonstrate(
     let others_of = |name: &str| -> Vec<String> {
         let Some(k) = view.sym(name) else { return vec![] };
         let cur = w.get(name);
-        let vals: Vec<String> = match &view.syms[k].dom {
-            Dom::Set(c) => c.iter().map(|&e| view.ents[e as usize].0.clone()).collect(),
+        let vals: Vec<String> = match &view.syms()[k].dom {
+            Dom::Set(c) => c.iter().map(|&e| view.entities()[e as usize].0.clone()).collect(),
             // The ends of the feasible range by domains and `before` facts; then, since other constraints may rule
             // the ends out, the neighbours of the current value and the midpoints towards each end.
             Dom::Range(..) => match (search::range(view, k), cur.and_then(|c| c.parse::<i64>().ok())) {

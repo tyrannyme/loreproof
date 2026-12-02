@@ -250,7 +250,8 @@ A fresh agent given only the instructions above, the binary and a Thornwick worl
 ## When it goes wrong
 
 - **`is the same party as the author`** (exit 2): the steward's name part matches the author's. Use a steward whose name differs; one agent cannot both write and approve.
-- **`still pending: the steward's approval is recorded (attested), but class C needs the owner's approval`** (exit 3): the contribution is class C, and the hint printed when it was parked (`approve with: ... --as steward:NAME`) is misleading there. Leave it for the owner.
+- **`still pending: the steward's approval is recorded (attested), but class C needs the owner's approval`** (exit 3): the contribution is class C (the hint printed when it was parked says `--as owner`). Leave it for the owner.
+- **`NOT APPLIED: the effect at head N differs from the one shown for review`** (exit 3): since the packet was made, other entries changed what this contribution would do (its class, or what it would quarantine or make stale). An approval approves only what was shown; read the new packet and decide again.
 - **The packet says nothing is similar, but a predicate still duplicates one** under a different signature or name: the packet only compares signatures and names. Read every new predicate's comment against `loreproof vocab`.
 - **The steward approves everything, or rejects without notes**: its instructions are missing the judgement steps; the notes are what writers repair from.
 - **A steward with shell access can run `--as owner`.** The tool does not stop it. If that matters, the steward must not run `loreproof` directly; see [SETUP.md](../SETUP.md#what-the-gate-does-not-do).
