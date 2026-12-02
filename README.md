@@ -215,7 +215,7 @@ Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checks
 
 To build from source on any of the three, install Rust with [rustup](https://rustup.rs) (on Windows it asks for the Visual Studio C++ build tools), then `cargo build --release` in a clone, as in the quick start. The binaries are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows). The checks in [CONTRIBUTING.md](CONTRIBUTING.md) also need Python 3.11 or later.
 
-Verified by hand from a fresh `git clone` on Linux (x86_64), Windows 11 (x86_64) and macOS (Apple silicon): the release build, `cargo test`, the reference cases, all three scenario sequences with replay and the concurrency test, and this quick start (on Windows in Windows PowerShell 5.1 and PowerShell 7, with `core.autocrlf` both `true` and `false`). CI runs all of it but the quick start on Linux, macOS and Windows for every pull request. The Linux aarch64 and macOS Intel builds come from the release workflow and have not been run by hand.
+CI runs on Linux, macOS and Windows for every push to `main` and every pull request: the release build, `cargo test`, the reference implementation's hand-worked cases, and all three scenario sequences with replay and the concurrency test (formatting and lints run once, on Linux). The quick start itself is not run by CI. Release binaries are built natively, each on a runner of its own platform and architecture, Linux aarch64 and macOS Intel included.
 
 ### Windows (PowerShell)
 

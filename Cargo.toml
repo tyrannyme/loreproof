@@ -6,3 +6,10 @@ resolver = "2"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/tyrannyme/loreproof"
+
+# Tests (and debug builds) are built with light optimisation: the suite runs several times faster, and debug assertions
+# and overflow checks stay on.
+[profile.dev]
+opt-level = 1
+debug-assertions = true
+overflow-checks = true

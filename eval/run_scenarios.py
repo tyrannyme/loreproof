@@ -97,6 +97,7 @@ def h1(header, key, default=None):
 # ---------------------------------------------------------------- limits on every program run
 
 TIME_LIMIT = 120  # seconds of wall time per command
+REPLAY_TIME_LIMIT = 600  # seconds of wall time for `replay`, which re-checks every entry of a world
 MEMORY_LIMIT_KIB = 4_000_000  # address space per command, where the platform lets a process lower it
 
 
@@ -135,7 +136,8 @@ def limits_line():
               "no memory limit (" + ("Windows offers none through the standard library" if os.name == "nt"
                                      else f"{sys.platform} does not let a process lower RLIMIT_AS") + ")")
     priority = "below-normal priority" if os.name == "nt" else "nice 19"
-    return f"limits per command: {TIME_LIMIT} s wall time, {memory}, {priority}"
+    return (f"limits per command: {TIME_LIMIT} s wall time ({REPLAY_TIME_LIMIT} s for replay, which re-checks every "
+            f"entry), {memory}, {priority}")
 
 
 def kill_tree(proc):
@@ -190,7 +192,7 @@ class Runner:
         start = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
                                 errors="replace", **limit_kwargs())
-        stdout, stderr, code = communicate(proc, TIME_LIMIT)
+        stdout, stderr, code = communicate(proc, REPLAY_TIME_LIMIT if args and args[0] == "replay" else TIME_LIMIT)
         seconds = time.monotonic() - start
         text = stdout
         self.last_stdout = stdout

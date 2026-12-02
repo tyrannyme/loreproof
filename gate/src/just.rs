@@ -103,6 +103,51 @@ pub fn timed<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
     r
 }
 
+/// Worker threads running `par_map` work beyond the threads that called it, across the whole process.
+static WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// `f` applied to every item, the results in the items' order: independent work (each item's result depends on that item
+/// alone) spread over the machine's cores. Calls may nest; the process never runs more extra threads at once than it has
+/// cores (eight at most), so an inner call that finds none free runs in the calling thread. The results are those of a
+/// serial map.
+pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    use std::sync::atomic::Ordering::SeqCst;
+    // At most eight threads in all, whatever the machine: each may hold a kernel model, and a command's memory is bounded.
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    let mut extra = 0;
+    while extra + 1 < items.len() {
+        let busy = WORKERS.load(SeqCst);
+        if busy + 1 >= cores {
+            break;
+        }
+        if WORKERS.compare_exchange(busy, busy + 1, SeqCst, SeqCst).is_ok() {
+            extra += 1;
+        }
+    }
+    if extra == 0 {
+        return items.iter().map(&f).collect();
+    }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<R>>> = items.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let work = || loop {
+        let i = next.fetch_add(1, SeqCst);
+        let Some(item) = items.get(i) else { break };
+        let r = f(item);
+        *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(r);
+    };
+    let panicked = std::thread::scope(|sc| {
+        let hs: Vec<_> = (0..extra).map(|_| sc.spawn(work)).collect();
+        let mine = std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).err();
+        let theirs = hs.into_iter().filter_map(|h| h.join().err()).next();
+        mine.or(theirs)
+    });
+    WORKERS.fetch_sub(extra, SeqCst);
+    if let Some(e) = panicked {
+        std::panic::resume_unwind(e);
+    }
+    slots.into_iter().map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).expect("every item was mapped")).collect()
+}
+
 /// Kernel checks made by this process (for `LP_TIME`, a measure that does not depend on the machine's load).
 pub static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 

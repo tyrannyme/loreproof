@@ -53,10 +53,8 @@ jobs:
 
       - run: cargo build --release --locked
 
-      # Optimised test builds keep debug assertions and overflow checks, and run the suite about four times faster.
+      # The root Cargo.toml builds tests with light optimisation, keeping debug assertions and overflow checks.
       - run: cargo test --locked
-        env:
-          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
 
       # The reference implementation's hand-worked cases, run against the kernel and, for their JSON fixtures, the
       # explainer (lpk.exe and lpx.exe on Windows).
