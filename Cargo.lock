@@ -79,6 +79,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "loreproof-explain"
+version = "0.1.0"
+dependencies = [
+ "loreproof-kernel",
+]
+
+[[package]]
 name = "loreproof-kernel"
 version = "0.1.0"
 

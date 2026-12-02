@@ -1,6 +1,6 @@
 //! Validation of witness and choices files (spec 3.1, 3.5), their application to facts and constraint bodies
 //! (spec 3.2), and the replacement of choices by their values in a view and in proofs (spec 4.4).
-use crate::check::{RAtom, RLit, Rule, Val, View, ON_CHOICE, ON_UNKNOWN, T};
+use crate::check::{RAtom, RLit, Rule, Sign, Val, View, ON_CHOICE, ON_UNKNOWN, T};
 use crate::syntax::{parse_witness, Atom, Kind, Lit, Located, Proof, Step, Stmt, Term};
 use crate::Error;
 
@@ -9,14 +9,16 @@ use crate::Error;
 /// `None` for the symbols of the other kind.
 pub fn assign(view: &View, file: &str, src: &[u8], choices: bool) -> Result<Vec<Option<Val>>, Error> {
     let (bit, kind) = if choices { (ON_CHOICE, "choice") } else { (ON_UNKNOWN, "unknown") };
-    let mut vals: Vec<Option<Val>> = vec![None; view.syms.len()];
+    let mut vals: Vec<Option<Val>> = vec![None; view.syms().len()];
     let bad = |line: usize, msg: String| Err(Error::at("witness", file, line, msg));
     for (u, value, at) in parse_witness(file, src)? {
-        let Some(k) = view.sym(&u).filter(|&k| view.syms[k].bit() == bit) else { return bad(at, format!("{u} is not a declared {kind}")) };
+        let Some(k) = view.sym(&u).filter(|&k| view.syms()[k].bit() == bit) else {
+            return bad(at, format!("{u} is not a declared {kind}"));
+        };
         if vals[k].is_some() {
             return bad(at, format!("{u} is assigned twice"));
         }
-        let unk = &view.syms[k];
+        let unk = &view.syms()[k];
         let v = match (&value, unk.ty.numeric()) {
             (Term::Int(n), true) => Some(*n),
             (Term::Ent(e), false) => view.ent(e).map(|id| id as Val),
@@ -27,14 +29,14 @@ pub fn assign(view: &View, file: &str, src: &[u8], choices: bool) -> Result<Vec<
             None => return bad(at, format!("value for {u} is outside its domain")),
         }
     }
-    match (0..vals.len()).find(|&k| vals[k].is_none() && view.syms[k].bit() == bit) {
-        Some(k) => bad(0, format!("{} is not assigned", view.syms[k].name)),
+    match (0..vals.len()).find(|&k| vals[k].is_none() && view.syms()[k].bit() == bit) {
+        Some(k) => bad(0, format!("{} is not assigned", view.syms()[k].name)),
         None => Ok(vals),
     }
 }
 
 /// Replaces unknowns and choices by their values, plus their offsets; `None` when that overflows (spec 2.3).
-pub fn ground_term(t: T, wit: &[Val]) -> Option<T> {
+pub(crate) fn ground_term(t: T, wit: &[Val]) -> Option<T> {
     match t {
         T::Sym(u, n) => wit[u].checked_add(n).map(T::Const),
         t => Some(t),
@@ -42,14 +44,14 @@ pub fn ground_term(t: T, wit: &[Val]) -> Option<T> {
 }
 
 /// An atom with its unknowns and choices replaced by their values; `None` when an offset overflows.
-pub fn ground_atom(a: &RAtom, wit: &[Val]) -> Option<RAtom> {
+pub(crate) fn ground_atom(a: &RAtom, wit: &[Val]) -> Option<RAtom> {
     Some(RAtom { pred: a.pred, args: a.args.iter().map(|t| ground_term(*t, wit)).collect::<Option<_>>()? })
 }
 
 /// A rule or constraint with its unknowns and choices replaced by their values; `overflow` when an offset overflows.
-pub fn ground_rule(r: &Rule, wit: &[Val]) -> Result<Rule, Error> {
+pub(crate) fn ground_rule(r: &Rule, wit: &[Val]) -> Result<Rule, Error> {
     let overflow = || Error::at("overflow", &r.at.file, r.at.line, "an offset term overflows under these values".into());
-    let side = |s: &[(i64, T)]| s.iter().map(|(k, t)| Some((*k, ground_term(*t, wit)?))).collect::<Option<_>>();
+    let side = |s: &[(Sign, T)]| s.iter().map(|(k, t)| Some((*k, ground_term(*t, wit)?))).collect::<Option<_>>();
     let body = r
         .body
         .iter()
@@ -74,9 +76,9 @@ fn fix_term(view: &View, given: &[Option<Val>], t: &Term) -> Fixed<Term> {
         Term::Off(u, n) => (u, Some(*n)),
         _ => return Ok(t.clone()),
     };
-    Ok(match view.sym(u).and_then(|k| Some((view.syms[k].ty, given[k]?))) {
-        Some((ty, v)) if ty.numeric() => Term::Int(v.checked_add(n.unwrap_or(0)).ok_or(format!("{t} overflows"))?),
-        Some((_, v)) if n.is_none() => Term::Ent(view.ents[v as usize].0.clone()),
+    Ok(match view.sym(u).and_then(|k| Some((view.syms()[k].ty, given[k]?))) {
+        Some((ty, v)) if ty.numeric() => Term::Int(v.checked_add(n.unwrap_or(0)).ok_or(format!("{u} plus {} overflows", n.unwrap_or(0)))?),
+        Some((_, v)) if n.is_none() => Term::Ent(view.entities()[v as usize].0.clone()),
         _ => t.clone(),
     })
 }
@@ -98,21 +100,21 @@ fn fix_body(view: &View, given: &[Option<Val>], body: &[Lit]) -> Fixed<Vec<Lit>>
 
 /// The view's statements with every choice replaced by its value from `given` (`assign` of a choices file) and the
 /// choice declarations left out (spec 4.4): a view without choices once checked again. Rules hold no choices.
-pub fn fix_view(view: &View, given: &[Option<Val>]) -> Result<Vec<Located>, Error> {
+pub(crate) fn fix_view(view: &View, given: &[Option<Val>]) -> Result<Vec<Located>, Error> {
     let fix = |s: &Stmt| match s {
         Stmt::Fact(a) => Ok(Stmt::Fact(fix_atom(view, given, a)?)),
         Stmt::Constraint(n, vs, b) => Ok(Stmt::Constraint(n.clone(), vs.clone(), fix_body(view, given, b)?)),
         Stmt::Unreachable(n, vs, b) => Ok(Stmt::Unreachable(n.clone(), vs.clone(), fix_body(view, given, b)?)),
         s => Ok(s.clone()),
     };
-    let kept = view.stmts.iter().filter(|l| !matches!(l.stmt, Stmt::Symbol(.., Kind::Choice)));
+    let kept = view.statements().iter().filter(|l| !matches!(l.stmt, Stmt::Symbol(.., Kind::Choice)));
     kept.map(|l| Ok(Located { stmt: fix(&l.stmt).map_err(|m| Error::at("overflow", &l.at.file, l.at.line, m))?, at: l.at.clone() }))
         .collect()
 }
 
 /// A proof with every choice of the view replaced by its value from `given` (spec 4.4); `file` names the proof file in
 /// the error for an offset that overflows.
-pub fn fix_proof(view: &View, given: &[Option<Val>], p: &Proof, file: &str) -> Result<Proof, Error> {
+pub(crate) fn fix_proof(view: &View, given: &[Option<Val>], p: &Proof, file: &str) -> Result<Proof, Error> {
     let fixed = || -> Fixed<Proof> {
         let atom = |a: &Atom| fix_atom(view, given, a);
         let steps = p

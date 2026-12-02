@@ -1,10 +1,10 @@
 //! Proof certificate checking (spec 4). It depends only on parsing, the static checks and this module, never on the
-//! evaluator (`eval`, `justify`): that is the whole trusted base for anything called proved (spec 6). Under one choice
+//! evaluator (`eval`): that is the whole trusted base for anything called proved (spec 6). Under one choice
 //! assignment (spec 4.4), `witness` also validates the choices file and replaces each choice by its value beforehand.
 //! A choice is treated exactly as an unknown here (spec 2.3): both are `T::Sym`, so "unknown" below covers both. An
 //! offset term `?u + n` is `T::Sym(u, n)`: equal only to the same unknown with the same offset, and `u + n` in a guard
 //! and in a `before` fact (spec 4.2).
-use crate::check::{sum, Dom, RAtom, RLit, Rule, Ty, Val, View, T};
+use crate::check::{sum, Dom, RAtom, RLit, Rule, Sign, Ty, Val, View, T};
 use crate::syntax::{Atom, Op, Proof, Step, Term};
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +21,7 @@ type R<X> = Result<X, String>;
 
 /// Checks every proof against the view, in file order.
 pub fn verify(view: &View, proofs: &[Proof]) -> Vec<(String, Verdict)> {
-    let facts: HashSet<&RAtom> = view.facts.iter().collect();
+    let facts: HashSet<&RAtom> = view.facts().iter().collect();
     proofs.iter().map(|p| (p.name.clone(), proof(view, &facts, p))).collect()
 }
 
@@ -44,19 +44,20 @@ fn term(view: &View, t: &Term, ty: Ty, pattern: bool) -> R<T> {
         Term::Any if pattern => Ok(T::Any),
         Term::Int(n) if ty.numeric() => Ok(T::Const(*n)),
         Term::Ent(e) => match view.ent(e) {
-            Some(id) if Ty::Sort(view.ents[id].1) == ty => Ok(T::Const(id as Val)),
+            Some(id) if Ty::Sort(view.entities()[id].1) == ty => Ok(T::Const(id as Val)),
             _ => Err(format!("{e} is not an entity of the expected sort")),
         },
         Term::Sym(u) => match view.sym(u) {
-            Some(k) if view.syms[k].ty == ty => Ok(T::Sym(k, 0)),
+            Some(k) if view.syms()[k].ty == ty => Ok(T::Sym(k, 0)),
             _ => Err(format!("{u} is not an unknown or choice of the expected type")),
         },
         Term::Off(u, n) => match view.sym(u) {
-            Some(k) if view.syms[k].ty == ty && ty.numeric() => Ok(T::Sym(k, *n)),
-            _ => Err(format!("{t}: {u} is not a numeric unknown or choice of the expected type")),
+            Some(k) if view.syms()[k].ty == ty && ty.numeric() => Ok(T::Sym(k, *n)),
+            _ => Err(format!("{u} with an offset is not a numeric unknown or choice of the expected type")),
         },
         Term::Int(n) => Err(format!("{n} is not an entity of the expected sort")),
-        Term::Any | Term::Var(_) => Err(format!("{t} cannot appear here")),
+        Term::Any => Err("_ cannot appear here".into()),
+        Term::Var(x) => Err(format!("variable {x} cannot appear here")),
     }
 }
 
@@ -64,9 +65,9 @@ fn term(view: &View, t: &Term, ty: Ty, pattern: bool) -> R<T> {
 fn resolve(view: &View, a: &Atom, constraint: bool, pattern: bool) -> R<RAtom> {
     let kind = if constraint { "constraint" } else { "predicate" };
     // An `unreachable` statement is neither a predicate nor a constraint here: no proof concludes or uses it.
-    let ok = |p: &usize| view.preds[*p].constraint == constraint && !view.preds[*p].unreachable;
+    let ok = |p: &usize| view.preds()[*p].constraint == constraint && !view.preds()[*p].unreachable;
     let p = view.pred(&a.pred).filter(ok).ok_or(format!("{} is not a {kind}", a.pred))?;
-    let cols = &view.preds[p].cols;
+    let cols = &view.preds()[p].cols;
     if cols.len() != a.args.len() {
         return Err(format!("{} takes {} arguments", a.pred, cols.len()));
     }
@@ -85,13 +86,13 @@ fn step(view: &View, facts: &HashSet<&RAtom>, concl: &[Concl], s: &Step) -> R<Co
         }
         Step::Absent(a) => {
             let a = resolve(view, a, false, true)?;
-            if view.preds[a.pred].derived {
-                return Err(format!("{} is not a base predicate", view.preds[a.pred].name));
+            if view.preds()[a.pred].derived {
+                return Err(format!("{} is not a base predicate", view.preds()[a.pred].name));
             }
-            if !view.closures.iter().any(|c| View::covers(c, &a)) {
+            if !view.closures().iter().any(|c| View::covers(c, &a)) {
                 return Err(format!("no closure covers {}", view.atom(&a)));
             }
-            if let Some(f) = view.facts.iter().find(|f| view.may_match(f, &a)) {
+            if let Some(f) = view.facts().iter().find(|f| view.may_match(f, &a)) {
                 return Err(format!("fact {} may match {}", view.atom(f), view.atom(&a)));
             }
             Ok(Concl::Pattern(a))
@@ -108,13 +109,13 @@ fn step(view: &View, facts: &HashSet<&RAtom>, concl: &[Concl], s: &Step) -> R<Co
             let mut before = vec![];
             for u in using {
                 let f = resolve(view, u, false, false)?;
-                if view.preds[f.pred].name != "before" || !facts.contains(&f) {
+                if view.preds()[f.pred].name != "before" || !facts.contains(&f) {
                     return Err(format!("{} is not a before fact of the view", view.atom(&f)));
                 }
                 before.push(f);
             }
             let mut why = None;
-            for r in view.rules.iter().filter(|r| r.head.pred == a.pred) {
+            for r in view.rules().iter().filter(|r| r.head.pred == a.pred) {
                 match instance(view, r, &a, with, &have, &before) {
                     Ok(()) => return Ok(Concl::Atom(a)),
                     Err(m) => _ = why.get_or_insert(m),
@@ -163,7 +164,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
                 }
             }
             RLit::Guard(x, op, y, ent) => {
-                let side = |s: &[(i64, T)]| s.iter().map(|&(k, t)| (k, sub(t))).collect::<Vec<_>>();
+                let side = |s: &[(Sign, T)]| s.iter().map(|&(k, t)| (k, sub(t))).collect::<Vec<_>>();
                 let g = graph.get_or_insert_with(|| Graph::new(view, before, &guard_unknowns()));
                 if !certain(view, &side(x), *op, &side(y), *ent, g) {
                     return Err(format!("a guard of the rule at {} is not certain", r.at));
@@ -176,7 +177,7 @@ fn instance(view: &View, r: &Rule, a: &RAtom, with: &[(String, Term)], have: &[&
 
 fn members(view: &View, t: T) -> Vec<Val> {
     match t {
-        T::Sym(u, _) => match &view.syms[u].dom {
+        T::Sym(u, _) => match &view.syms()[u].dom {
             Dom::Set(s) => s.clone(),
             Dom::Range(..) => vec![],
         },
@@ -204,7 +205,7 @@ impl Graph {
         let mut edges = vec![];
         let in_facts = using.iter().flat_map(|f| &f.args).filter_map(|t| if let T::Sym(u, _) = t { Some(*u) } else { None });
         for u in unknowns.iter().copied().chain(in_facts) {
-            if let (Dom::Range(lo, hi), false) = (&view.syms[u].dom, node.contains_key(&u)) {
+            if let (Dom::Range(lo, hi), false) = (&view.syms()[u].dom, node.contains_key(&u)) {
                 let k = node.len() + 1;
                 node.insert(u, k);
                 edges.push((0, k, i128::from(*hi)));
@@ -244,7 +245,7 @@ impl Graph {
 
 /// Whether an instantiated guard holds for every admissible completion, given the graph of the `before` facts used
 /// (spec 4.3). The graph must have a node for each numeric unknown of the guard.
-pub(crate) fn certain(view: &View, l: &[(i64, T)], op: Op, r: &[(i64, T)], ent: bool, g: &mut Graph) -> bool {
+pub(crate) fn certain(view: &View, l: &[(Sign, T)], op: Op, r: &[(Sign, T)], ent: bool, g: &mut Graph) -> bool {
     if ent {
         // Entity ids compare like entity names (see `check::View::ents`).
         let (a, b) = (l[0].1, r[0].1);
@@ -259,19 +260,20 @@ pub(crate) fn certain(view: &View, l: &[(i64, T)], op: Op, r: &[(i64, T)], ent: 
         };
     }
     // Without unknowns the guard is evaluated as in a check, in 64-bit arithmetic; overflow is not certain.
-    let ground = |s: &[(i64, T)]| sum(s, |t| if let T::Const(c) = t { c } else { unreachable!() });
+    let ground = |s: &[(Sign, T)]| sum(s, |t| if let T::Const(c) = t { c } else { unreachable!() });
     if l.iter().chain(r).all(|x| matches!(x.1, T::Const(_))) {
         return matches!((ground(l), ground(r)), (Some(a), Some(b)) if op.holds(a, b));
     }
     // E = l - r = k + sum of coefficient * unknown, in exact arithmetic (no i64 sum of terms reaches 2^127).
     let mut k: i128 = 0;
     let mut coef: HashMap<usize, i128> = HashMap::new();
-    for (sign, t) in l.iter().map(|&(s, t)| (s, t)).chain(r.iter().map(|&(s, t)| (-s, t))) {
+    // Each addend with its sign's coefficient (`Sign::coef`, as in `sum`), negated on the right.
+    for (sign, t) in l.iter().map(|&(s, t)| (s.coef(), t)).chain(r.iter().map(|&(s, t)| (-s.coef(), t))) {
         match t {
-            T::Const(c) => k += i128::from(sign) * i128::from(c),
+            T::Const(c) => k += sign * i128::from(c),
             T::Sym(u, n) => {
-                *coef.entry(u).or_default() += i128::from(sign);
-                k += i128::from(sign) * i128::from(n);
+                *coef.entry(u).or_default() += sign;
+                k += sign * i128::from(n);
             }
             _ => unreachable!("instantiated guards hold constants and unknowns"),
         }
@@ -327,8 +329,8 @@ mod tests {
 
     fn g(guard: &str, using: &[&str]) -> bool {
         let v = load_str(&format!("{V} constraint hold() :- {guard}.")).unwrap();
-        let RLit::Guard(x, op, y, ent) = &v.rules.last().unwrap().body[0] else { panic!("not a guard") };
-        let facts: Vec<RAtom> = using.iter().map(|u| v.facts.iter().find(|f| v.atom(f) == *u).unwrap().clone()).collect();
+        let RLit::Guard(x, op, y, ent) = &v.rules().last().unwrap().body[0] else { panic!("not a guard") };
+        let facts: Vec<RAtom> = using.iter().map(|u| v.facts().iter().find(|f| v.atom(f) == *u).unwrap().clone()).collect();
         let unknowns: Vec<usize> = x.iter().chain(y).filter_map(|(_, t)| if let T::Sym(u, _) = t { Some(*u) } else { None }).collect();
         certain(&v, x, *op, y, *ent, &mut Graph::new(&v, &facts, &unknowns))
     }
@@ -388,7 +390,7 @@ mod tests {
         // Offset terms reach a guard through a binding: `?w + 668 < ?w + 700` needs no fact.
         let v = load_str(V).unwrap();
         let (w, n) = (v.sym("?w").unwrap(), v.sym("?n").unwrap());
-        let cert = |l: T, op, r: T| certain(&v, &[(1, l)], op, &[(1, r)], false, &mut Graph::new(&v, &[], &[w, n]));
+        let cert = |l: T, op, r: T| certain(&v, &[(Sign::Plus, l)], op, &[(Sign::Plus, r)], false, &mut Graph::new(&v, &[], &[w, n]));
         assert!(cert(T::Sym(w, 668), Op::Lt, T::Sym(w, 700)));
         assert!(!cert(T::Sym(w, 700), Op::Lt, T::Sym(w, 668)));
         assert!(cert(T::Sym(w, 3), Op::Eq, T::Sym(w, 3)) && cert(T::Sym(w, 3), Op::Ne, T::Sym(w, 4)));
