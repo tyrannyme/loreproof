@@ -17,19 +17,19 @@ Loreproof keeps a shared fictional world consistent when many autonomous LLM age
 A world's canon is a set of logical statements: entities, facts, rules and constraints, with unknowns where the setting leaves something open and choices where the reader or player decides. A contributor, usually an agent, writes a story and declares what it asserts as a contribution file. The gate checks that file against canon with a small trusted kernel, then accepts it, holds it for review, or rejects it with a diagnostic precise enough to fix it.
 
 - **Every accepted state is checked.** At least one completion of the unknowns breaks no stated constraint, under every reachable combination of choices, in every continuity (branch) of the world.
-- **Contradictions come with proofs.** A rejection names the constraint, the facts on both sides, and a certificate that the kernel's proof checker accepted.
+- **Contradictions come with proofs where one is found.** A violation is reported with its constraint, the facts on both sides and, where the gate finds one, a certificate that the kernel's proof checker accepted. A contradiction can have one. A `missing` violation (a rule requires something nobody recorded) normally has none, because silence proves nothing, and a violation reported `unresolved` has none; nor has a rejection that is not about a constraint (a malformed file, a forbidden phrase).
 - **The log can be re-verified.** Canon is a hash-chained log, and `loreproof replay` re-runs every entry's kernel check.
 - **Authority is part of the model.** Plain facts are accepted automatically; rule changes, sealed mysteries and revisions wait for a steward or the owner.
 
 ## What it guarantees, and what it does not
 
-Formal, backed by the kernel: an accepted state has a completion of its unknowns that violates no stated constraint under any reachable combination of choices, in every continuity; anything reported `proved` holds for every admissible completion and survives later additions; the log is a hash chain that `replay` re-checks.
+Formal, backed by the kernel: an accepted state has a completion of its unknowns that violates no stated constraint under any reachable combination of choices, in every continuity; anything reported `proved` holds for every admissible completion of the unknowns, and still holds after any facts are added that match nothing its proof relies on as absent (which a closure must cover); the log is a hash chain that `replay` re-checks. `proved` does not outlast other changes: a later `same` statement, a retraction, an exclusion or a quarantine can end it, and an entry whose expectation rested on it becomes `stale`.
 
 Judgement, labelled `attested` and never presented as proof: that a story's prose says only what its contribution declares, that an entry which breaks no rule belongs in the setting, and a steward's approval.
 
-Not provided: authentication (identities are asserted by the caller), any assurance about what the rules fail to say, and detection of a duplicate entity under a new name.
+Not provided: authentication (identities are asserted by the caller), any assurance about what the rules fail to say, and detection of a duplicate entity under a new name. The hash chain has no key: it is evidence against accidental corruption and casual edits, not against an editor who recomputes it.
 
-The first milestone's central finding: the formal guarantee held throughout a live trial with nine agents and was not enough. "No stated constraint is violated" is much weaker than "canon makes sense"; a careful agent wrote 21 constraints and left room for 18 nonsensical entries. Rule coverage, not checking, is the real boundary. The [evaluation](docs/evaluation.md) has the evidence.
+The central finding of the evaluation: the formal guarantee held throughout a live trial with nine agents and was not enough. "No stated constraint is violated" is much weaker than "canon makes sense"; a careful agent wrote 21 constraints and left room for 18 nonsensical entries. Rule coverage, not checking, is the real boundary. The [evaluation](docs/evaluation.md) has the evidence.
 
 ## Quick start
 
@@ -161,7 +161,7 @@ violations:
     ...
 ```
 
-Also new since the first milestone, each described in [docs/authoring.md](docs/authoring.md):
+Other features, each described in [docs/authoring.md](docs/authoring.md):
 
 - **Dependent choices:** `unreachable` statements skip combinations that cannot occur (owner only).
 - **Markings:** `undecided`, `sealed` or `unknowable` says why an unknown is open and who may settle it.
@@ -182,13 +182,15 @@ Also new since the first milestone, each described in [docs/authoring.md](docs/a
 | Kernel, `lpk` | [`kernel/`](kernel/) | Yes | Checks a flat world view for violations under a witness and every reachable choice, and verifies proof certificates. Rust, no dependencies. |
 | Explainer, `lpx` | [`explain/`](explain/) | No | Explains violations, rebuilt from the kernel's model: justification trees, their flags and the JSON output of `lpx check --json`. Nothing may be called proved on the strength of an explanation. |
 | Reference implementation | [`oracle/`](oracle/) | No | An independent Python implementation of the kernel specification, written without seeing the kernel. It is the kernel's differential test. |
-| Gate, `loreproof` | [`gate/`](gate/) | No | The canon log, continuities, claim sets, authority, proposals, telling rules, provenance, witness and certificate search, revisions and the command line. Every verdict it records rests on a kernel check. |
+| Gate, `loreproof` | [`gate/`](gate/) | No | The canon log, continuities, claim sets, authority, proposals, telling rules, provenance, witness and certificate search, revisions and the command line. Every verdict it records rests on a kernel check of a view the gate builds. |
+
+The gate is not trusted to decide whether a view is consistent or a proof valid, but it does build the view the kernel checks: it selects the statements of each continuity from the log, leaves out what was retracted, excluded or quarantined, and adds the system's own and the expectations. A guarantee about a world, as opposed to a view, therefore also rests on that code, and `replay` runs the same code again; no command exports a view for the reference implementation to check.
 
 The contracts are [docs/kernel-spec.md](docs/kernel-spec.md), [docs/explain-spec.md](docs/explain-spec.md) and [docs/system-spec.md](docs/system-spec.md). [`worlds/ondermere/`](worlds/ondermere/) is the demonstration world, [`eval/scenarios/`](eval/scenarios/) a scenario suite of 218 expected verdicts in three sequences, [`eval/bench/`](eval/bench/) the scaling benchmark, and [`eval/trial/`](eval/trial/) the full record of the live trial, which `loreproof replay` re-verifies.
 
 ## Status
 
-Gate 0.9.0, kernel specification 2.0, explanation specification 1.0. Known limits, from the [evaluation](docs/evaluation.md):
+Gate 0.9.0, kernel specification 2.0, explain specification 1.0, system specification 2.1. Known limits, from the [evaluation](docs/evaluation.md):
 
 - One writer at a time, and every command re-evaluates every continuity in full.
 - Choices are enumerated, so domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
@@ -197,40 +199,54 @@ Gate 0.9.0, kernel specification 2.0, explanation specification 1.0. Known limit
 - Blind review is not enforced: a reviewer can read an entry's declared facts through other commands.
 - Attestation takes ground facts only, not ranges or negative statements.
 - The witness-dependence flag over-reports, so some results are called unresolved that no dating could change.
-- `replay` re-runs every kernel check, but for entries recorded by the current gate recomputes expectations and claim statuses once at the end.
+- `replay` is a full re-run, and slow on long logs: it runs every entry through the pipeline again, its expectations and own claim sets included. Only what no verdict reads (the status of other entries' open proposals, and of claim sets whose standing is not enforced there) is computed once, at the end.
 
 None of this changes the central finding: everything here checks the rules that were written.
 
+### Compatibility before 1.0
+
+- The world format has a number. A gate refuses to write to a world of a format it does not know.
+- A world written by a released gate can always be replayed and brought forward by a later release (`replay --write --upgrade`), never silently.
+- The contribution language, command output and `--json` shapes may change between minor versions. Such changes are listed in the [changelog](CHANGELOG.md).
+
 ## Install
 
-Each tagged release attaches `loreproof`, `lpk` and `lpx`, with `LICENSE`, this README and one `checksums.txt` for all archives, on the [releases page](https://github.com/tyrannyme/loreproof/releases), for:
+Two ways: an archive from the [releases page](https://github.com/tyrannyme/loreproof/releases), or a build from source. Each release has one archive per platform and one `checksums.txt` for all of them:
 
 | Platform | Archive |
 |---|---|
-| Linux x86_64, Linux aarch64 (glibc) | `loreproof-VERSION-x86_64-unknown-linux-gnu.tar.gz`, `…-aarch64-unknown-linux-gnu.tar.gz` |
+| Linux x86_64, Linux aarch64 (glibc 2.34 or later) | `loreproof-VERSION-x86_64-unknown-linux-gnu.tar.gz`, `…-aarch64-unknown-linux-gnu.tar.gz` |
 | macOS Apple silicon, macOS Intel | `…-aarch64-apple-darwin.tar.gz`, `…-x86_64-apple-darwin.tar.gz` |
 | Windows x86_64 | `…-x86_64-pc-windows-msvc.zip` |
 
-Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checksums.txt`; on macOS `shasum -a 256 -c --ignore-missing checksums.txt`; in PowerShell compare `(Get-FileHash ARCHIVE).Hash` with its line), unpack it (`tar -xzf ARCHIVE`, or `Expand-Archive ARCHIVE` in PowerShell) and put the folder on your `PATH`. The binaries are not signed: on macOS, an archive downloaded with a browser is quarantined, and `xattr -d com.apple.quarantine loreproof lpk lpx` lets them run. There is no tagged release yet; until there is, build from source.
+An archive holds `loreproof`, `lpk` and `lpx`, with this README, `LICENSE`, `CHANGELOG.md`, `SETUP.md` and `docs/`; the other directories these pages link to are in the repository. The glibc figure is the newest symbol version the programs import (`objdump -T`): 2.34 for an x86_64 build made for 0.9.0, and the release workflow fails if either Linux archive needs more. musl is not supported.
+
+Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checksums.txt`; on macOS `shasum -a 256 -c --ignore-missing checksums.txt`; in PowerShell compare `(Get-FileHash ARCHIVE).Hash` with its line), unpack it (`tar -xzf ARCHIVE`, or `Expand-Archive ARCHIVE` in PowerShell) and put the folder on your `PATH`. The binaries are not signed: on macOS, an archive downloaded with a browser is quarantined, and `xattr -d com.apple.quarantine loreproof lpk lpx` lets them run.
 
 To build from source on any of the three, install Rust with [rustup](https://rustup.rs) (on Windows it asks for the Visual Studio C++ build tools), then `cargo build --release` in a clone, as in the quick start. The binaries are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows). The checks in [CONTRIBUTING.md](CONTRIBUTING.md) also need Python 3.11 or later.
 
-CI runs on Linux, macOS and Windows for every push to `main` and every pull request: the release build, `cargo test`, the reference implementation's hand-worked cases, and all three scenario sequences with replay and the concurrency test (formatting and lints run once, on Linux). The quick start itself is not run by CI. Release binaries are built natively, each on a runner of its own platform and architecture, Linux aarch64 and macOS Intel included.
+CI runs on Linux, macOS and Windows for every push to `main` and every pull request: the release build, `cargo test`, the reference implementation's hand-worked cases, and all three scenario sequences with replay and the concurrency test (formatting and lints run once, on Linux). The release workflow unpacks each archive on the platform it was built for and runs the quick start against its binaries. Release binaries are built natively, each on a runner of its own platform and architecture, Linux aarch64 and macOS Intel included.
 
-For 0.9.0, the following were also run by hand from a fresh clone on Linux (x86_64), macOS (Apple silicon) and Windows 11 (x86_64), and passed on each (on Windows the recipes test and one hand-worked case are skipped, as [CONTRIBUTING.md](CONTRIBUTING.md#the-checks) says): `cargo build --release --locked`, `cargo test --locked`, the hand-worked cases, the scenario suite (218 of 218 rows, the three replays reproduced, the concurrency test), `loreproof replay` of the trial world, the quick start and [Unknowns and choices](#unknowns-and-choices) as written (in bash on Linux, in zsh on macOS, and in Windows PowerShell 5.1 and PowerShell 7 with the changes below) and SETUP.md's five-minute check. Each scenario world's `state.json` and last verdict came out byte for byte the same on all three. On Windows, clones made with `core.autocrlf` `true` and `false` were both tested and checked out identical files. Linux aarch64 and macOS Intel are release targets but were not run by hand.
+The following were also run by hand for 0.9.0, on commit `89b3f7e`, from a fresh clone on Linux (x86_64), macOS (Apple silicon) and Windows 11 (x86_64), and passed on each (on Windows the recipes test and one hand-worked case are skipped, as [CONTRIBUTING.md](CONTRIBUTING.md#the-checks) says): `cargo build --release --locked`, `cargo test --locked`, the hand-worked cases, the scenario suite (218 of 218 rows, the three replays reproduced, the concurrency test), `loreproof replay` of the trial world, the quick start and [Unknowns and choices](#unknowns-and-choices) as written (in bash on Linux, in zsh on macOS, and in Windows PowerShell 5.1 and PowerShell 7, with `Set-Content` in place of the commands below) and SETUP.md's five-minute check. Each scenario world's `state.json` and last verdict came out byte for byte the same on all three. On Windows, clones made with `core.autocrlf` `true` and `false` were both tested and checked out identical files. Linux aarch64 and macOS Intel are release targets but were not run by hand. The gate has changed since that commit.
 
 ### Windows (PowerShell)
 
-The quick start works in PowerShell with three changes. Put the binaries on the path with:
+The quick start works in PowerShell with these changes. Put the binaries on the path with:
 
 ```powershell
 $env:PATH = "$PWD\target\release;$env:PATH"
 ```
 
-Write each contribution with a here-string and `Set-Content` instead of `cat > FILE <<'EOF'` (the closing `'@` must start its line; avoid `>` and `Out-File`, which write UTF-16 in Windows PowerShell 5.1):
+Define a function that writes UTF-8 without a byte-order mark in both Windows PowerShell 5.1 and PowerShell 7 (in 5.1, `Set-Content` writes the ANSI code page, and `>` and `Out-File` write UTF-16):
 
 ```powershell
-@'
+function Write-Utf8($Path, $Text) { [IO.File]::WriteAllText((Join-Path $PWD $Path), $Text + "`n") }
+```
+
+Write each contribution with a here-string and that function instead of `cat > FILE <<'EOF'` (the closing `'@` must start its line). These commands were run in PowerShell 7, on Linux; they use nothing that Windows PowerShell 5.1 lacks, but were not run there:
+
+```powershell
+Write-Utf8 runs/vigil.lore @'
 @contribution
 title: Mira at the Vigil
 author: agent:mira
@@ -241,13 +257,13 @@ summary: A scribe from the Reedmarch attends the Vigil of 412.
 entity mira_quell : person.
 born(mira_quell, 380).
 attended(mira_quell, ev_vigil).
-'@ | Set-Content runs/vigil.lore
+'@
 ```
 
 and in place of `sed 's/^unknown/choice/' runs/road.lore > runs/road-choice.lore`:
 
 ```powershell
-(Get-Content runs/road.lore) -replace '^unknown', 'choice' | Set-Content runs/road-choice.lore
+Write-Utf8 runs/road-choice.lore ((Get-Content -Raw -Encoding UTF8 runs/road.lore) -replace '(?m)^unknown', 'choice')
 ```
 
 Every other command is typed as shown. Use `python` where the checks say `python3`.

@@ -17,7 +17,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -30,6 +30,31 @@ jobs:
             echo "::error::The tag is $GITHUB_REF_NAME but gate/Cargo.toml says $version. Set the version, then tag again."
             exit 1
           fi
+
+      # The version's section of the changelog becomes the release notes, with its links made absolute. Its heading must
+      # carry a date: "Unreleased" fails here, before anything is built.
+      - name: Take the release notes from the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          heading="$(grep -F "## [$version]" CHANGELOG.md | head -n 1 || true)"
+          if [ -z "$heading" ]; then
+            echo "::error::CHANGELOG.md has no section for $version."
+            exit 1
+          fi
+          if ! [[ "$heading" =~ ^"## [$version] - "[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::The changelog heading of $version must end with its date (YYYY-MM-DD), but is: $heading"
+            exit 1
+          fi
+          awk -v heading="$heading" '$0 == heading {on = 1; next} /^## / {on = 0} on' CHANGELOG.md |
+            sed -E "s#\]\(([^():#]+)(\#[^()]*)?\)#](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/\1\2)#g" > release-notes.md
+          grep -q '[^[:space:]]' release-notes.md
+          cat release-notes.md
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
 
   # Every target is built natively, on a runner of its own kind; nothing is cross-compiled.
   build:
@@ -53,7 +78,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -72,13 +97,28 @@ jobs:
 
       - run: cargo build --release --locked --bin loreproof --bin lpk --bin lpx
 
+      # README.md and SETUP.md state this floor; the release fails rather than publish archives that need more.
+      - name: Check the glibc the binaries need
+        if: runner.os == 'Linux'
+        run: |
+          floor=2.34
+          for program in loreproof lpk lpx; do
+            needs="$(objdump -T "target/release/$program" | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -Vu | tail -n 1)"
+            echo "$program needs glibc $needs"
+            if [ -z "$needs" ] || [ "$(printf '%s\n' "$floor" "$needs" | sort -V | tail -n 1)" != "$floor" ]; then
+              echo "::error::$program needs glibc $needs, but README.md and SETUP.md say $floor."
+              exit 1
+            fi
+          done
+
       - name: Package the binaries
         run: |
           name="loreproof-$GITHUB_REF_NAME-${{ matrix.target }}"
           exe=""
           if [ "${{ matrix.archive }}" = zip ]; then exe=".exe"; fi
           mkdir -p "out/$name"
-          cp "target/release/loreproof$exe" "target/release/lpk$exe" "target/release/lpx$exe" LICENSE README.md "out/$name/"
+          cp "target/release/loreproof$exe" "target/release/lpk$exe" "target/release/lpx$exe" README.md LICENSE CHANGELOG.md SETUP.md "out/$name/"
+          cp -R docs "out/$name/"
           cd out
           if [ "${{ matrix.archive }}" = zip ]; then
             7z a -tzip "$name.zip" "$name" > /dev/null
@@ -86,7 +126,23 @@ jobs:
             tar -czf "$name.tar.gz" "$name"
           fi
 
-      - uses: actions/upload-artifact@v7
+      # The archive as a user gets it: unpacked elsewhere, complete, and its programs run the README's quick start.
+      - name: Smoke-test the archive
+        run: |
+          name="loreproof-$GITHUB_REF_NAME-${{ matrix.target }}"
+          mkdir unpacked
+          if [ "${{ matrix.archive }}" = zip ]; then
+            7z x -ounpacked "out/$name.zip" > /dev/null
+          else
+            tar -xzf "out/$name.tar.gz" -C unpacked
+          fi
+          ls -l "unpacked/$name"
+          for file in README.md LICENSE CHANGELOG.md SETUP.md docs; do
+            test -e "unpacked/$name/$file"
+          done
+          .github/smoke-test.sh "unpacked/$name"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.target }}
           path: out/loreproof-*.${{ matrix.archive }}
@@ -100,7 +156,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: out
           merge-multiple: true
@@ -122,4 +178,4 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" \
             out/loreproof-* out/checksums.txt \
-            --title "$GITHUB_REF_NAME" --generate-notes --verify-tag $prerelease
+            --title "$GITHUB_REF_NAME" --notes-file out/release-notes.md --verify-tag $prerelease
