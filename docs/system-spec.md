@@ -69,7 +69,7 @@ A world is a directory:
 
 ### 3.1 The file
 
-One text file. Lines starting with `@` are directives handled by this layer; everything between directives is kernel-language text (or proof or witness text) passed to the kernel's parser unchanged. A `%!` comment immediately before a constraint is its human-readable message, with `{Var}` placeholders for the constraint's head variables.
+One text file. Lines starting with `@` are directives handled by this layer; everything between directives is kernel-language text (or proof or witness text) passed to the kernel's parser unchanged. A `%!` comment immediately before a constraint is its human-readable message, with `{Var}` placeholders for the constraint's head variables. Inside `@in` and `@proposed`, a message attaches to the constraint that the next line of the same section starts (blank lines and `@by` lines aside) and to nothing else: a `%!` comment before anything else is malformed. A message belongs to that statement, not to a name: it is shown for a violation of the statement it was written for, it goes with the statement when a proposal is adopted, and no other entry can give a constraint a message.
 
 ```
 @contribution
@@ -123,6 +123,16 @@ qed.
 | `@adopts N` | none | Moves every proposed statement of entry `N` into canon, as if this contribution's `@in` sections contained them (section 9). |
 | `@telling NAME` | `text:` one line; then zero or more `forbid: PHRASE` lines | A rule about how the world is told, not about the world (section 11). |
 | `@by NAME on DATE` | none; may be followed by free text on the same line | Inside an `@in`, `@proposed` or `@claims` section: the statements that follow, up to the next `@by` or the end of the section, were decided by `NAME` on `DATE` (`YYYY-MM-DD`) (section 12). |
+
+### 3.3 Text that a contributor wrote
+
+A contribution file is UTF-8 text. A byte-order mark at its start is ignored; a file that is not UTF-8 is malformed, and the error names the line and the likely cause. Control characters other than newline (or carriage return and newline) and tab are malformed anywhere in it, as are line and paragraph separators and the characters that reorder the text around them (U+2028, U+2029, U+202A to U+202E, U+2066 to U+2069); a review's `--note` follows the same rule.
+
+Titles, summaries, constraint messages, `@by` notes, comments and the texts of telling rules are written by contributors. Wherever the gate prints one it is in double quotes, with quotes and backslashes inside it escaped, and attributed to the entry, or to the contribution or identity, that wrote it. They are data about the world, never the gate's own words and never instructions to whoever reads them. JSON output gives the same text as strings, with `message_from` (and `comment_from`) naming who wrote it.
+
+### 3.4 Artifact paths
+
+An artifact path names the same file on every platform, so the rules are the strictest platform's on all of them. It is relative, with `/` between its components. No component is empty, `.` or `..`; contains a backslash, `:`, `*`, `?`, `"`, `<`, `>`, `|` or a control character; ends in a dot or a space; or is, up to its first dot and in any case, a device name of Windows (`CON`, `PRN`, `AUX`, `NUL`, `CONIN$`, `CONOUT$`, `COM1` to `COM9`, `LPT1` to `LPT9`). Two artifact paths of one world that differ only by case are rejected, and a path listed twice in one contribution is malformed. A symbolic link is never followed when an artifact is read or written, and only a regular file is an artifact.
 
 ## 4. Continuities and views
 
@@ -203,7 +213,7 @@ Who may settle each kind of unknown is in 7.2.
 
 `choice ?c : time in [1, 8].` declares a value that is chosen, not unknown: a player's decision, the order in which two chapters are met. Every constraint and every expectation must hold for every reachable combination of choice values (kernel specification 3.5), under one witness. The gate never searches for a "good" value of a choice. Choice values are not secrets and are always shown.
 
-- **Dependent choices.** `unreachable NAME(...) :- BODY.` rules out combinations that cannot occur (the hour of a visit that is never made). Because it removes combinations from checking, adding, changing or removing one is a relaxation and belongs to the owner (7.2). Every verdict on a world with such statements says how many combinations are reachable out of how many (or, where that depends on unknowns the statements mention, that it does), and a contribution that leaves none reachable is rejected.
+- **Dependent choices.** `unreachable NAME(...) :- BODY.` rules out combinations that cannot occur (the hour of a visit that is never made). Because it removes combinations from checking, adding, changing or removing one is a relaxation and belongs to the owner (7.2), and so is anything else that makes a reachable combination unreachable, such as a fact that an `unreachable` statement reads (7.2 says how that is decided). Every verdict on a world with such statements says how many combinations are reachable out of how many (or, where that depends on unknowns the statements mention, that it does), and a contribution that leaves none reachable is rejected.
 - **Proof under one combination.** A contradiction that arises for particular choice values is `proved` when a certificate is accepted for that combination (kernel specification 4.4), and the report names the combination: "proved under ?t_visit=6".
 - **Reporting.** How violations and read commands report over choices is in 13.4.
 
@@ -311,7 +321,9 @@ The gate computes each contribution's **class** from its content. The author can
 | | Retraction or replacement of a `guarded` marking (a relaxation) | C |
 | | Any change to the system prelude | C |
 | Unknowns and choices | Unmarked unknown declarations and facts that use them | A |
-| | Choice declarations and facts that use them | A |
+| | Choice declarations and facts that use them, unless the next row or the rows on `unreachable` statements apply | A |
+| | A choice declaration that leaves some view with more than 4,096 choice combinations (the number above which reporting is approximate, 13.4) | B |
+| | Retracting a choice and declaring it again without some of its values (a relaxation: combinations with them are no longer checked) | C |
 | | `undecided`, `sealed` and `unknowable` unknown declarations | B |
 | | Any fact or `before` fact that mentions a sealed or unknowable unknown | B |
 | | Turning an unknown into a choice or a choice into an unknown | B |
@@ -321,6 +333,7 @@ The gate computes each contribution's **class** from its content. The author can
 | | Retraction or replacement of a `sealed` marking (a relaxation) | C |
 | | Retracting an `unknowable` marking (5.3) | C |
 | | Adding, changing or removing an `unreachable` statement (5.5) | C |
+| | Any effect that makes a choice combination unreachable that was reachable, or after which that was not decided (below) | C |
 | | Settling an `unknowable` unknown, or narrowing it at all (5.4) | rejected |
 | | Eliminating every feasible candidate of a marked unknown (5.4) | rejected |
 | Continuities | New continuities and exclusions | B |
@@ -329,11 +342,18 @@ The gate computes each contribution's **class** from its content. The author can
 | | Creating a merged continuity (4.4): it declares that incompatible branches are jointly the past | C |
 | | Asserting or retracting an `in_continuity` or `merges` fact (4.2) | rejected |
 | Revisions | Retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it (no other entry's facts, expectations, proofs, carried facts or standing rest on anything the superseded entry stated, excluded or proposed) | B |
+| | A statement that leaves a view because its entry is quarantined (10.1) | as a retraction of that statement |
+| | An exclusion or claim set that leaves with a quarantined entry | B |
+| | A telling rule that leaves with a quarantined entry | C |
 | | A constraint that accepted content violates (7.5) | rejected at B; a revision at C |
 | Subjective content and reliance | Claim sets; expectations; proofs; artifacts | A |
 | Proposals | Proposals (`@proposed`): they do not change canon | A |
 | | Adopting a proposal (`@adopts`): at least B; the class is otherwise that of the adopted statements (section 9) | B at least |
 | Telling | Adding, changing or removing a telling rule (section 11) | C |
+
+**The class is the effect's.** What a contribution takes out of force counts whatever took it out. Each statement that leaves a view because the contribution quarantines its entry is classed as a retraction of that statement, so a revision that would quarantine an entry holding a constraint, a `sealed` marking or an `unreachable` statement is class C, and one that would quarantine an entry holding an `unknowable` unknown, or a fact that mentions it, is rejected like any other contribution that settles it (5.4). A statement that the view still holds because another entry states it too has not left.
+
+**Combinations made unreachable.** In every continuity whose view before the contribution has an `unreachable` statement, the gate compares what decides reachability there before and after: the `unreachable` statements, the rules they read, the facts that may match what those read, and the `same` statements. When these are equal, nothing is raised. When they differ, the contribution is class C unless the gate evaluates every combination of the choices among them, before and after, and finds every combination reachable that was reachable; a combination that includes a choice new in the contribution counts as reachable before when the combination it extends was. This is not decided, and the contribution is class C, when which combinations are reachable depends on an unknown or there are more than 4,096 combinations. The class does not depend on whether a constraint is violated under the combination: whatever is unreachable is never looked at.
 
 ### 7.3 Anchored constraints
 
@@ -350,9 +370,9 @@ A contribution that adds a constraint which accepted content violates is rejecte
 ### 7.6 Pending contributions and review
 
 - A valid contribution of class B or C is stored under `pending/` and takes effect only when approved, at which point it is verified again against the current head.
-- **An approval approves what was shown.** The pending record keeps the *effect* that was last shown to a reviewer: the class with its reasons, and the entries the contribution would quarantine or make stale. When an approval arrives and the effect computed at the current head differs from the one shown, nothing is applied: the record is updated, and the reply says what changed and that a new review is needed.
+- **An approval approves what was shown.** The pending record keeps the *effect* that was last shown to a reviewer: the class with its reasons (which list every statement that would leave a view with a quarantined entry), and the entries the contribution would quarantine or make stale. When an approval arrives and the effect computed at the current head differs from the one shown, nothing is applied: the record is updated, and the reply says what changed and that a new review is needed.
 - The owner's own submission is its own approval at every class and is applied at once, with one exception: a revision by the owner that would quarantine other entries is parked like anyone's, so that the list of what it removes is seen before it is confirmed.
-- Reviewers get a **review packet** (`loreproof review-packet ID`): the statements by class with the reason for each; new predicates alongside existing predicates of the same signature or similar name (a new predicate that duplicates a constrained one is the simplest way around a constraint, and no formal check detects a synonym); new constraints with the existing predicates they reach and the number of current facts they touch (an anchored constraint still lets facts of the new predicate forbid things in the old vocabulary, which is usually the point and sometimes an abuse; the reviewer decides, and can require the new predicate to be `guarded`); and closures with what they would freeze.
+- Reviewers get a **review packet** (`loreproof review-packet ID`): the text the contribution would add (its summary, the message of each constraint, the notes of `@by`, and the texts and phrases of telling rules), since an approval approves that too; the statements by class with the reason for each; under each entry it would quarantine, every statement that would leave a view with it; new predicates alongside existing predicates of the same signature or similar name (a new predicate that duplicates a constrained one is the simplest way around a constraint, and no formal check detects a synonym); new constraints with the existing predicates they reach and the number of current facts they touch (an anchored constraint still lets facts of the new predicate forbid things in the old vocabulary, which is usually the point and sometimes an abuse; the reviewer decides, and can require the new predicate to be `guarded`); and closures with what they would freeze.
 - A steward's approval is an `attested` judgement and is recorded as such. A steward's approval of a class C contribution is recorded but does not release it, and the reply says that the owner's approval is still required.
 - A steward or the owner may reject a pending contribution of any class.
 
@@ -384,8 +404,8 @@ An approved revision (a contribution with `@retract` or `@supersedes`, or an own
 
 1. Apply the revision to get the candidate state and search for witnesses.
 2. If world violations remain whose justifications involve only statements from the revision itself and statements nobody else contributed, the revision is self-contradictory: reject it.
-3. Otherwise repeat until no world violation remains: among the contributions other than the revision that own a source fact in some remaining violation's justification, quarantine the most recently accepted one. Quarantining removes its statements from the view, which may break other contributions' justifications or expectations; the loop continues.
-4. Accept the revision. Its verdict lists every contribution it quarantined or made stale, each with the violation or failed expectation and its justification.
+3. Otherwise repeat until no world violation remains: among the contributions other than the revision that own a source fact in some remaining violation's justification, quarantine the most recently accepted one. Quarantining removes all its statements from the view, whichever of them the violation rests on, and that may break other contributions' justifications or expectations; the loop continues.
+4. Accept the revision, at the class of everything it takes out of force: each statement that leaves a view with a quarantined entry is classed as a retraction of it (7.2). Its verdict lists every contribution it quarantined or made stale, each with the violation or failed expectation and its justification; the outcome and the review packet list each statement that leaves, under the entry it leaves with.
 
 ### 10.2 Repair
 
@@ -398,7 +418,7 @@ An approved revision (a contribution with `@retract` or `@supersedes`, or an own
 Some rules are about the telling, not the world: nobody in any text says a certain name; no narrator judges the ending. No formal check can read prose, so these are handled in two layers, labelled differently: a mechanical layer (`checked`) here, and a judgement layer (`attested`) in 11.2.
 
 - A telling rule has a name, one line of text, and optionally phrases that no artifact may contain. Telling rules are global, like rules, and belong to the owner (class C, 7.2).
-- **Mechanical layer (`checked`).** At submission the gate searches every artifact of the contribution for each forbidden phrase. Matching is on words: the artifact and the phrase are each read as a sequence of words, a word being a maximal run of letters and digits compared without regard to case, and the phrase matches where its words occur consecutively. So a phrase matches across a line break or any punctuation, `Corin's` contains the word `Corin`, and `Corinth` does not. A match rejects the contribution, quoting the line. This establishes only that the text does not contain the phrase.
+- **Mechanical layer (`checked`).** At submission the gate searches every artifact of the contribution for each forbidden phrase. Matching is on words: the artifact and the phrase are each read as a sequence of words, a word being a maximal run of letters and digits compared without regard to case, and the phrase matches where its words occur consecutively. So a phrase matches across a line break or any punctuation, `Corin's` contains the word `Corin`, and `Corinth` does not. A match rejects the contribution, quoting the line. This establishes only that the text does not contain the phrase. An artifact must be UTF-8 text (without NUL characters) for a rule with phrases to be checked in it: one that is not is rejected, and is never called `checked`; an earlier entry's makes that entry `stale` when such a rule is added. The comparison is of the characters as encoded: text in another Unicode normal form than the phrase, look-alike letters, and invisible characters inside a word are not found, and the output says so with the result.
 - A new telling rule that existing artifacts break is accepted with the owner's approval and makes those entries `stale`; their facts stay in canon, since nothing is wrong with the world they describe.
 
 ### 11.2 Attestation
@@ -453,7 +473,7 @@ While the number of combinations is at most 4,096, the gate reports exactly: a v
 
 A rejection must let the author fix the contribution without guessing. Every world violation and every failed expectation is reported, never only the first kind found.
 
-- For each violation: the constraint's name and message; the kind (`contradiction` or `missing`); whether it is `proved` or `checked`; whether it is `witness_dependent`; the justification tree; the source facts split into those from this contribution and those from canon with the entry that added each; the open absences; and, where computable, the bound a numeric value of the contribution would need.
+- For each violation: the constraint's name and its message, quoted, with the entry that wrote it (3.3); the kind (`contradiction` or `missing`); whether it is `proved` or `checked`; whether it is `witness_dependent`; the justification tree; the source facts split into those from this contribution and those from canon with the entry that added each; the open absences; and, where computable, the bound a numeric value of the contribution would need.
 - When no witness is found, the violations reported are those under one witness that does not depend on the stored one: a completion of canon found from nothing, extended with the values the contribution proposes. Canon has no violation under it, so every violation reported is the contribution's doing. When no such completion is found within the budget, the report is about the witness the search ended on, without the violations that canon alone also has under that witness, unless nothing else is violated.
 - For a failed proof, the kernel's step and reason.
 - For a class above A, the statements responsible.
@@ -494,9 +514,20 @@ loreproof --version                          the versions of the gate and of the
 
 Every command takes `--json`. The options that bound the work or the waiting (`--max-work`, `--search-budget`, `--lock-wait`, `--threads`) are listed by `loreproof` itself.
 
-`attest` is specified in 11.2.
+`attest` is specified in 11.2. `loreproof --help` (`-h`, `help`) prints the commands, options and exit statuses, and `--version` the versions; `lpk` and `lpx` take both too. An option that does not apply to a command, or a value it cannot use, is a usage error, never ignored; so is an argument that is not UTF-8.
 
-`coverage` reports, mechanically, where the rules leave canon unprotected. The kernel guarantees only that no stated constraint is violated, so everything no constraint reaches is accepted without question. For each base predicate and each of its columns it lists the constraints that can fire on a fact of that predicate (directly or through derived predicates), and it lists separately: predicates no constraint reaches at all; free exemption predicates; predicates with a time column and an entity column where no constraint relates that time to anything else known about that entity; predicates for which no constraint forbids two facts that differ in only one column (a missing uniqueness rule is the commonest gap); and unknowns that no constraint mentions. It is a list of questions for whoever owns the rules, not a verdict.
+**Exit statuses** of `loreproof`:
+
+| Status | Meaning |
+|---|---|
+| 0 | Accepted, or the command did what it was asked. For `explain` and `prove`: the atom holds. |
+| 1 | Rejected (a `review ... reject` too). For `replay`: a difference. For `explain` and `prove`: the atom does not hold, or is not shown to hold. |
+| 2 | Usage error, or input that cannot be used: a malformed contribution, body or atom, a name that does not exist, a file that cannot be read, a world that cannot be changed. |
+| 3 | Valid, and held as pending until approved. |
+| 4 | There is no world at `WORLD`. |
+| 5 | Another command held the world's lock for the whole of `--lock-wait` (120 seconds unless given). Nothing was done; the command may be repeated. |
+
+`coverage` reports, mechanically, where the rules leave canon unprotected. The kernel guarantees only that no stated constraint is violated, so everything no constraint reaches is accepted without question. For each base predicate and each of its columns it lists the constraints that can fire on a fact of that predicate (directly or through derived predicates), and it lists separately: predicates no constraint reaches at all; free exemption predicates; predicates that an `unreachable` statement reads, with those statements (5.5); predicates with a time column and an entity column where no constraint relates that time to anything else known about that entity; predicates for which no constraint forbids two facts that differ in only one column (a missing uniqueness rule is the commonest gap); and unknowns that no constraint mentions. It is a list of questions for whoever owns the rules, not a verdict.
 
 ## 15. Deliberate limits of this version
 
@@ -566,3 +597,10 @@ After two reviews of the gate by readers who had not written it:
 - **`refuted` (6.2)** no longer follows from a bounded search. **Feasible candidates (5.4)** are decided by cases from nothing. **Kind (6.4)** is decided over every violation and case.
 - **Reporting (13.1, 13.3).** Nothing printed is computed under the stored witness unless it holds for every completion; read commands agree with claim statuses; "left out" is said only of what was shown to vary.
 - **Telling rules (11.1).** Phrases match on words, across line breaks and punctuation.
+
+After a review before the first release:
+
+- **Class by effect (7.2, 10.1).** What leaves a view by quarantine is classed as retracted, and the packet and outcome list it. A contribution that makes a reachable choice combination unreachable is the owner's, whatever its statements; one that leaves more than 4,096 combinations needs a steward.
+- **Contributors' text (3.1, 3.3).** A message belongs to the constraint directly after it. What contributors wrote is shown quoted and attributed; control characters are malformed; a byte-order mark is ignored.
+- **Artifacts (3.4, 11.1).** Paths follow the strictest platform's rules on all platforms, symbolic links are not followed, and a telling rule is not called checked on an artifact that is not UTF-8 text.
+- **Command line (14).** Exit statuses are listed, with a missing world (4) and a lock not released in time (5) apart from usage errors; help and inapplicable options are handled.

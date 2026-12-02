@@ -6,7 +6,7 @@ use crate::pipeline::World;
 use crate::query::open_plain;
 use crate::report;
 use crate::store::Store;
-use crate::text::Text;
+use crate::text::{quoted, Text};
 use loreproof_kernel::syntax::{Atom, Lit, Op, Stmt, Term};
 use loreproof_kernel::{Dom, Ty, T};
 use serde_json::{json, Value};
@@ -116,14 +116,14 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
             marks.push(format!("free exemption: only switches off {}", cs.join(", ")));
         }
         let decl = canon.stmts_in("trunk").into_iter().find(|&i| matches!(&canon.stmts[i].src.stmt, Stmt::Pred(q, ..) if q == p));
-        let note = decl.and_then(|i| comment(store, canon.stmts[i].owner, canon.stmts[i].src.line));
+        let note = decl.and_then(|i| Some((comment(store, canon.stmts[i].owner, canon.stmts[i].src.line)?, canon.stmts[i].owner)));
         s += &format!(
             "  {p}({})    {}{}\n",
             cols.join(", "),
             marks.join("; "),
-            note.as_ref().map(|n| format!("    % {n}")).unwrap_or_default()
+            note.as_ref().map(|(n, e)| format!("    % {} (entry {e})", quoted(n))).unwrap_or_default()
         );
-        preds.push(json!({"predicate": p, "columns": cols, "derived": derived, "guarded": guarded, "closures": closed, "free_exemption": free.get(p), "comment": note}));
+        preds.push(json!({"predicate": p, "columns": cols, "derived": derived, "guarded": guarded, "closures": closed, "free_exemption": free.get(p), "comment": note.as_ref().map(|n| &n.0), "comment_from": note.as_ref().map(|n| n.1)}));
     }
     // Entities known by several names (`same`, kernel spec 2.6), with the statements that join them.
     let mut aka = vec![];
@@ -182,10 +182,14 @@ fn mentions_of(world: &World, r: &Rules, name: &str) -> (String, Value) {
         if hit {
             let at = format!("entry {} line {}", st.owner, st.src.line);
             let msg = match &st.src.stmt {
-                Stmt::Constraint(n, ..) => canon.entry(st.owner).contrib.messages.get(n).cloned(),
+                Stmt::Constraint(..) => st.src.msg.clone(),
                 _ => None,
             };
-            s += &format!("  {}    [{at}]{}\n", st.src.text, msg.as_ref().map(|m| format!("\n      message: {m}")).unwrap_or_default());
+            s += &format!(
+                "  {}    [{at}]{}\n",
+                st.src.text,
+                msg.as_ref().map(|m| format!("\n      message ({at}): {}", quoted(m))).unwrap_or_default()
+            );
             about.push(json!({"statement": st.src.text, "at": at, "message": msg}));
         }
     }
@@ -206,8 +210,8 @@ pub fn blind(world: &World, store: &Store, n: u32) -> Result<(String, Value), St
     let (_, verdict) = store.read_entry(n)?;
     let e = canon.entry(n);
     let mut s = format!(
-        "blind review of entry {n} \"{}\": what a reviewer needs before reading its artifacts, and nothing of its content\n",
-        e.contrib.title
+        "blind review of entry {n} {}: what a reviewer needs before reading its artifacts, and nothing of its content\n",
+        quoted(&e.contrib.title)
     );
     s += "artifacts:\n";
     let arts: Vec<Value> = verdict.artifacts.iter().map(|a| json!({"path": a.path, "stance": a.stance})).collect();
@@ -354,8 +358,8 @@ pub fn proposals(world: &World) -> (String, Value) {
         let e = canon.entry(entry);
         let st = world.derived.proposals.iter().find(|p| p.entry == entry).cloned().unwrap_or_default();
         s += &format!(
-            "entry {entry} \"{}\" by {}: {}\n",
-            e.contrib.title,
+            "entry {entry} {} by {}: {}\n",
+            quoted(&e.contrib.title),
             e.author,
             if st.status.is_empty() { "not evaluated" } else { &st.status }
         );
@@ -696,6 +700,14 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
     for (p, cs) in &free {
         s += &format!("  {p}: switches off {}\n", cs.join(", "));
     }
+    let readers = crate::reach::readers(&world.canon);
+    s += &format!(
+        "predicates read by an unreachable statement: a fact of one may make choice combinations unreachable, under which nothing is checked ({}):\n",
+        readers.len()
+    );
+    for (p, us) in &readers {
+        s += &format!("  {p}: read by {}\n", us.join(", "));
+    }
     // A time column and an entity column of the same predicate that no constraint reads together.
     let mut unrelated = vec![];
     s += "time and entity columns of a fact that no constraint able to fire on that fact reads together:\n";
@@ -769,6 +781,7 @@ pub fn coverage(world: &World) -> Result<(String, Value), String> {
         "predicates": per,
         "unreached": unreached,
         "free_exemptions": free,
+        "read_by_unreachable": readers,
         "time_entity_unrelated": unrelated,
         "not_unique": nonunique,
         "unconstrained_unknowns": loose,

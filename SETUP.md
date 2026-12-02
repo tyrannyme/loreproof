@@ -114,7 +114,7 @@ ACCEPTED "A guest at the launch" as entry 2 (class A)
 REJECTED "Ostin at the launch" (verified against head 2)
 violations:
   violation in trunk: unborn(ostin,ev_launch,25,30)
-    ostin attended ev_launch in year 25, before they were born in 30.
+    message (entry 1 line 14): "ostin attended ev_launch in year 25, before they were born in 30."
     kind: contradiction   assurance: proved   witness_dependent: no
 ...
 entry 1: hash chain ok, kernel checks ok, authority ok, verdict reproduced
@@ -122,7 +122,7 @@ entry 2: hash chain ok, kernel checks ok, authority ok, verdict reproduced
 state.json reproduced byte for byte
 ```
 
-Exit statuses: 0 accepted, 1 rejected, 3 held for review, 2 usage error. If you saw these four results, it works. Delete the scratch directory.
+Exit statuses: 0 accepted, 1 rejected, 3 held for review, 2 usage error, 4 no world there, 5 the world stayed locked. If you saw these four results, it works. Delete the scratch directory.
 
 ## 4. Create the project's world
 

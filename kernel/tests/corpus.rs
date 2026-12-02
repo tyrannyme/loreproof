@@ -105,3 +105,22 @@ fn usage_errors() {
         assert!(out.stdout.is_empty() && !out.stderr.is_empty(), "{args:?}");
     }
 }
+
+/// Help and versions go to standard output and exit with status 0; an argument that is not UTF-8 is a usage error.
+#[test]
+fn help_version_and_arguments() {
+    for a in ["--help", "-h", "help"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_lpk")).arg(a).output().unwrap();
+        assert!(out.status.success() && out.stdout.starts_with(b"usage: lpk") && out.stderr.is_empty(), "{a}");
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_lpk")).arg("--version").output().unwrap();
+    assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("kernel specification"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::OsStr::from_bytes(b"v\xff.lore");
+        let out = Command::new(env!("CARGO_BIN_EXE_lpk")).arg("check").arg(name).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+    }
+}

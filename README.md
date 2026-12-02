@@ -109,7 +109,7 @@ loreproof submit runs/ondermere runs/early.lore --as agent:mira
 REJECTED "Tamsin at the Vigil" (verified against head 2)
 violations:
   violation in trunk: unborn_actor(tamsin_quell,412)
-    tamsin_quell is recorded doing something in year 412, before they were born.
+    message (entry 1 line 154): "tamsin_quell is recorded doing something in year 412, before they were born."
     kind: contradiction   assurance: proved   witness_dependent: no
     ...
     bound: the value 415 (argument 2 of born(tamsin_quell,415), this contribution, line 9) would need to be <= 412
@@ -123,7 +123,7 @@ violations:
       qed.
 ```
 
-Exit status is 0 for accepted, 1 for rejected, 3 for held for review and 2 for a usage error. [docs/authoring.md](docs/authoring.md) is the guide a contributor (human or agent) needs; `loreproof` with no arguments lists every command.
+Exit status is 0 for accepted, 1 for rejected, 3 for held for review, 2 for a usage error, 4 when there is no world there and 5 when it stayed locked. [docs/authoring.md](docs/authoring.md) is the guide a contributor (human or agent) needs; `loreproof` with no arguments lists every command.
 
 ## Unknowns and choices
 
@@ -155,7 +155,7 @@ dry run: nothing stored
 REJECTED "The last road" (verified against head 2)
 violations:
   violation in trunk: dead_actor(anselm_crane,?t_road)
-    anselm_crane is recorded doing something in year ?t_road, after they died.
+    message (entry 1 line 157): "anselm_crane is recorded doing something in year ?t_road, after they died."
     kind: contradiction   assurance: proved under ?t_road=302   witness_dependent: no
     under 1 of 4 reachable choice combinations: ?t_road=302   choice_dependent: yes
     ...

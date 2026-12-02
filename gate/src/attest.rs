@@ -4,7 +4,7 @@ use crate::canon::ClaimSet;
 use crate::contrib::{Claim, ClaimLine, Section, Src, Stance, Standing};
 use crate::pipeline::World;
 use crate::store::{self, Store};
-use crate::text::Text;
+use crate::text::{quoted, Text};
 use loreproof_kernel::syntax::{self, Stmt, Term};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -60,13 +60,12 @@ pub fn attest(
             return Err("there are no telling rules in force".into());
         }
         let text = std::fs::read_to_string(tf).map_err(|e| format!("{}: {e}", tf.display()))?;
-        let bytes =
-            std::fs::read(st.dir.join("log").join(format!("{n:06}")).join("artifacts").join(artifact)).map_err(|e| e.to_string())?;
+        let bytes = store::read_artifact(&st.dir.join("log").join(format!("{n:06}")).join("artifacts"), artifact)?;
         let verdicts = crate::telling::parse_verdicts(&text, &rules, &String::from_utf8_lossy(&bytes))?;
         let before = crate::telling::latest_verdicts(&world.canon).into_iter().cloned().collect::<Vec<_>>();
         let mut tj = vec![];
         for (rule, verdict, quote) in &verdicts {
-            let q = if quote.is_empty() { String::new() } else { format!(": \"{quote}\"") };
+            let q = if quote.is_empty() { String::new() } else { format!(": {}", quoted(quote)) };
             s += &format!("  telling rule {rule}: {verdict} (attested){q}\n");
             tj.push(json!({"rule": rule, "verdict": verdict, "quote": quote, "assurance": "attested"}));
             let was = before.iter().find(|v| v.entry == n && v.artifact == artifact && &v.rule == rule);
@@ -128,7 +127,7 @@ fn compare(
     for l in stmts {
         match &l.stmt {
             Stmt::Fact(a) if a.args.iter().all(|t| matches!(t, Term::Ent(_) | Term::Int(_))) => {
-                facts.push(Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt.clone(), by: None })
+                facts.push(Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt.clone(), by: None, msg: None })
             }
             _ => return Err(format!("{}: the extracted claims are ground facts only", l.at)),
         }

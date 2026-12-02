@@ -4,6 +4,7 @@ use crate::authority::party;
 use crate::canon::{Canon, Problem, Status};
 use crate::contrib::{Attr, Contribution, Section};
 use crate::pipeline::World;
+use crate::text::quoted;
 use loreproof_kernel::syntax::{Atom, Dom, Stmt, Term};
 use serde_json::{json, Value};
 
@@ -100,7 +101,7 @@ pub fn history(world: &World, arg: &str) -> Result<(String, Value), String> {
             continue;
         }
         let (name, date, note) = canon.decided(st.owner, &st.src, st.adopted_from);
-        let note_text = if note.is_empty() { String::new() } else { format!(": {note}") };
+        let note_text = if note.is_empty() { String::new() } else { format!(", with the note {}", quoted(&note)) };
         let mut events = vec![format!("attributed to {} (entry {} line {}){note_text}", who(&name, &date), st.owner, st.src.line)];
         if let Some(p) = st.adopted_from {
             let ae = canon.entry(st.owner);

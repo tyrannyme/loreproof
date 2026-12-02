@@ -315,6 +315,9 @@ pub struct Outcome {
     pub notes: Vec<String>,
     pub narrowing: Vec<Narrowing>,
     pub quarantined: Vec<Affected>,
+    /// What would leave a view with the entries it quarantines (spec 10.1).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub leaving: Vec<authority::Leaving>,
     pub stale: Vec<Affected>,
     pub restored: Vec<u32>,
     pub expectations: Vec<ExpState>,
@@ -366,7 +369,7 @@ pub struct Input<'a> {
     /// The date of acceptance (`YYYY-MM-DD`), the default date of its statements (spec 12).
     pub date: &'a str,
     /// The texts of its artifacts (path, text), for the telling rules (spec 11.1).
-    pub texts: Vec<(String, String)>,
+    pub texts: Vec<crate::store::ArtifactText>,
 }
 
 /// The version of this gate, recorded in every verdict (spec 2: replay re-establishes entries whatever version
@@ -474,7 +477,17 @@ fn load(canon: &Canon, cont: &str, me: u32) -> Result<Loaded, Fail> {
                     .filter(|(at, _)| !matches!(all.locate(&at.file, at.line), Some(Origin::Expect(i)) if canon.expects[i].owner != me))
                     .map(|(at, what)| format!("{what} at {}", report::place(canon, &all, &at.file, at.line, me)))
                     .collect();
-                return Err(Fail::Own(if mine.len() > 1 { format!("name errors: {}", mine.join("; ")) } else { msg }));
+                return Err(Fail::Own(match mine.as_slice() {
+                    [] => msg,
+                    [one] => format!("name error: {one}"),
+                    _ => format!("name errors: {}", mine.join("; ")),
+                }));
+            }
+            // An entity in a column of another sort: which sort the column takes, which the kernel's message leaves out.
+            _ if e.code == "type" => {
+                let all = canon.build(cont, true, &skip);
+                let why = all.wrong_sort(&e.file, e.line).map(|w| format!("{msg}: {w}"));
+                return Err(Fail::Own(why.unwrap_or(msg)));
             }
             _ => return Err(Fail::Own(msg)),
         }
@@ -768,6 +781,24 @@ fn apply(world: &World, input: &Input, out: &mut Outcome) -> Option<Applied> {
     }
     let added =
         |cont: &str| -> Vec<&crate::canon::CStmt> { eff.added.iter().map(|&i| &cand.stmts[i]).filter(|s| s.cont == cont).collect() };
+    // Two paths that differ only by case name one file on some platforms (spec 3.4).
+    if input.replay.is_none() {
+        for a in &input.artifacts {
+            let low = a.path.to_lowercase();
+            let other =
+                world.canon.entries.iter().flat_map(|e| e.contrib.sections.iter().map(move |s| (e.n, s))).find_map(|(n, s)| match s {
+                    Section::Artifact { path, .. } if *path != a.path && path.to_lowercase() == low => Some((n, path)),
+                    _ => None,
+                });
+            if let Some((n, path)) = other {
+                let message = format!(
+                    "artifact path {} differs only by case from {path}, an artifact of entry {n}: use the same spelling or another name",
+                    a.path
+                );
+                out.problems.push(Problem { line: 0, message });
+            }
+        }
+    }
     // Witness proposals only for unknowns this contribution declares in that continuity.
     for s in &c.sections {
         let Section::Witness { cont, values, line } = s else { continue };
@@ -929,7 +960,7 @@ fn revise(ap: &mut Applied, input: &Input, out: &mut Outcome) -> Option<(Vec<Con
                 if let Some(&q) = culprits(&ap.cand, &ev.built, &model, v, me).difference(&ap.kept).last() {
                     if pick.as_ref().is_none_or(|p| q > p.0 || (q == p.0 && p.1)) {
                         let d = report::diagnose(&ap.cand, &ev.name, &ev.built, &model, &cert, v, me);
-                        let reason = format!("{}: {}", d.violation, d.message);
+                        let reason = format!("{}: {}", d.violation, d.message_text());
                         let hidden = d.withheld && d.certificate.is_none();
                         let reason = if hidden { format!("{reason} (it hangs on {})", d.hangs_on.join(", ")) } else { reason };
                         pick = Some((q, hidden, Affected { entry: q, continuity: ev.name.clone(), reason, detail: d.tree }));
@@ -1182,8 +1213,23 @@ fn decide(world: &World, ap: Applied, ck: Checked, st: Statuses, input: &Input, 
     let Statuses { derived, own_proofs, stale, restored } = st;
     let (c, me) = (input.contrib, ap.me);
     let own_free = ap.quarantined.is_empty() && stale.is_empty();
-    let mut reasons = authority::classify(&world.canon, &ap.cand, &ap.eff, me, input.author, own_free).0;
+    let (mut reasons, forbidden) = authority::classify(&world.canon, &ap.cand, &ap.eff, me, input.author, own_free);
     reasons.extend(out.narrowing.iter().map(Narrowing::reason));
+    reasons.extend(crate::reach::lost(&world.canon, &ap.cand, &ap.eff.added, &ap.bases, ck.evals));
+    out.leaving = authority::leaving(&world.canon, &ap.cand);
+    // What quarantine would take out of a view is settled only now (spec 5.4, 10.1): an unknowable unknown never.
+    if !out.leaving.is_empty() && !forbidden.is_empty() {
+        let new = forbidden.into_iter().map(|(line, message)| Problem { line, message });
+        if input.replay.is_some() {
+            out.replay_diff.extend(new.map(|p| format!("the current rules would reject it: {}", p.message)));
+        } else {
+            out.problems.extend(new);
+            out.class = authority::class_of(&reasons);
+            out.class_reasons = reasons;
+            out.quarantined = ap.quarantined;
+            return out;
+        }
+    }
     let class = authority::class_of(&reasons);
     let approvals: Vec<String> = input.approvals.iter().map(|a| a.by.clone()).collect();
     let mut ok = authority::approved(class, input.author, &approvals);
@@ -1321,7 +1367,6 @@ pub fn restatus(world: &World, defer: bool) -> Result<World, String> {
         summary: String::new(),
         date: String::new(),
         sections: vec![],
-        messages: BTreeMap::new(),
     };
     let continuities = world
         .canon

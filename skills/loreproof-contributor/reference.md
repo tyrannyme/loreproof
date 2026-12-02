@@ -98,12 +98,12 @@ The rumour names one candidate of a sealed mystery, so it is `open`, and it is a
 
 The gate computes the class from the content.
 
-- **A, accepted at once**: entities, facts of existing predicates, `before` facts, unmarked unknowns, choices, claim sets, proposals, expectations, artifacts, superseding your own entry when nothing depends on it.
+- **A, accepted at once**: entities, facts of existing predicates, `before` facts, unmarked unknowns, choices (up to 4,096 combinations), claim sets, proposals, expectations, artifacts, superseding your own entry when nothing depends on it.
 - **B, a steward who is not you**: new sorts and predicates; facts of `guarded` predicates or of a *free exemption* (a predicate that can only switch rules off; `vocab` marks it); closures; `same`; marking an unknown; facts mentioning a sealed or unknowable unknown; narrowing a sealed one; settling an undecided one; new branches; retracting or superseding others' statements.
-- **C, the owner**: new rules for existing predicates; answering a sealed mystery; telling rules; retiring a branch.
+- **C, the owner**: new rules for existing predicates; removing rules, constraints or markings, also by a revision that quarantines the entry holding them; answering a sealed mystery; making a reachable choice combination unreachable; telling rules; retiring a branch.
 
 ## Reading a diagnostic
 
-For each violation: the constraint and its message, `kind` (`contradiction` or `missing`), the assurance word, `witness_dependent` (the conflict hangs on an unknown's value), the justification tree, `your facts` and `canon facts` with their entries and lines, `open absences` (what a `missing` violation needs), and sometimes `bound:` (what your number would need to be). With choices, `under N of M reachable choice combinations` lists where it arises. An expectation failure is reported with hints from `why-not`.
+For each violation: the constraint and its message (quoted, with the entry that wrote it), `kind` (`contradiction` or `missing`), the assurance word, `witness_dependent` (the conflict hangs on an unknown's value), the justification tree, `your facts` and `canon facts` with their entries and lines, `open absences` (what a `missing` violation needs), and sometimes `bound:` (what your number would need to be). With choices, `under N of M reachable choice combinations` lists where it arises. An expectation failure is reported with hints from `why-not`.
 
-Exit status of `check` and `submit`: 0 accepted, 1 rejected, 3 held for review, 2 usage error.
+Exit status of `check` and `submit`: 0 accepted, 1 rejected, 3 held for review, 2 usage error or malformed file, 4 no world at that path, 5 the world stayed locked (try again).

@@ -17,7 +17,7 @@ use crate::pipeline::{
 use crate::prover::Certifier;
 use crate::report::{self, VDiag};
 use crate::search::Search;
-use crate::text::Text;
+use crate::text::{quoted, Text};
 use loreproof_kernel::{Dom, Model, RAtom, View, Violation, T};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -231,7 +231,7 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
                 let (m, vs) = under.as_ref().map_or((model, &u.violations), |x| (&x.0, &x.1));
                 let Some(v) = vs.iter().find(|v| v.constraint == e.name()) else { continue };
                 let d = report::diagnose(cand, &ev.name, &ev.built, m, cert, v, e.owner);
-                st.note = d.message.clone();
+                st.note = d.message_text();
                 if let Some(a) = &d.choices {
                     st.note += &format!(" (under the choices {})", report::assignment_text(a));
                 }
@@ -376,14 +376,22 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
     // Telling rules (spec 11.1): the mechanical layer. This contribution's artifacts must not contain a forbidden phrase of
     // any rule in force; other entries whose artifacts do, or whose artifact a reviewer attested broken, are stale.
     let rules = cand.tellings_in_force();
-    let own_hits = crate::telling::hits(&rules, cand.texts.get(&me).map(Vec::as_slice).unwrap_or_default());
+    let own_texts = cand.texts.get(&me).map(Vec::as_slice).unwrap_or_default();
+    let own_hits = crate::telling::hits(&rules, own_texts);
+    let unread = crate::telling::unread(&rules, own_texts);
     for (path, line, rule, phrase, text) in own_hits.clone() {
         rule_problems.push(Problem {
             line: 0,
-            message: format!("artifact {path} line {line} contains \"{phrase}\", which telling rule {rule} forbids: \"{text}\""),
+            message: format!(
+                "artifact {path} line {line} contains {}, which telling rule {rule} forbids: {}",
+                quoted(&phrase),
+                quoted(&text)
+            ),
         });
     }
-    if !input.texts.is_empty() {
+    let all_read = unread.is_empty();
+    rule_problems.extend(unread.into_iter().map(|message| Problem { line: 0, message }));
+    if !input.texts.is_empty() && all_read {
         out.telling = rules
             .iter()
             .filter(|t| !t.forbid.is_empty() && !own_hits.iter().any(|h| h.2 == t.name))
@@ -394,6 +402,9 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
                     .into(),
             })
             .collect();
+        if !out.telling.is_empty() {
+            out.notes.push(crate::telling::LIMIT.into());
+        }
     }
     for (o, reason) in crate::telling::stale_reasons(cand, me) {
         stale_reasons.entry(o).or_default().push(("telling".into(), reason, vec![]));
@@ -842,7 +853,6 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
         summary: String::new(),
         date: String::new(),
         sections: vec![Section::Adopts { entry, line: 0 }],
-        messages: BTreeMap::new(),
     };
     let conflict = |v: Vec<String>, d: Vec<VDiag>| (ProposalState { entry, status: "conflicts".into(), conflicts: v }, d);
     let (eff, problems) = cand.apply(n, &author, &c);
@@ -906,7 +916,7 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
                             d.continuity,
                             d.violation,
                             d.kind,
-                            d.message,
+                            d.message_text(),
                             d.under_text()
                         ));
                         diags.push(d);

@@ -4,7 +4,8 @@ use loreproof_explain::check_json;
 use loreproof_kernel::{check, load, output, Error, DEFAULT_MAX_WORK};
 use std::io::Write;
 
-const USAGE: &str = "usage: lpx check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...";
+const USAGE: &str =
+    "usage: lpx check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...\n       lpx --version\n       lpx --help";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -20,7 +21,27 @@ fn borrow(f: &Option<(String, Vec<u8>)>) -> Option<(&str, &[u8])> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let args: Result<Vec<String>, _> = std::env::args_os().skip(1).map(std::ffi::OsString::into_string).collect();
+    let Ok(args) = args else {
+        eprintln!("an argument is not valid UTF-8");
+        usage()
+    };
+    match args.first().map(String::as_str) {
+        Some("--help" | "-h" | "help") => {
+            println!("{USAGE}");
+            return;
+        }
+        Some("--version") => {
+            println!(
+                "lpx {} (explain specification {}, kernel specification {})",
+                env!("CARGO_PKG_VERSION"),
+                loreproof_explain::VERSION,
+                loreproof_kernel::VERSION
+            );
+            return;
+        }
+        _ => {}
+    }
     if args.first().map(String::as_str) != Some("check") {
         usage();
     }

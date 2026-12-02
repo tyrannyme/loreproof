@@ -97,7 +97,7 @@ loreproof init fens fens.lore # exit 1
 REJECTED "The Mirror Fens, from the bible" (verified against head 0)
 ...
   violation in trunk: unborn_actor(orla_finch,12)
-    orla_finch is recorded doing something in year 12, before they were born.
+    message (this contribution, line 22): "orla_finch is recorded doing something in year 12, before they were born."
 ...
       attended(orla_finch,ev_lens_lit)    [this contribution, line 39, attributed to agent:juno on 2026-03-09]
       happened(ev_lens_lit,lens_house,12)    [this contribution, line 29, attributed to owner on 2026-02-14]
@@ -175,7 +175,7 @@ unknowns in trunk (a value exists and is not known; the stored witness is never 
   ?t_first_flood : time in [0, 10] undecided    [entry 1 line 44]
 ...
 born(orla_finch,20).  in trunk (in canon)
-  attributed to agent:juno on 2026-03-09 (entry 1 line 36): from the character notes
+  attributed to agent:juno on 2026-03-09 (entry 1 line 36), with the note "from the character notes"
 ...
 attributions are asserted by contributors, not authenticated
 ```

@@ -4,7 +4,7 @@ use loreproof_kernel::{check, load, output, verify, verify_under, Error, DEFAULT
 use std::io::Write;
 
 const USAGE: &str =
-    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--max-work N] FILE...\n       lpk verify-proof --proof FILE [--choices FILE] FILE...";
+    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--max-work N] FILE...\n       lpk verify-proof --proof FILE [--choices FILE] FILE...\n       lpk --version\n       lpk --help";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -24,7 +24,22 @@ fn borrow(f: &Option<(String, Vec<u8>)>) -> Option<(&str, &[u8])> {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    let args: Result<Vec<String>, _> = std::env::args_os().skip(1).map(std::ffi::OsString::into_string).collect();
+    let Ok(args) = args else {
+        eprintln!("an argument is not valid UTF-8");
+        usage()
+    };
+    match args.first().map(String::as_str) {
+        Some("--help" | "-h" | "help") => {
+            println!("{USAGE}");
+            return;
+        }
+        Some("--version") => {
+            println!("lpk {} (kernel specification {})", env!("CARGO_PKG_VERSION"), loreproof_kernel::VERSION);
+            return;
+        }
+        _ => {}
+    }
     let cmd = args.first().map_or("", |s| s.as_str());
     let (mut files, mut witness, mut choices, mut proof, mut dump) = (vec![], None, None, None, false);
     let mut max_work = DEFAULT_MAX_WORK;

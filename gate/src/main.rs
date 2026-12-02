@@ -1,5 +1,5 @@
 //! `loreproof`: the canon store and the command line that agents use (system spec 14).
-//! Exit statuses: 0 accepted or check passed; 1 rejected; 3 parked as pending; 2 usage or malformed input.
+//! Exit statuses are listed in `USAGE`.
 #![forbid(unsafe_code)]
 
 mod attest;
@@ -21,6 +21,7 @@ mod packet;
 mod pipeline;
 mod prover;
 mod query;
+mod reach;
 mod report;
 mod search;
 mod statuses;
@@ -61,6 +62,7 @@ const USAGE: &str = "usage:
   loreproof attest WORLD N --artifact PATH [--claims FILE] [--telling FILE] --as reviewer:NAME [--in C]
   loreproof replay WORLD [--write [--upgrade]]
   loreproof --version
+  loreproof --help (-h, help)
 every command takes --json; identities are owner, agent:NAME, steward:NAME (and reviewer:NAME for attest); the
 name owner is reserved for the owner
 options:
@@ -70,7 +72,21 @@ options:
   --lock-wait SECONDS  how long a command that changes a world waits for another one to finish (default 120)
   --threads N          threads for independent checks (default: the cores available, at most 8, and at most one per
                        200,000 statements of the largest view, at least 1); results do not depend on it
-  --limit N            justification nodes shown by explain (default 200; 0 shows all)";
+  --limit N            justification nodes shown by explain (default 200; 0 shows all)
+exit status:
+  0  accepted; the command did what it was asked; what explain or prove was asked holds
+  1  rejected; replay found a difference; what explain or prove was asked does not hold, or is not shown to
+  2  usage error, or input that cannot be used (malformed, missing or refused): nothing was decided or changed
+  3  valid, and held as pending until approved
+  4  there is no world at WORLD
+  5  another command held the world's lock for the whole of --lock-wait: nothing was done; try again";
+
+/// The most seconds `--lock-wait` takes: a year.
+const LONGEST_WAIT: u64 = 31_536_000;
+
+/// The exit status when there is no world, and when its lock was not released in time.
+const NO_WORLD: i32 = 4;
+const LOCKED: i32 = 5;
 
 /// A command's printed result and exit status.
 struct Done {
@@ -98,6 +114,24 @@ struct Args {
     json: bool,
 }
 
+/// The options that apply to every command, and those that apply to one.
+const EVERYWHERE: [&str; 7] = ["--max-work", "--search-budget", "--lock-wait", "--threads", "--version", "--help", "--small-limits"];
+
+fn options(cmd: &str) -> &'static [&'static str] {
+    match cmd {
+        "check" | "submit" => &["--as"],
+        "review" => &["--as", "--note"],
+        "query" => &["--in", "--prove"],
+        "explain" | "why-not" | "prove" => &["--in", "--limit"],
+        "brief" => &["--in", "--at", "--claims"],
+        "unknowns" | "accounts" => &["--in"],
+        "suppose" => &["--in", "--query", "--prove"],
+        "attest" => &["--artifact", "--claims-file", "--telling", "--as", "--in"],
+        "replay" => &["--write", "--upgrade"],
+        _ => &[],
+    }
+}
+
 fn parse_args(raw: &[String]) -> Result<Args, Done> {
     let valued = [
         "--as",
@@ -119,7 +153,11 @@ fn parse_args(raw: &[String]) -> Result<Args, Done> {
     while let Some(x) = it.next() {
         match x.as_str() {
             "--json" => a.json = true,
-            "--prove" | "--write" | "--upgrade" | "--version" | "--small-limits" => _ = a.flags.insert(x.clone(), String::new()),
+            "--prove" | "--write" | "--upgrade" | "--version" => _ = a.flags.insert(x.clone(), String::new()),
+            "-h" | "--help" => _ = a.flags.insert("--help".into(), String::new()),
+            // For tests only, and only in a build with debug assertions: it changes the limits above which verdicts fall
+            // back, so no build that writes worlds in earnest has it.
+            "--small-limits" if cfg!(debug_assertions) => _ = a.flags.insert(x.clone(), String::new()),
             "--claims" if a.pos.first().map(String::as_str) == Some("attest") => {
                 let v = it.next().ok_or_else(|| usage("--claims needs a value"))?;
                 a.flags.insert("--claims-file".into(), v.clone());
@@ -132,6 +170,17 @@ fn parse_args(raw: &[String]) -> Result<Args, Done> {
             f if f.starts_with("--") => return Err(usage(&format!("unknown option {f}"))),
             _ => a.pos.push(x.clone()),
         }
+    }
+    let cmd = a.pos.first().map(String::as_str).unwrap_or_default();
+    if a.flags.contains_key("--help") || cmd == "help" {
+        return Err(Done { text: format!("{USAGE}\n"), json: json!({"usage": USAGE}), code: 0 });
+    }
+    if let Some(f) = a.flags.keys().find(|f| !EVERYWHERE.contains(&f.as_str()) && !options(cmd).contains(&f.as_str())) {
+        return Err(usage(&format!(
+            "{} does not apply to {}",
+            f.trim_end_matches("-file"),
+            if cmd.is_empty() { "no command" } else { cmd }
+        )));
     }
     Ok(a)
 }
@@ -197,10 +246,11 @@ fn effect_changes(meta: &store::PendingMeta, o: &Outcome) -> Vec<String> {
 
 fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
     let mut s = String::new();
+    let title = text::quoted(title);
     s += &match o.decision {
-        Decision::Accepted => format!("ACCEPTED \"{title}\" as entry {} (class {})\n", o.entry, o.class.word()),
-        Decision::Pending => format!("PENDING \"{title}\": valid, class {}: {}\n", o.class.word(), o.class.needs()),
-        Decision::Rejected => format!("REJECTED \"{title}\" (verified against head {})\n", o.head),
+        Decision::Accepted => format!("ACCEPTED {title} as entry {} (class {})\n", o.entry, o.class.word()),
+        Decision::Pending => format!("PENDING {title}: valid, class {}: {}\n", o.class.word(), o.class.needs()),
+        Decision::Rejected => format!("REJECTED {title} (verified against head {})\n", o.head),
     };
     s += extra;
     for c in &o.combinations {
@@ -305,6 +355,14 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
         for l in &q.detail {
             s += &format!("    {l}\n");
         }
+        for l in o.leaving.iter().filter(|l| l.entry == q.entry) {
+            s += &format!(
+                "  {}: {}    [in {}]\n",
+                if o.decision == Decision::Accepted { "left" } else { "would leave" },
+                l.statement,
+                l.continuity
+            );
+        }
     }
     for st in &o.stale {
         s += &format!(
@@ -345,6 +403,16 @@ fn exit_of(d: Decision) -> i32 {
     }
 }
 
+fn no_world(store: &Store) -> Done {
+    fail(format!("{} is not a world (run loreproof init)", store.dir.display()), NO_WORLD)
+}
+
+/// A lock that could not be taken.
+fn lock_failed(e: String) -> Done {
+    let code = if e.starts_with(store::LOCKED) { LOCKED } else { 2 };
+    fail(e, code)
+}
+
 fn world_of(store: &Store) -> Result<pipeline::World, Done> {
     Ok(state_of(store)?.0)
 }
@@ -352,7 +420,7 @@ fn world_of(store: &Store) -> Result<pipeline::World, Done> {
 /// The world and its `state.json`, read once.
 fn state_of(store: &Store) -> Result<(pipeline::World, store::StateFile), Done> {
     if !store.exists() {
-        return Err(fail(format!("{} is not a world (run loreproof init)", store.dir.display()), 2));
+        return Err(no_world(store));
     }
     store.load().map_err(|e| fail(e, 2))
 }
@@ -361,12 +429,12 @@ fn state_of(store: &Store) -> Result<(pipeline::World, store::StateFile), Done> 
 /// upgraded (spec 2).
 fn lock(store: &Store) -> Result<store::WorldLock, Done> {
     if !store.exists() {
-        return Err(fail(format!("{} is not a world (run loreproof init)", store.dir.display()), 2));
+        return Err(no_world(store));
     }
     if store.legacy().map_err(|e| fail(e, 2))? {
         return Err(fail(LEGACY, 2));
     }
-    store.lock().map_err(|e| fail(e, 2))
+    store.lock().map_err(lock_failed)
 }
 
 /// Why a world written before the log covered decision records accepts no change (spec 2).
@@ -414,6 +482,9 @@ fn run(raw: &[String]) -> Result<Done, Done> {
         let j = json!({"gate": pipeline::GATE, "kernel_spec": loreproof_kernel::VERSION, "explain_spec": loreproof_explain::VERSION, "system_spec": pipeline::SPEC});
         return done(text, j, 0);
     }
+    if num(&a, "--lock-wait")?.is_some_and(|n| n > LONGEST_WAIT) {
+        return Err(usage(&format!("--lock-wait takes at most {LONGEST_WAIT} seconds")));
+    }
     just::settings::set(num(&a, "--max-work")?, num(&a, "--search-budget")?, num(&a, "--lock-wait")?);
     // For tests only: the limits above which the gate falls back are made tiny, so that the fallbacks run on small worlds.
     just::settings::set_small(a.flags.contains_key("--small-limits"));
@@ -436,7 +507,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 return Err(fail(format!("{} already exists and is not empty", store.dir.display()), 2));
             }
             std::fs::create_dir_all(&store.dir).map_err(|e| fail(e.to_string(), 2))?;
-            let _lock = store.lock().map_err(|e| fail(e, 2))?;
+            let _lock = store.lock().map_err(lock_failed)?;
             if store.exists() {
                 return Err(fail(format!("{} already exists and is not empty", store.dir.display()), 2));
             }
@@ -527,11 +598,11 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let mut s = String::new();
             for p in &ps {
                 s += &format!(
-                    "{}  class {}  by {}  \"{}\"  (submitted at head {})\n",
+                    "{}  class {}  by {}  {}  (submitted at head {})\n",
                     p.id,
                     p.class.word(),
                     p.author,
-                    p.title,
+                    text::quoted(&p.title),
                     p.submitted_at_head
                 );
                 for r in p.class_reasons.iter().filter(|r| r.class > authority::Class::A) {
@@ -564,6 +635,9 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 return Err(fail("only a steward or the owner can review", 2));
             }
             let note = a.flags.get("--note").cloned().unwrap_or_default();
+            if note.chars().any(text::control) {
+                return Err(usage("--note is text without control characters"));
+            }
             match a.pos[3].as_str() {
                 "reject" => {
                     meta.state = "rejected".into();
@@ -675,7 +749,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             s += &format!("contributions: {}\n", counts.iter().map(|(k, v)| format!("{v} {k}")).collect::<Vec<_>>().join(", "));
             for e in st.entries.iter().filter(|e| matches!(e.status, canon::Status::Stale | canon::Status::Quarantined)) {
-                s += &format!("  entry {} {} \"{}\" by {}\n", e.entry, e.status.word(), e.title, e.author);
+                s += &format!("  entry {} {} {} by {}\n", e.entry, e.status.word(), text::quoted(&e.title), e.author);
                 for r in st.derived.reasons_of(e.entry) {
                     s += &format!("    {r}\n");
                 }
@@ -723,6 +797,11 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let world = world_of(&store)?;
             let cont = cont_of(&a);
             let atom = a.pos[2].trim().trim_end_matches('.').to_string();
+            // An atom that does not parse, or a continuity that does not exist, is input that cannot be used, as for `query`.
+            query::parse_atom(&atom).map_err(|e| fail(e, 2))?;
+            if world.canon.cont(&cont).is_none() {
+                return Err(fail(format!("continuity {cont} does not exist"), 2));
+            }
             let limit = num(&a, "--limit")?.map_or(report::NODE_LIMIT, |n| n as usize);
             let f = query::find(&world, &cont, &atom, cmd == "prove", limit).map_err(|e| fail(e, 1))?;
             let code_open = if cmd == "why-not" { 0 } else { 1 };
@@ -790,8 +869,12 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             need(3)?;
             let world = world_of(&store)?;
             let cont = cont_of(&a);
-            let b = query::brief(&world, &cont, &a.pos[2], a.flags.get("--at").map(String::as_str), a.flags.contains_key("--claims"))
-                .map_err(|e| fail(e, 2))?;
+            // A year, or a time as reads show it (`?u+5`).
+            let at = match a.flags.get("--at") {
+                Some(t) if !t.starts_with('?') => Some(t.parse::<i64>().map_err(|_| usage("--at takes a year (an integer)"))?.to_string()),
+                t => t.cloned(),
+            };
+            let b = query::brief(&world, &cont, &a.pos[2], at.as_deref(), a.flags.contains_key("--claims")).map_err(|e| fail(e, 2))?;
             let mut s = format!("{} : {} in {cont}\n", b.entity, b.sort.clone().unwrap_or_else(|| "(alleged)".into()));
             if !b.also_known_as.is_empty() {
                 s += &format!(
@@ -978,14 +1061,14 @@ fn run(raw: &[String]) -> Result<Done, Done> {
         "replay" => {
             need(2)?;
             if !store.exists() {
-                return Err(fail(format!("{} is not a world", store.dir.display()), 2));
+                return Err(no_world(&store));
             }
             // The whole log, whatever head `state.json` records (spec 2); with --write, under the lock.
             let (write, upgrade) = (a.flags.contains_key("--write"), a.flags.contains_key("--upgrade"));
             if upgrade && !write {
                 return Err(usage("--upgrade rewrites the log, so it goes with --write"));
             }
-            let lk = if write { Some(store.lock().map_err(|e| fail(e, 2))?) } else { None };
+            let lk = if write { Some(store.lock().map_err(lock_failed)?) } else { None };
             let disk_state = store.read_state().ok();
             let mut r = store.replay().map_err(|e| fail(format!("replay failed: {e}"), 1))?;
             let mut s: String = lk.iter().flat_map(|l| l.notices.iter()).map(|n| format!("note: {n}\n")).collect();
@@ -1051,7 +1134,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 if ok { 0 } else { 1 },
             )
         }
-        "" | "help" | "--help" => Err(usage("")),
+        "" => Err(usage("")),
         _ => Err(usage(&format!("unknown command {cmd}"))),
     }
 }
@@ -1179,13 +1262,17 @@ fn suppose(world: &pipeline::World, cont: &str, names: &[String], body: Option<&
 
 fn main() {
     use std::io::Write;
-    let raw: Vec<String> = std::env::args().skip(1).collect();
-    let json_mode = raw.iter().any(|a| a == "--json");
-    let d = run(&raw).unwrap_or_else(|d| d);
+    let args: Vec<Result<String, std::ffi::OsString>> = std::env::args_os().skip(1).map(std::ffi::OsString::into_string).collect();
+    let json_mode = args.iter().any(|a| a.as_deref() == Ok("--json"));
+    let raw: Result<Vec<String>, _> = args.into_iter().collect();
+    let d = match raw {
+        Ok(raw) => run(&raw).unwrap_or_else(|d| d),
+        Err(a) => usage(&format!("the argument {a:?} is not valid UTF-8")),
+    };
     // Output to a pipe that was closed (`loreproof ... | head`) ends quietly: what could not be written is dropped.
     if json_mode {
         let _ = writeln!(std::io::stdout().lock(), "{}", serde_json::to_string_pretty(&d.json).unwrap_or_default());
-    } else if d.code == 2 {
+    } else if [2, NO_WORLD, LOCKED].contains(&d.code) {
         let _ = write!(std::io::stderr().lock(), "{}", d.text);
     } else {
         let _ = write!(std::io::stdout().lock(), "{}", d.text);

@@ -66,3 +66,22 @@ fn usage_and_text() {
     let text = String::from_utf8(out.stdout).unwrap();
     assert_eq!(text, "status violations\nviolation c(3)\nfact e(1,2)\nfact e(2,3)\nfact t(1,2)\nfact t(1,3)\nfact t(2,3)\n");
 }
+
+/// Help and versions go to standard output and exit with status 0; an argument that is not UTF-8 is a usage error.
+#[test]
+fn help_version_and_arguments() {
+    for a in ["--help", "-h", "help"] {
+        let out = Command::new(env!("CARGO_BIN_EXE_lpx")).arg(a).output().unwrap();
+        assert!(out.status.success() && out.stdout.starts_with(b"usage: lpx") && out.stderr.is_empty(), "{a}");
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_lpx")).arg("--version").output().unwrap();
+    assert!(out.status.success() && String::from_utf8_lossy(&out.stdout).contains("explain specification"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::OsStr::from_bytes(b"v\xff.lore");
+        let out = Command::new(env!("CARGO_BIN_EXE_lpx")).arg("check").arg(name).output().unwrap();
+        assert_eq!(out.status.code(), Some(2));
+        assert!(out.stdout.is_empty() && !out.stderr.is_empty());
+    }
+}
