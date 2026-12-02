@@ -208,6 +208,8 @@ Who may settle each kind of unknown is in 7.2.
 
 ### 5.6 Witness search
 
+The search is the gate's own work and is bounded like the kernel's: besides the budget of kernel checks, the time it spends solving difference constraints and re-examining what has not changed is bounded by the size of what a contribution adds, not by the size of the world multiplied by the number of unknowns. A contribution may not make every later submission arbitrarily slower: open proposals, claim sets and sealed candidates that a submission cannot affect are not searched again because of it.
+
 Each continuity has its own stored witness, covering every unknown in its view, inherited ones included; the same unknown may have different values in different continuities. A contribution's `@witness C` section only needs to give values for unknowns the contribution itself declares, and may give none.
 
 Finding a witness is untrusted work; the kernel check of the result is what counts. The search must be deterministic and bounded:
@@ -297,7 +299,7 @@ The gate computes each contribution's **class** from its content. The author can
 | | Facts of existing predicates that are not `guarded`, match no closure and do not fall under class B or C in this table | A |
 | | `before` facts | A |
 | | Facts of `guarded` predicates | B |
-| | Facts matching an existing closure | B |
+| | Facts matching an existing closure in any continuity whose view would contain the fact: the fact's own continuity, its ancestors, and its descendants | B |
 | | Facts of a free exemption predicate (7.4), whether or not it is marked `guarded` | B |
 | | A `same` statement between entities (it changes what every existing fact about either name means) | B |
 | Vocabulary, rules and constraints | New sorts and predicates, together with rules whose head predicate is new in the same contribution and constraints that are anchored on the new vocabulary (7.3) | B |
@@ -325,7 +327,7 @@ The gate computes each contribution's **class** from its content. The author can
 | | Retiring a continuity | C |
 | | Creating a merged continuity (4.4): it declares that incompatible branches are jointly the past | C |
 | | Asserting or retracting an `in_continuity` or `merges` fact (4.2) | rejected |
-| Revisions | Retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it | B |
+| Revisions | Retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it (no other entry's facts, expectations, proofs, carried facts or standing rest on anything the superseded entry stated, excluded or proposed) | B |
 | | A constraint that accepted content violates (7.5) | rejected at B; a revision at C |
 | Subjective content and reliance | Claim sets; expectations; proofs; artifacts | A |
 | Proposals | Proposals (`@proposed`): they do not change canon | A |
