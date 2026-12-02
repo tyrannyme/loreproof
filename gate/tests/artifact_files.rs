@@ -54,6 +54,8 @@ fn names_that_mean_something_else_on_some_platform_are_refused_on_every_one() {
         "trail.",
         "d./x",
         ".hidden",
+        "-rf",
+        "x/-n.md",
         ".git/config",
         ".gitignore",
         ".gitattributes",

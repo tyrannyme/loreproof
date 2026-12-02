@@ -42,7 +42,7 @@ Rules derive facts only at years some fact mentions. A state such as "in office"
 | `@in C` | Statements added to continuity `C` (`trunk` is the main line). |
 | `@expect C` | `atom.` or `not atom.` lines your story relies on. |
 | `@claims S in C standing X` | A claim set: what someone in the world believes or wrote. `X` is `accurate`, `mistaken` or `unsettled`. |
-| `@artifact PATH stance narration` | Your story, read from `artifacts/PATH` next to the contribution file. `PATH` is relative, and each part of it is ASCII letters, digits, `-`, `_` and `.` (a dot not first or last). `stance in-world S` for a document whose content is claim set `S`. |
+| `@artifact PATH stance narration` | Your story, read from `artifacts/PATH` next to the contribution file. `PATH` is relative, and each part of it is ASCII letters, digits, `-`, `_` and `.` (a dot not first or last, a hyphen not first). `stance in-world S` for a document whose content is claim set `S`. |
 | `@supersedes N` | Replace entry `N` entirely (all its statements are retracted). |
 | `@proposed C` | Statements offered, not canon; someone else adopts them. |
 | `@by NAME on DATE` | Inside `@in`, `@proposed` or `@claims`: who decided what follows. You may name only yourself. |

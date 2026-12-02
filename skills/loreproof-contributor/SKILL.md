@@ -82,7 +82,7 @@ The first frost came in the autumn of 121. Cass Merrin and her apprentice Tam we
 - `base:` is the head you read (from `status`). `author:` is your identity.
 - `@in trunk` holds the facts your story asserts. `trunk` is the main line; a world with branches has other continuities, listed by `status`.
 - `@expect` lists facts your story relies on that are already canon, base or derived (`query` shows which hold). If someone later breaks one, your entry becomes `stale` instead of silently wrong.
-- `@artifact PATH stance narration` attaches the story, read from `artifacts/PATH` next to the contribution file. `PATH` is relative, and each part of it is ASCII letters, digits, `-`, `_` and `.` (a dot not first or last). Use `stance in-world S` for an in-world document whose content is claim set `S`.
+- `@artifact PATH stance narration` attaches the story, read from `artifacts/PATH` next to the contribution file. `PATH` is relative, and each part of it is ASCII letters, digits, `-`, `_` and `.` (a dot not first or last, a hyphen not first). Use `stance in-world S` for an in-world document whose content is claim set `S`.
 
 ## 4. Declare everything the prose states as fact
 
