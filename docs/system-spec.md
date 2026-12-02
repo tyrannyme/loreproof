@@ -549,6 +549,7 @@ Every command takes `--json`. The options that bound the work or the waiting (`-
 - Rules cannot invent values, so a state that persists over time is evaluated only at instants that some fact mentions. Worlds that need "what held at time T" for arbitrary T state the instants of interest as facts.
 - No lifting from claim sets into canon, no nested claim sets, no inference inside a claim set. A conditional claim is material implication, not a counterfactual (6.2).
 - Choices are checked by enumeration and one witness must serve every choice, so choice domains must be small and a world in which what is unknown depends on what is chosen needs separate continuities.
+- Two ways of taking choice combinations out of checking stay below the owner's class: turning a choice into an unknown, or removing a choice and stating its value, is class B (7.2); and where reachability depends on an unknown, narrowing that unknown can change which combinations are checked at class A.
 - A telling rule is checked mechanically only for its forbidden phrases. Whether an artifact honours its meaning is a reviewer's judgement (11.2).
 - The system can say which accounts cannot be true together; it cannot say which one is. A world in which a statement and its denial are both true is not something a consistency checker can hold in one view: it can only keep them in separate views (continuities, strands of a merged continuity, hypotheses).
 - Witness search is bounded; `no witness found` is not a proof of inconsistency (5.6).
