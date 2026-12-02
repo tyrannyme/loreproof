@@ -164,12 +164,19 @@ pub fn reseal(w: &str) {
         let witnesses: Vec<Value> =
             v["continuities"].as_array().unwrap().iter().map(|c| serde_json::json!([c["continuity"], c["witness"]])).collect();
         let or = |k: &str, d: Value| v.get(k).cloned().unwrap_or(d);
-        let d = serde_json::json!({
+        let mut d = serde_json::json!({
             "format": or("format", serde_json::json!(1)), "author": v["author"], "approvals": v["approvals"], "class": v["class"],
             "class_reasons": v["class_reasons"], "gate": or("gate", serde_json::json!("")), "kernel": v["kernel"], "submitted": or("submitted", serde_json::json!("")),
             "search_budget": or("search_budget", serde_json::json!(0)), "witnesses": witnesses, "attestations": or("attestations", serde_json::json!(0)),
             "attestations_sha256": v.get("attestations_sha256").cloned().unwrap_or(serde_json::json!("")), "pending": v.get("pending").cloned().unwrap_or(serde_json::json!("")),
         });
+        if let Some(n) = v.get("max_work") {
+            d["max_work"] = n.clone();
+        }
+        if let Some(u) = v.get("upgraded") {
+            d["upgraded"] = u.clone();
+            d["quarantined"] = v["quarantined"].as_array().unwrap().iter().map(|q| q["entry"].clone()).collect();
+        }
         let decision = sha(d.to_string().as_bytes());
         let content = sha(&bytes);
         let mut arts: Vec<(String, String)> = v["artifacts"]

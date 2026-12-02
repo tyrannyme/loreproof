@@ -1,0 +1,19 @@
+@contribution
+title: Coombe
+author: owner
+base: 0
+summary: A small world in format 2, kept so that a later gate must still replay it.
+
+@in trunk
+sort person.
+pred q(person).
+pred r(person).
+pred born(person, time).
+entity alda : person.
+entity corin : person.
+unknown ?year : time in [10, 20].
+constraint born_twice(P) :- born(P, S), born(P, T), S < T.
+born(corin, ?year).
+
+@expect trunk
+born(corin, ?year).

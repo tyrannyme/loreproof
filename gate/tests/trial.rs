@@ -289,7 +289,7 @@ fn a_rule_that_accepted_content_violates_is_rejected_at_b_and_quarantines_at_c_w
 }
 
 #[test]
-fn replay_lists_what_the_current_rules_would_decide_differently_without_changing_it() {
+fn replay_fails_on_what_the_current_rules_decide_differently_and_changes_nothing() {
     let (s, w) = ondermere("replay_versions");
     let c = contribution(&s, "cardo", "agent:oskar", "@in trunk\nunbound(bell_cardo).\n");
     assert_eq!(submit(&w, &c, "agent:oskar").code, 3);
@@ -304,7 +304,7 @@ fn replay_lists_what_the_current_rules_would_decide_differently_without_changing
     // The gate version, class and approvals are part of the decision record (spec 2): an earlier gate's log is sealed so.
     reseal(&w);
     let o = lp(&["replay", &w, "--json"]);
-    assert_eq!(o.code, 0, "{}", o.stdout);
+    assert_eq!(o.code, 1, "{}", o.stdout);
     let j = o.json();
     assert_eq!(j["would_differ"][0]["entry"], 2);
     assert!(j["would_differ"][0]["differences"].to_string().contains("class it B (recorded A)"), "{j}");

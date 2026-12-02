@@ -68,8 +68,12 @@ fn the_witness_search_repairs_every_violation_a_check_reports_and_its_budget_is_
         assert!(wit[format!("?t{i}")].as_str().unwrap().parse::<i64>().unwrap() >= 50);
     }
     // With a budget of one kernel check the same search stops before it can confirm a witness.
+    let body = g.split_once("@in trunk\n").unwrap().1;
     let w2 = s.join("w2");
-    let o = lp(&["init", w2.to_str().unwrap(), gp.to_str().unwrap(), "--search-budget", "1"]);
+    let empty = format!("{}@in trunk\nsort unused_sort.\n", g.split_once("@in trunk\n").unwrap().0);
+    std::fs::write(s.join("empty.lore"), empty).unwrap();
+    assert_eq!(lp(&["init", w2.to_str().unwrap(), s.join("empty.lore").to_str().unwrap()]).code, 0);
+    let o = lp(&["check", w2.to_str().unwrap(), &contribution(&s, "same", "owner", &format!("@in trunk\n{body}")), "--search-budget", "1"]);
     assert_eq!(o.code, 1, "{}", o.stdout);
     assert!(o.has("no witness found within 1 kernel checks"), "{}", o.stdout);
 }

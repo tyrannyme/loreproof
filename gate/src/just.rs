@@ -14,7 +14,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 pub mod settings {
     use std::sync::atomic::{AtomicU64, Ordering};
     static MAX_WORK: AtomicU64 = AtomicU64::new(loreproof_kernel::DEFAULT_MAX_WORK);
-    static SEARCH: AtomicU64 = AtomicU64::new(64);
+    /// The default search budget, and the least a command that changes a world and replay search with: a smaller one
+    /// would decide less, and what is undecided is classed more leniently than what is decided (spec 5.4).
+    pub const DEFAULT_SEARCH: u64 = 64;
+    static SEARCH: AtomicU64 = AtomicU64::new(DEFAULT_SEARCH);
     static LOCK_WAIT: AtomicU64 = AtomicU64::new(120);
     static SMALL: AtomicU64 = AtomicU64::new(0);
     static THREADS: AtomicU64 = AtomicU64::new(0);
@@ -176,6 +179,25 @@ pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec
     slots.into_iter().map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).expect("every item was mapped")).collect()
 }
 
+/// Whether a check ran out of its work budget since `begin` (spec 5.6): such a check has no verdict, and neither has
+/// anything that would be read from its absence, so `pipeline::run` then decides nothing.
+static EXHAUSTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn begin() {
+    EXHAUSTED.store(false, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn exhausted() -> bool {
+    EXHAUSTED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Notes an error that came from the work budget; the limit on choice assignments is not a setting.
+pub fn spent(e: &Error) {
+    if e.code == "resource" && !e.msg.contains("choice assignments") {
+        EXHAUSTED.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
 /// Kernel checks made by this process (for `LP_TIME`, a measure that does not depend on the machine's load).
 pub static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
@@ -184,7 +206,7 @@ fn kernel_check<'v>(view: &'v View, w: &BTreeMap<String, String>, choices: Optio
     let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
     let ch: Option<String> = choices.map(|a| a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect());
     let ch = ch.as_ref().map(|c| ("choices", c.as_bytes()));
-    loreproof_kernel::check(view, Some(("witness", text.as_bytes())), ch, settings::max_work())
+    loreproof_kernel::check(view, Some(("witness", text.as_bytes())), ch, settings::max_work()).inspect_err(spent)
 }
 
 /// A kernel check under a witness given as a value map, for every choice assignment (kernel spec 3.5): the model and
@@ -396,13 +418,16 @@ pub fn justifier<'a, 'v>(m: &'a Model<'v>) -> Justifier<'a, 'v> {
 /// The justification of a row in full. Should the explainer run out of work (it never does within the default
 /// budget), the row stands alone as a fact with no source, which shows nothing and certifies nothing.
 pub fn tree(m: &Model, pred: usize, row: u32) -> Tree {
-    justifier(m).tree(pred, row).unwrap_or_else(|_| Tree { nodes: vec![Node::Fact { atom: row_atom(m, pred, row), sources: vec![] }] })
+    justifier(m)
+        .tree(pred, row)
+        .inspect_err(spent)
+        .unwrap_or_else(|_| Tree { nodes: vec![Node::Fact { atom: row_atom(m, pred, row), sources: vec![] }] })
 }
 
 /// The flags of a row. Should the explainer run out of work, the row is taken to hang on everything and to rest on
 /// an open absence: the weakest reading, under which nothing is reported as settled.
 pub fn flags(m: &Model, pred: usize, row: u32) -> Flags {
-    justifier(m).flags(pred, row).unwrap_or_else(|_| {
+    justifier(m).flags(pred, row).inspect_err(spent).unwrap_or_else(|_| {
         let a = row_atom(m, pred, row);
         Flags { witness_dependent: true, choice_dependent: true, open_absences: vec![(a.clone(), a)] }
     })

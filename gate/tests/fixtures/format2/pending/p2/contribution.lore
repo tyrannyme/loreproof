@@ -1,0 +1,9 @@
+@contribution
+title: Winter
+author: agent:ann
+base: 3
+summary: A branch, which a steward approves.
+
+@continuity winter from trunk
+@in winter
+r(corin).

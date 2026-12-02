@@ -136,11 +136,13 @@ loreproof init lore/world lore/genesis.lore
 
 **Where it lives.** One directory, on one machine, that every contributor reaches by the same path. The gate takes a lock on it, so commands that change it run one at a time, and each waits up to 120 seconds for the lock (`--lock-wait SECONDS`). Never let two copies of a world be written to: a log cannot be merged, and two copies that each accepted an entry 5 are two different worlds.
 
-**What goes in version control.** All of the world directory except its lock file. Add this line to the project's `.gitignore`:
+**What goes in version control.** All of the world directory except its lock file. It holds no symbolic links: the gate refuses a world that has one. Add this line to the project's `.gitignore`:
 
 ```text
 lore/world/.lock
 ```
+
+`loreproof init` writes a `.gitattributes` with `* -text` into the world directory: the log's hashes cover exact bytes, so git must not convert line endings there. Commit it. A world that lacks the file needs it before the project is cloned on a machine with `core.autocrlf` set (the default of Git for Windows), where `replay` would otherwise fail with `the contribution's SHA-256 does not match its verdict`.
 
 `log/` is the canon (append-only: commit it after every change), `attest.log` is the chain of reviewers' attestations (append-only too), `pending/` holds what waits for review, and `state.json` is a cache that `loreproof replay WORLD --write` can rebuild. Contributors' working files (their drafts and stories) belong in their own directories; the accepted ones are copied into `log/`.
 

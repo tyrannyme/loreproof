@@ -692,7 +692,10 @@ impl Bounds {
         // Without choices there is one model: it is kept, and rows are read from it when asked for.
         if self.view.choices().is_empty() {
             just::CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let model = loreproof_kernel::check(&self.view, None, None, settings::max_work()).map(|c| c.model).map_err(err)?;
+            let model = loreproof_kernel::check(&self.view, None, None, settings::max_work())
+                .inspect_err(just::spent)
+                .map(|c| c.model)
+                .map_err(err)?;
             return Ok(Reading { model, combinations: 1, rows: None, bounds: self });
         }
         let mut rows: Counts = HashMap::new();
@@ -719,7 +722,8 @@ impl Bounds {
         let Some(first) = first else { return Err("no choice combination is reachable".into()) };
         let choices: String = first.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
         let ch = (!first.is_empty()).then_some(("choices", choices.as_bytes()));
-        let model = loreproof_kernel::check(&self.view, None, ch, settings::max_work()).map(|c| c.model).map_err(err)?;
+        let model =
+            loreproof_kernel::check(&self.view, None, ch, settings::max_work()).inspect_err(just::spent).map(|c| c.model).map_err(err)?;
         Ok(Reading { model, combinations, rows: Some(rows), bounds: self })
     }
 

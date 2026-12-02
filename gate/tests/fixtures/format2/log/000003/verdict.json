@@ -1,0 +1,53 @@
+{
+  "format": 2,
+  "entry": 3,
+  "title": "Tale",
+  "author": "agent:bob",
+  "base": 2,
+  "summary": "A fact with an artifact.",
+  "content_sha256": "060c09be3892eae9ef95c5516a4f33dc95404edae0bb6c37fa7a13374c44e056",
+  "previous_chain_sha256": "40c88b60085a07c4ea09a22043cf8f3c5282ee171ee1de51dc72a9075a13c604",
+  "chain_sha256": "3dd1fd642217740c9db63cf233006045d41cc626a6b6c560b71756918fd0d7cf",
+  "decision_sha256": "c244b7f679f1bd2c65c025b87a1301929aed3ae8a71129fd58f6661b040208a2",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "submitted": "2026-12-02",
+  "search_budget": 64,
+  "max_work": 2000000000,
+  "attestations": 0,
+  "attestations_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "approvals": [],
+  "class": "A",
+  "class_reasons": [
+    {
+      "class": "A",
+      "line": 8,
+      "statement": "q(alda).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?year": "10"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [
+    {
+      "path": "tale.md",
+      "stance": "narration",
+      "sha256": "3c153b338cbdb35d02e18d6f2ebf869642bf0238eec372c382d93b89b650b546"
+    }
+  ],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

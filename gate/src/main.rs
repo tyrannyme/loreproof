@@ -447,8 +447,11 @@ fn current_world(store: &Store) -> Result<(pipeline::World, Option<String>), Don
     if st.gate == pipeline::GATE {
         return Ok((world, None));
     }
-    let w = store.replay().map_err(|e| fail(format!("rebuilding the state from the log failed: {e}"), 2))?.world;
-    Ok((w, Some("state.json was written by another gate version; this dry run used the state rebuilt from the log (submit rebuilds it on disk; so does loreproof replay WORLD --write)".to_string())))
+    let r = store.replay().map_err(|e| fail(format!("rebuilding the state from the log failed: {e}"), 2))?;
+    if !r.legacy && !r.diffs.is_empty() {
+        return Err(fail(store::REBUILD_DIFFERS, 2));
+    }
+    Ok((r.world, Some("state.json was written by another gate version; this dry run used the state rebuilt from the log (submit rebuilds it on disk; so does loreproof replay WORLD --write)".to_string())))
 }
 
 /// Loads the artifact texts of the log when the contribution adds a telling rule that they may break (spec 11.1).
@@ -488,11 +491,19 @@ fn run(raw: &[String]) -> Result<Done, Done> {
     just::settings::set(num(&a, "--max-work")?, num(&a, "--search-budget")?, num(&a, "--lock-wait")?);
     // For tests only: the limits above which the gate falls back are made tiny, so that the fallbacks run on small worlds.
     just::settings::set_small(a.flags.contains_key("--small-limits"));
+    if a.flags.contains_key("--small-limits") && !cfg!(debug_assertions) {
+        return Err(usage("unknown option --small-limits"));
+    }
     match num(&a, "--threads")? {
         Some(0) => return Err(usage("--threads needs at least 1")),
         n => just::settings::set_threads(n),
     }
     let cmd = a.pos.first().cloned().unwrap_or_default();
+    // What is written never rests on a smaller search than the default (spec 5.6).
+    let least = just::settings::DEFAULT_SEARCH;
+    if ["init", "submit", "review", "attest"].contains(&cmd.as_str()) && num(&a, "--search-budget")?.is_some_and(|n| n < least) {
+        return Err(usage(&format!("{cmd} takes a --search-budget of at least {least}, the default")));
+    }
     let need = |k: usize| if a.pos.len() == k { Ok(()) } else { Err(usage(&format!("{cmd} takes {} argument(s)", k - 1))) };
     let store = Store::new(&PathBuf::from(a.pos.get(1).cloned().unwrap_or_default()));
     match cmd.as_str() {
@@ -502,7 +513,9 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             if c.author != "owner" {
                 return Err(fail("the genesis contribution is written with owner authority: its author must be 'owner'", 2));
             }
-            let in_use = std::fs::read_dir(&store.dir).map(|d| d.flatten().any(|e| e.file_name() != ".lock")).unwrap_or(false);
+            let in_use = std::fs::read_dir(&store.dir)
+                .map(|d| d.flatten().any(|e| e.file_name() != ".lock" && e.file_name() != ".gitattributes"))
+                .unwrap_or(false);
             if in_use {
                 return Err(fail(format!("{} already exists and is not empty", store.dir.display()), 2));
             }
@@ -525,6 +538,11 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             };
             let mut out = pipeline::run(&world, input);
             if out.decision == Decision::Accepted {
+                // Exact bytes are what the chain covers: git must not convert line endings here (spec 2).
+                let ga = store.dir.join(".gitattributes");
+                if !ga.exists() {
+                    store::write_atomic(&ga, b"* -text\n").map_err(|e| fail(e, 2))?;
+                }
                 store.append(&mut out, &bytes, &arts, None).map_err(|e| fail(e, 2))?;
             }
             let conts: Vec<String> = out.verdict.iter().flat_map(|v| v.continuities.iter().map(|c| c.continuity.clone())).collect();
@@ -714,12 +732,22 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                             extra += "still pending: the steward's approval is recorded (attested), but class C needs the owner's approval, which is still required\n"
                         }
                         Decision::Pending => extra += "still pending: the approvals so far are not enough for its class\n",
+                        // Nothing was decided, so the record stays open.
+                        Decision::Rejected if out.exhausted => {}
                         Decision::Rejected => {
                             meta.state = "rejected".into();
                             meta.notes.push("rejected when verified again against the current head".into());
                         }
                     }
-                    store.write_meta(&meta).map_err(|e| fail(e, 2))?;
+                    // Once the entry is in the log the command has done what it was asked (spec 2).
+                    match store.write_meta(&meta) {
+                        Err(e) if out.decision == Decision::Accepted => out.notes.push(format!(
+                            "the entry is in the log; the pending record {} could not be updated ({e}): {}",
+                            meta.id,
+                            store::AFTER
+                        )),
+                        r => r.map_err(|e| fail(e, 2))?,
+                    }
                     done(
                         render_outcome(&out, &c.title, &extra),
                         outcome_json(&out, json!({"id": meta.id, "message": extra.trim_end()})),
@@ -1068,57 +1096,89 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             if upgrade && !write {
                 return Err(usage("--upgrade rewrites the log, so it goes with --write"));
             }
-            let lk = if write { Some(store.lock().map_err(lock_failed)?) } else { None };
+            let _lk = if write { Some(store.acquire().map_err(lock_failed)?) } else { None };
+            let stale = if write { store.stale_state().map_err(|e| fail(e, 2))? } else { None };
             let disk_state = store.read_state().ok();
             let mut r = store.replay().map_err(|e| fail(format!("replay failed: {e}"), 1))?;
-            let mut s: String = lk.iter().flat_map(|l| l.notices.iter()).map(|n| format!("note: {n}\n")).collect();
+            let mut s = String::new();
             if r.legacy {
                 s += "note: this world was written before the log's hash chain covered each entry's decision record (format 1): its verdicts are not covered by the chain, and it was replayed under the earlier rules, read-only\n";
             }
             let mut upgraded = vec![];
-            if r.legacy && upgrade {
+            if upgrade && (r.legacy || !r.diffs.is_empty()) {
+                s += &r.log.iter().map(|l| format!("{l}\n")).collect::<String>();
                 upgraded = store.upgrade().map_err(|e| fail(format!("upgrade failed: {e}"), 2))?;
+                s += &upgraded.iter().map(|l| format!("{l}\n")).collect::<String>();
                 r = store.replay().map_err(|e| fail(format!("replay after the upgrade failed: {e}"), 1))?;
             } else if upgrade {
-                s += "note: the log is already in the current format; nothing to upgrade\n";
+                s += "note: the log is in the current format and reproduced; nothing to upgrade\n";
             }
             let rebuilt = store::state_json(&r.state);
             let disk = std::fs::read_to_string(store.dir.join("state.json")).ok();
-            let same = disk.as_deref() == Some(rebuilt.as_str());
-            // A state written by another gate version is a cache of that version's derived results: rebuilding it with
-            // this version may differ without anything being wrong (spec 2).
+            let exact = disk.as_deref() == Some(rebuilt.as_str());
+            // The versions that wrote a state are information: the same state written by another version is the same.
             let older = disk_state.as_ref().is_some_and(|x| x.gate != pipeline::GATE);
-            if !same && write {
+            let same = exact
+                || disk_state.as_ref().is_some_and(|x| {
+                    store::StateFile { gate: r.state.gate.clone(), kernel: r.state.kernel.clone(), ..x.clone() } == r.state
+                });
+            // Entries that are not reproduced (in format 1, what the current rules would decide differently, is only listed).
+            let failing = !r.legacy && !r.diffs.is_empty();
+            // A state this gate does not reproduce the log of is written only when that was asked for, with --upgrade.
+            let rewrite = write && !exact && (!failing || upgrade);
+            if rewrite {
                 store::write_atomic(&store.dir.join("state.json"), rebuilt.as_bytes()).map_err(|e| fail(e, 2))?;
             }
+            if write && store.read_state().is_ok() {
+                s += &store.reconcile_pending().map_err(|e| fail(e, 2))?.iter().map(|n| format!("note: {n}\n")).collect::<String>();
+            }
             s += &r.log.iter().map(|l| format!("{l}\n")).collect::<String>();
-            s += &upgraded.iter().map(|l| format!("{l}\n")).collect::<String>();
             if !upgraded.is_empty() {
-                s += &format!("upgraded: the log is now in format {}, and the world accepts changes again\n", pipeline::FORMAT);
+                s += &format!("upgraded: the log is in format {}, as this gate derives it\n", pipeline::FORMAT);
             }
             s += &match (same, disk.is_some(), older) {
-                (true, ..) => "state.json reproduced byte for byte\n".to_string(),
+                (true, ..) if exact => "state.json reproduced byte for byte\n".to_string(),
+                (true, ..) => {
+                    format!("state.json reproduced; it was written by another gate version{}\n", if rewrite { "; rewritten" } else { "" })
+                }
                 (false, ..) if !upgraded.is_empty() => "state.json rewritten for the upgraded log\n".to_string(),
                 (false, false, _) => {
-                    format!("state.json was missing{}\n", if write { "; rebuilt from the log" } else { " (replay --write rebuilds it)" })
+                    format!(
+                        "state.json was missing{}\n",
+                        if rewrite {
+                            "; rebuilt from the log"
+                        } else if failing {
+                            ""
+                        } else {
+                            " (replay --write rebuilds it)"
+                        }
+                    )
                 }
                 (false, true, true) => format!(
                     "state.json was written by another gate version and differs from the state this version rebuilds{}\n",
-                    if write { "; rewritten" } else { " (replay --write rewrites it)" }
+                    if rewrite {
+                        "; rewritten"
+                    } else if failing {
+                        ""
+                    } else {
+                        " (replay --write rewrites it)"
+                    }
                 ),
                 (false, true, false) => format!(
                     "state.json differs from the state rebuilt from the whole log (it records head {}; the log has {} entries){}\n",
                     disk_state.as_ref().map_or(0, |x| x.head),
                     r.state.head,
-                    if write { "; rewritten" } else { "" }
+                    if rewrite { "; rewritten" } else { "" }
                 ),
             };
             if !r.diffs.is_empty() {
-                s += &format!(
-                    "{} entr{} accepted by another gate version would be classed or decided differently by the current rules (not changed):\n",
-                    r.diffs.len(),
-                    if r.diffs.len() == 1 { "y" } else { "ies" }
-                );
+                let n = r.diffs.len();
+                let (entries, differ) = if n == 1 { ("entry", "differs") } else { ("entries", "differ") };
+                s += &if r.legacy {
+                    format!("{n} {entries} accepted by another gate version would be classed or decided differently by the current rules (not changed):\n")
+                } else {
+                    format!("{n} {entries} {differ}: what the verdict records is not what its log gives, or its approvals do not suffice, under the rules of this gate:\n")
+                };
                 for (n, version, ds) in &r.diffs {
                     s += &format!("  entry {n} (accepted by {version}):\n");
                     for d in ds {
@@ -1127,7 +1187,8 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                 }
             }
             let dj: Vec<Value> = r.diffs.iter().map(|(n, v, d)| json!({"entry": n, "gate": v, "differences": d})).collect();
-            let ok = same || older || (write && (disk.is_none() || !upgraded.is_empty())) || (r.legacy && !write);
+            let state_ok = same || (rewrite && (stale.is_some() || !upgraded.is_empty())) || (r.legacy && !write);
+            let ok = state_ok && !failing;
             done(
                 s,
                 json!({"entries": r.log, "state_reproduced": same, "state_missing": disk.is_none(), "state_from_other_version": older, "format": if r.legacy { 1 } else { pipeline::FORMAT }, "upgraded": upgraded, "would_differ": dj}),

@@ -1,0 +1,105 @@
+{
+  "format": 2,
+  "entry": 1,
+  "title": "Coombe",
+  "author": "owner",
+  "base": 0,
+  "summary": "A small world in format 2, kept so that a later gate must still replay it.",
+  "content_sha256": "135643898ad2460d251328b3332e7e3b4e08758d2b28494863b73ce3d9251dfe",
+  "previous_chain_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "chain_sha256": "d9cf949a006b9916f92fcbb427e7a0c9c645f59343ca22729c04b45add2df5e9",
+  "decision_sha256": "9e526e42d23971692cd2b4558b697733970f207e1ece6367ffb6e2dbbc2217b1",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "submitted": "2026-12-02",
+  "search_budget": 64,
+  "max_work": 2000000000,
+  "attestations": 0,
+  "attestations_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "approvals": [],
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 8,
+      "statement": "sort person.",
+      "reason": "new sort"
+    },
+    {
+      "class": "B",
+      "line": 9,
+      "statement": "pred q(person).",
+      "reason": "new predicate q"
+    },
+    {
+      "class": "B",
+      "line": 10,
+      "statement": "pred r(person).",
+      "reason": "new predicate r"
+    },
+    {
+      "class": "B",
+      "line": 11,
+      "statement": "pred born(person,time).",
+      "reason": "new predicate born"
+    },
+    {
+      "class": "A",
+      "line": 12,
+      "statement": "entity alda : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 13,
+      "statement": "entity corin : person.",
+      "reason": "entity declaration"
+    },
+    {
+      "class": "A",
+      "line": 14,
+      "statement": "unknown ?year : time in [10,20].",
+      "reason": "unmarked unknown"
+    },
+    {
+      "class": "B",
+      "line": 15,
+      "statement": "constraint born_twice(P) :- born(P,S), born(P,T), S < T.",
+      "reason": "constraint born_twice anchored on born, new in this contribution"
+    },
+    {
+      "class": "A",
+      "line": 16,
+      "statement": "born(corin,?year).",
+      "reason": "fact of born (the predicate itself is new in this contribution)"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?year": "10"
+      }
+    }
+  ],
+  "expectations": [
+    {
+      "entry": 1,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "born(corin,?year).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_1: born(corin,?year).\n  1: fact born(corin,?year).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

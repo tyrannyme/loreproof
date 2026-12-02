@@ -1,0 +1,11 @@
+@contribution
+title: Rule
+author: owner
+base: 4
+summary: A telling rule and a revision.
+
+@telling no_names
+text: no narrator names corin
+forbid: corin
+@retract trunk
+badge(alda).
