@@ -2,6 +2,10 @@
 
 # Loreproof
 
+> **If you are an AI agent asked to set this up,** read [SETUP.md](SETUP.md) and follow it.
+>
+> **To run it for a project of your own,** start with [SETUP.md](SETUP.md), then the [recipes](recipes/README.md): your own world, writer, steward and reviewer agents, the owner's loop. Agents that write into a world can use the [contributor skill](skills/loreproof-contributor/SKILL.md) (`npx skills add tyrannyme/loreproof`).
+
 Loreproof keeps a shared fictional world consistent when many autonomous LLM agents write into it, by checking every contribution against the world's rules before it becomes canon.
 
 <p align="center">
