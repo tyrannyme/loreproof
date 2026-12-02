@@ -339,3 +339,21 @@ fn a_check_that_runs_out_of_work_rejects_the_contribution() {
     let p = o.json()["problems"].to_string();
     assert!(p.contains("too expensive to check") && p.contains("this contribution, line 69"), "{p}");
 }
+
+#[test]
+fn a_check_that_would_hold_too_much_rejects_the_contribution() {
+    let (s, w) = ondermere("held");
+    let facts: String = (0..100).map(|i| format!("n({i}).\n")).collect();
+    // A million rows fit the work budget given but not the memory bound derived from it (kernel spec 5.2).
+    let rules = [
+        ("rule", "pred r(int, int, int).\nr(A, B, C) :- n(A), n(B), n(C).\n", 110),
+        ("con", "constraint c(A, B, C) :- n(A), n(B), n(C).\n", 109),
+    ];
+    for (name, rule, line) in rules {
+        let body = format!("@in trunk\npred n(int).\n{facts}{rule}");
+        let o = lp(&["check", &w, &contribution(&s, name, "owner", &body), "--max-work", "3000000", "--json"]);
+        assert_eq!(o.code, 1, "{}", o.stdout);
+        let p = o.json()["problems"].to_string();
+        assert!(p.contains("too expensive to check") && p.contains(&format!("this contribution, line {line}")), "{p}");
+    }
+}

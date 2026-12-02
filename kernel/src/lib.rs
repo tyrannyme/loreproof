@@ -21,6 +21,9 @@ pub const VERSION: &str = "2.0";
 /// The default work budget of `check` (spec 5.2, `--max-work`).
 pub const DEFAULT_MAX_WORK: u64 = 2_000_000_000;
 
+/// The facts a check holds at once may count as at most its work budget divided by this (spec 5.2).
+const HELD: u64 = 5;
+
 /// The most choice assignments a check enumerates; more is the error `resource` (spec 3.5).
 pub const MAX_ASSIGNMENTS: u64 = 1_000_000;
 
@@ -145,8 +148,17 @@ pub fn check_with<'v>(
         // Each assignment evaluated costs one unit of work besides what evaluation counts, so the budget bounds the
         // enumeration even when no rule does any work (spec 3.5). An error names the assignment it arose under; the
         // status and code are those of spec 3.5 all the same. It is reported whether or not the assignment is reachable.
-        let model = eval::spend(&mut work, 1)
-            .and_then(|()| eval::evaluate(view, prev.take(), &vals, &fixed, &varying, &mut work))
+        let (model, mut heads) = eval::spend(&mut work, 1)
+            .and_then(|()| eval::evaluate(view, prev.take(), &vals, &fixed, &varying, &mut work, max_work / HELD))
+            .and_then(|model| {
+                let mut room = model.room();
+                let mut heads = model.heads(&varying.heads, &mut room)?;
+                if fixed_heads.is_none() {
+                    fixed_heads = Some(model.heads(&fixed.heads, &mut room)?);
+                }
+                heads.extend(fixed_heads.iter().flatten().cloned());
+                Ok((model, heads))
+            })
             .map_err(|e| {
                 if order.is_empty() {
                     return e;
@@ -154,8 +166,6 @@ pub fn check_with<'v>(
                 let a: Vec<String> = view.assignment(&vals).iter().map(|(k, v)| format!("{k}={v}")).collect();
                 Error { msg: format!("{} (choices {})", e.msg, a.join(",")), ..e }
             })?;
-        let mut heads = model.heads(&varying.heads);
-        heads.extend(fixed_heads.get_or_insert_with(|| model.heads(&fixed.heads)).iter().cloned());
         heads.sort_by(|a, b| a.atom.cmp(&b.atom));
         // An assignment under which an `unreachable` body holds is skipped; in a view without choices such a
         // statement is never evaluated (spec 2.3, 3.5).
