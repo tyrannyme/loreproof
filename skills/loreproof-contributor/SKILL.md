@@ -44,7 +44,7 @@ Never guess a predicate's name, its column order, or an entity's name.
 | `loreproof telling WORLD` | rules about how stories are written, with forbidden phrases |
 | `loreproof proposals WORLD` | suggestions on record that are not canon |
 
-Before you introduce a person, place or event, query for one that already exists: a second name for an existing thing passes every check and is still wrong. Read answers carefully: a read shows only what holds for every value of the unknowns, and says how many answers it left out.
+Before you introduce a person, place or event, query for one that already exists: a second name for an existing thing passes every check and is still wrong. Read answers carefully: a read shows only what holds for every value of the unknowns, and says how many answers it left out (shown to vary) and how many it could not decide.
 
 The rules are all there is to the world's law: if `vocab NAME` shows no rule about something (who may swear an oath, say), canon does not decide it, and the setting's intent is in the owner's comments. The founding contribution, `WORLD/log/000001/contribution.lore`, is the place to read them; reading the log is fine, editing it is not.
 

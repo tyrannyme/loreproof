@@ -89,7 +89,7 @@ loreproof check thornwick work/rumour.lore --as agent:wren
 ACCEPTED "What the fair says" as entry 3 (class A)
 dry run: nothing stored
 claim set fair_talk in trunk (declared unsettled in trunk):
-  culprit(ev_swarming,bryn_holloway)  open    [may hold or not depending on values canon leaves open; hangs on ?gate_left_open]
+  culprit(ev_swarming,bryn_holloway)  open    [holds under some values canon leaves open and not others; hangs on ?gate_left_open]
 ```
 
 The rumour names one candidate of a sealed mystery, so it is `open`, and it is accepted at class A: a belief does not settle anything. The same line as a fact in `@in trunk` would answer the mystery and need the owner.

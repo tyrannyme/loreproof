@@ -4,7 +4,7 @@
 **You need:** `loreproof` on your `PATH`, the bible, and an afternoon per few pages.
 **You get:** a world whose every statement says who decided it and when, suggestions on record without being canon, what was left open marked as such, and an honest list of what did not fit.
 
-The example bible is for the Glass Fens, a marsh town of lens-makers. An excerpt:
+The example bible is for the Mirror Fens, a marsh town of lens-makers. An excerpt:
 
 ```text
 1. The world (decided by the owner, 14 Feb). Years count from the founding of Fen Town.
@@ -37,7 +37,7 @@ Save as `fens.lore`:
 <!-- file fens.lore -->
 ```lore
 @contribution
-title: The Glass Fens, from the bible
+title: The Mirror Fens, from the bible
 author: owner
 base: 0
 summary: Import of the story bible: decided canon, with three questions left open on purpose.
@@ -94,7 +94,7 @@ loreproof init fens fens.lore # exit 1
 ```
 
 ```text
-REJECTED "The Glass Fens, from the bible" (verified against head 0)
+REJECTED "The Mirror Fens, from the bible" (verified against head 0)
 ...
   violation in trunk: unborn_actor(orla_finch,12)
     orla_finch is recorded doing something in year 12, before they were born.
@@ -112,7 +112,7 @@ loreproof init fens fens-2.lore
 ```
 
 ```text
-ACCEPTED "The Glass Fens, from the bible" as entry 1 (class B)
+ACCEPTED "The Mirror Fens, from the bible" as entry 1 (class B)
 continuities consistent (checked): trunk
 ...
 ```

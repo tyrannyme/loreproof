@@ -75,9 +75,8 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
             }
         }
     }
-    // The canon before it.
-    let (built, view, w) = open_view(world, "trunk", false)?;
-    let (model, _) = check_view(world, &built, &view, &w)?;
+    // The canon before it, read without its stored witness (spec 13.1).
+    let (_, view) = crate::query::open_plain(world, "trunk", &[])?;
     let mut preds_j = vec![];
     let mut cons_j = vec![];
     let mut clos_j = vec![];
@@ -113,12 +112,15 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
                 Stmt::Constraint(name, _, body) => {
                     let mentioned: BTreeSet<String> =
                         body.iter().filter_map(|l| if let Lit::Pos(a) | Lit::Neg(a) = l { Some(a.pred.clone()) } else { None }).collect();
-                    let touched: usize = mentioned.iter().map(|p| loreproof_explain::text::facts(&model, p).len()).sum();
+                    let (touched, more) = touched(&view, &mentioned)?;
                     s += &format!(
-                        "new constraint {name}: mentions {}; {touched} current facts of those predicates in trunk\n",
-                        mentioned.iter().cloned().collect::<Vec<_>>().join(", ")
+                        "new constraint {name}: mentions {}; {touched} current facts of those predicates in trunk{}\n",
+                        mentioned.iter().cloned().collect::<Vec<_>>().join(", "),
+                        if more { ", and more that hold in some completions of the unknowns only" } else { "" }
                     );
-                    cons_j.push(json!({"constraint": name, "mentions": mentioned, "facts_touched": touched}));
+                    cons_j.push(
+                        json!({"constraint": name, "mentions": mentioned, "facts_touched": touched, "more_in_some_completions": more}),
+                    );
                 }
                 Stmt::Closed(pat) => {
                     // The facts it would freeze, in the canon as it would be with this contribution.
@@ -170,6 +172,40 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
     Ok((s, j))
 }
 
+/// How many current facts of some predicates there are, never counted under the stored witness (spec 13.1): the facts
+/// of a base predicate as written (unknowns unsubstituted), and the rows of a derived predicate that hold in every
+/// completion of the unknowns; and whether a derived predicate has rows that hold in some completions only.
+fn touched(view: &loreproof_kernel::View, preds: &BTreeSet<String>) -> Result<(usize, bool), String> {
+    let mut n = 0;
+    let derived: Vec<&str> = preds.iter().map(String::as_str).filter(|p| view.pred(p).is_some_and(|k| view.preds()[k].derived)).collect();
+    for p in preds.iter().filter(|p| !derived.contains(&p.as_str())) {
+        n += view.pred(p).map_or(0, |k| view.facts().iter().filter(|f| f.pred == k).count());
+    }
+    if derived.is_empty() {
+        return Ok((n, false));
+    }
+    let b = crate::bounds::Bounds::build(view, &|_| false, &|_| false, &derived, &|_| true)?;
+    let r = b.read(&derived)?;
+    let mut more = false;
+    for p in derived {
+        let (c, u) = r.rows(p);
+        n += c.len();
+        more |= u.len() > c.len();
+    }
+    Ok((n, more))
+}
+
+/// The witness a repair plan is computed under: one found from nothing for the view, never the stored one (spec 13.1:
+/// no repair plan is computed from the model under the stored witness).
+fn from_nothing(view: &loreproof_kernel::View) -> std::collections::BTreeMap<String, String> {
+    crate::search::from_nothing(view, &Default::default(), &crate::just::is_world, crate::just::settings::search_budget())
+        .map(|f| f.witness)
+        .ok()
+        .filter(|w| !w.is_empty() || crate::open::unknowns(view).next().is_none())
+        .or_else(|| crate::search::canonical(view, false))
+        .unwrap_or_default()
+}
+
 /// `repair-plan N`.
 pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
     if n == 0 || n > world.canon.head() {
@@ -186,7 +222,8 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
         }
         Status::Stale => {
             for e in world.derived.expectations.iter().filter(|e| e.entry == n && !e.holds) {
-                let (built, view, w) = open_view(world, &e.continuity, true)?;
+                let (built, view, _) = open_view(world, &e.continuity, true)?;
+                let w = from_nothing(&view);
                 let (model, vs) = check_view(world, &built, &view, &w)?;
                 let cert = Certifier::new(&view);
                 let name = format!("expect_{n}_{}", e.index);
@@ -231,7 +268,8 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
             for cont in conts {
                 for c2 in w2.canon.descendants(&cont) {
                     match open_view(&w2, &c2, true) {
-                        Ok((built, view, w)) => {
+                        Ok((built, view, _)) => {
+                            let w = from_nothing(&view);
                             let (model, vs) = check_view(&w2, &built, &view, &w)?;
                             let cert = Certifier::new(&view);
                             for v in vs

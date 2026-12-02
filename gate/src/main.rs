@@ -10,10 +10,12 @@ mod changes;
 mod claims;
 mod contrib;
 mod demo;
+mod every;
 mod history;
 mod hypo;
 mod inspect;
 mod just;
+mod kind;
 mod open;
 mod packet;
 mod pipeline;
@@ -46,6 +48,7 @@ const USAGE: &str = "usage:
   loreproof brief WORLD ENTITY [--in C] [--at T] [--claims]
   loreproof repair-plan WORLD N
   loreproof vocab WORLD [NAME]
+  loreproof blind WORLD N
   loreproof unknowns WORLD [--in C]
   loreproof proposals WORLD
   loreproof accounts WORLD [--in C]
@@ -113,7 +116,7 @@ fn parse_args(raw: &[String]) -> Result<Args, Done> {
     while let Some(x) = it.next() {
         match x.as_str() {
             "--json" => a.json = true,
-            "--prove" | "--write" | "--upgrade" | "--version" => _ = a.flags.insert(x.clone(), String::new()),
+            "--prove" | "--write" | "--upgrade" | "--version" | "--small-limits" => _ = a.flags.insert(x.clone(), String::new()),
             "--claims" if a.pos.first().map(String::as_str) == Some("attest") => {
                 let v = it.next().ok_or_else(|| usage("--claims needs a value"))?;
                 a.flags.insert("--claims-file".into(), v.clone());
@@ -198,10 +201,18 @@ fn render_outcome(o: &Outcome, title: &str, extra: &str) -> String {
     };
     s += extra;
     for c in &o.combinations {
-        s += &format!(
-            "choice combinations in {}: {} of {} reachable (the unreachable statements rule out the rest; every constraint and expectation holds under each reachable one)\n",
-            c.continuity, c.reachable, c.of
-        );
+        s += &match c.reachable {
+            Some(n) => format!(
+                "choice combinations in {}: {n} of {} reachable (the unreachable statements rule out the rest; every constraint and expectation holds under each reachable one)\n",
+                c.continuity, c.of
+            ),
+            None => format!(
+                "choice combinations in {}: {}; which are reachable depends on {} (the unreachable statements mention them), so the number is not shown; every constraint and expectation holds under each reachable one\n",
+                c.continuity,
+                c.of,
+                c.hangs_on.join(", ")
+            ),
+        };
     }
     let above: Vec<_> = o.class_reasons.iter().filter(|r| r.class > authority::Class::A).collect();
     if !above.is_empty() {
@@ -401,6 +412,8 @@ fn run(raw: &[String]) -> Result<Done, Done> {
         return done(text, j, 0);
     }
     just::settings::set(num(&a, "--max-work")?, num(&a, "--search-budget")?, num(&a, "--lock-wait")?);
+    // For tests only: the limits above which the gate falls back are made tiny, so that the fallbacks run on small worlds.
+    just::settings::set_small(a.flags.contains_key("--small-limits"));
     let cmd = a.pos.first().cloned().unwrap_or_default();
     let need = |k: usize| if a.pos.len() == k { Ok(()) } else { Err(usage(&format!("{cmd} takes {} argument(s)", k - 1))) };
     let store = Store::new(&PathBuf::from(a.pos.get(1).cloned().unwrap_or_default()));
@@ -689,9 +702,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                     }
                 }
             }
-            if q.left_out.count > 0 {
-                s += &format!("{}\n", q.left_out.text("answer(s)"));
-            }
+            s += &q.left_out.text("answer(s)");
             if !q.recorded_with_unknowns.is_empty() {
                 s += &format!("recorded with unknowns, as written: {}\n", q.recorded_with_unknowns.join(", "));
             }
@@ -707,31 +718,40 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             let atom = a.pos[2].trim().trim_end_matches('.').to_string();
             let limit = num(&a, "--limit")?.map_or(report::NODE_LIMIT, |n| n as usize);
             let f = query::find(&world, &cont, &atom, cmd == "prove", limit).map_err(|e| fail(e, 1))?;
+            let code_open = if cmd == "why-not" { 0 } else { 1 };
+            let notes_text = |notes: &[String]| notes.iter().map(|n| format!("note: {n}\n")).collect::<String>();
             match f {
-                query::Found::Missing(msg) => {
-                    done(format!("{msg}\n"), json!({"holds": false, "missing": msg}), if cmd == "why-not" { 0 } else { 1 })
-                }
-                query::Found::LeftOut { hangs_on, choices } => {
+                query::Found::Missing(msg) => done(format!("{msg}\n"), json!({"holds": false, "missing": msg}), code_open),
+                query::Found::LeftOut { hangs_on, choices, notes } => {
                     let s = query::Found::left_out_text(&atom, &hangs_on, &choices);
-                    let mut j = json!({"holds": Value::Null, "left_out": true, "hangs_on": hangs_on});
+                    let mut j = json!({"holds": Value::Null, "left_out": true, "hangs_on": hangs_on, "notes": notes});
                     if !choices.is_empty() {
                         j["choices"] = json!(choices);
                     }
-                    done(format!("{s}\n"), j, if cmd == "why-not" { 0 } else { 1 })
+                    done(format!("{s}\n{}", notes_text(&notes)), j, code_open)
                 }
-                query::Found::No { why_not } => {
+                query::Found::NotDecided { hangs_on, choices, notes } => {
+                    let s = query::Found::not_decided_text(&atom, &hangs_on, &choices);
+                    let mut j = json!({"holds": Value::Null, "not_decided": true, "hangs_on": hangs_on, "notes": notes});
+                    if !choices.is_empty() {
+                        j["choices"] = json!(choices);
+                    }
+                    done(format!("{s}\n{}", notes_text(&notes)), j, code_open)
+                }
+                query::Found::No { why_not, notes } => {
                     let mut s = format!("{atom} does not hold in {cont} under any values of the unknowns\n");
                     for l in &why_not {
                         s += &format!("  {l}\n");
                     }
-                    done(s, json!({"holds": false, "why_not": why_not}), if cmd == "why-not" { 0 } else { 1 })
+                    s += &notes_text(&notes);
+                    done(s, json!({"holds": false, "why_not": why_not, "notes": notes}), code_open)
                 }
-                query::Found::Holds { assurance, lines, json: tree, certificate } => {
+                query::Found::Holds { assurance, lines, json: tree, certificate, notes } => {
                     let aka = query::aka_lines(&world, &cont, &atom);
                     if cmd == "why-not" {
                         return done(
-                            format!("{atom} holds in {cont} ({assurance}); use explain\n"),
-                            json!({"holds": true, "assurance": assurance}),
+                            format!("{atom} holds in {cont} ({assurance}); use explain\n{}", notes_text(&notes)),
+                            json!({"holds": true, "assurance": assurance, "notes": notes}),
                             0,
                         );
                     }
@@ -750,9 +770,10 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                             }
                         }
                     }
+                    s += &notes_text(&notes);
                     done(
                         s,
-                        json!({"holds": true, "assurance": assurance, "justification": tree, "certificate": certificate, "also_known_as": aka}),
+                        json!({"holds": true, "assurance": assurance, "justification": tree, "certificate": certificate, "also_known_as": aka, "notes": notes}),
                         0,
                     )
                 }
@@ -797,18 +818,45 @@ fn run(raw: &[String]) -> Result<Done, Done> {
                     count: l["count"].as_u64().unwrap_or(0) as usize,
                     hangs_on: strs("hangs_on"),
                     choices: strs("choices"),
+                    symbolic: l["symbolic"] == true,
+                    not_decided: l["not_decided"].as_u64().unwrap_or(0) as usize,
                 };
-                s += &format!("{}\n", left.text(&format!("{} fact(s)", l["predicate"].as_str().unwrap_or(""))));
+                s += &left.text(&format!("{} fact(s)", l["predicate"].as_str().unwrap_or("")));
             }
             for c in &b.candidate_of {
+                let still = match &c["still_feasible"] {
+                    Value::Bool(true) => "; still feasible",
+                    Value::Bool(false) => "; no longer feasible",
+                    Value::String(_) => "; whether it is still feasible is not decided",
+                    _ => "",
+                };
                 s += &format!(
-                    "candidate of {}{}\n",
+                    "candidate of {}{}{still}\n",
                     c["unknown"].as_str().unwrap_or(""),
                     if c["sealed"] == true { " (sealed)" } else { "" }
                 );
             }
             for c in &b.claim_sets {
-                s += &format!("claim set {} mentions it: {}\n", c["claim_set"].as_str().unwrap_or(""), c["content"]);
+                let name = c["claim_set"].as_str().unwrap_or("");
+                match c["content"].as_array() {
+                    // With --claims: each line about it, attributed, with its computed status (spec 6.1).
+                    Some(lines) => {
+                        s += &format!("claim set {name} (entry {}) says, about it:\n", c["entry"]);
+                        for f in lines {
+                            let word = match (f["status"].as_str(), f["vacuously"] == true) {
+                                (Some(w), true) => format!("{w} (vacuously)"),
+                                (Some(w), false) => w.to_string(),
+                                _ => String::new(),
+                            };
+                            let a = f["assurance"].as_str().map(|a| format!(" ({a})")).unwrap_or_default();
+                            s += &format!("  {}  {word}{a}    [{}]\n", f["fact"].as_str().unwrap_or(""), f["note"].as_str().unwrap_or(""));
+                        }
+                    }
+                    None => s += &format!("claim set {name} mentions it in {} line(s) (not shown; use --claims)\n", c["mentions"]),
+                }
+            }
+            for n in &b.notes {
+                s += &format!("note: {n}\n");
             }
             s += &format!("note: {}\n", b.note);
             done(s, serde_json::to_value(&b).unwrap_or_default(), 0)
@@ -819,6 +867,13 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             }
             let world = world_of(&store)?;
             let (s, j) = inspect::vocab(&world, &store, a.pos.get(2).map(String::as_str)).map_err(|e| fail(e, 2))?;
+            done(s, j, 0)
+        }
+        "blind" => {
+            need(3)?;
+            let world = world_of(&store)?;
+            let n: u32 = a.pos[2].parse().map_err(|_| usage("blind takes an entry number"))?;
+            let (s, j) = inspect::blind(&world, &store, n).map_err(|e| fail(e, 2))?;
             done(s, j, 0)
         }
         "unknowns" => {
@@ -1017,6 +1072,13 @@ fn accounts_text(acc: &hypo::Accounts) -> String {
         s += &format!("  {}: {}\n", t.claim_sets.join(" + "), t.word());
         s += &t.render("    ");
     }
+    if !acc.undecided.is_empty() {
+        s += &format!("pairs not decided, neither a clash nor a compatibility, and in no dispute ({}):\n", acc.undecided.len());
+        for t in &acc.undecided {
+            s += &format!("  {}: {}\n", t.claim_sets.join(" + "), t.word());
+            s += &t.render("    ");
+        }
+    }
     s += &format!("disputes: claim sets grouped by the clashes that connect them ({}):\n", acc.disputes.len());
     for (k, d) in acc.disputes.iter().enumerate() {
         s += &format!("  dispute {}: {}\n", k + 1, d.claim_sets.join(", "));
@@ -1032,6 +1094,9 @@ fn accounts_text(acc: &hypo::Accounts) -> String {
     }
     if !acc.compatible_with_all.is_empty() {
         s += &format!("compatible with every family (they clash with nothing): {}\n", acc.compatible_with_all.join(", "));
+    }
+    if !acc.not_decided.is_empty() {
+        s += &format!("clash with nothing decided, with a pair not decided: {}\n", acc.not_decided.join(", "));
     }
     for n in &acc.notes {
         s += &format!("note: {n}\n");
@@ -1090,8 +1155,8 @@ fn suppose(world: &pipeline::World, cont: &str, names: &[String], body: Option<&
         }
         aj.push(json!({"bindings": an.bindings, "holds": "under the hypothesis", "basis": basis, "certificate": an.certificate}));
     }
-    if first.left_out.count > 0 {
-        s += &format!("{pre}{}\n", first.left_out.text("answer(s)"));
+    for l in first.left_out.text("answer(s)").lines() {
+        s += &format!("{pre}{l}\n");
     }
     if varying > 0 {
         s += &format!("{pre}left out: {varying} answer(s) that hold under some cases of its or and if lines and not others\n");
@@ -1100,21 +1165,32 @@ fn suppose(world: &pipeline::World, cont: &str, names: &[String], body: Option<&
         s += &format!("{pre}note: {n}\n");
     }
     j["answers"] = json!(aj);
-    j["left_out"] = json!({"count": first.left_out.count, "hangs_on": first.left_out.hangs_on, "between_cases": varying});
+    j["left_out"] = json!({"count": first.left_out.count, "not_decided": first.left_out.not_decided, "hangs_on": first.left_out.hangs_on, "between_cases": varying});
     j["notes"] = json!(first.notes);
     Ok((s, j))
 }
 
 fn main() {
+    use std::io::Write;
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let json_mode = raw.iter().any(|a| a == "--json");
     let d = run(&raw).unwrap_or_else(|d| d);
+    // Output to a pipe that was closed (`loreproof ... | head`) ends quietly: what could not be written is dropped.
     if json_mode {
-        println!("{}", serde_json::to_string_pretty(&d.json).unwrap_or_default());
+        let _ = writeln!(std::io::stdout().lock(), "{}", serde_json::to_string_pretty(&d.json).unwrap_or_default());
     } else if d.code == 2 {
-        eprint!("{}", d.text);
+        let _ = write!(std::io::stderr().lock(), "{}", d.text);
     } else {
-        print!("{}", d.text);
+        let _ = write!(std::io::stdout().lock(), "{}", d.text);
+    }
+    let _ = std::io::stdout().flush();
+    if std::env::var_os("LP_TIME").is_some() {
+        let _ = writeln!(std::io::stderr(), "kernel checks: {}", just::CHECKS.load(std::sync::atomic::Ordering::Relaxed));
+        if let Ok(m) = just::PARTS.lock() {
+            for (k, (t, c, n)) in m.iter() {
+                let _ = writeln!(std::io::stderr(), "{k}: {t:?}, {c} checks, {n} calls");
+            }
+        }
     }
     std::process::exit(d.code)
 }

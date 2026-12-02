@@ -17,8 +17,10 @@ fn query_leaves_out_answers_that_hang_on_unknowns_and_shows_facts_as_written() {
     let ps: Vec<&str> = j["answers"].as_array().unwrap().iter().map(|a| a["bindings"]["P"].as_str().unwrap()).collect();
     assert_eq!(ps, ["?burner"]);
     // What hangs on an unknown and has no certificate is left out, named by the unknowns.
+    // (Left out when it was shown to vary, `not decided` otherwise: either way it is not shown.)
     let j = lp(&["query", &w, "in_office(O, P, 300)", "--json"]).json();
-    assert!(j["left_out"]["count"].as_u64().unwrap() > 0 && j["left_out"]["hangs_on"].to_string().contains("?d_ysolde"), "{j}");
+    let n = j["left_out"]["count"].as_u64().unwrap() + j["left_out"]["not_decided"].as_u64().unwrap_or(0);
+    assert!(n > 0 && j["left_out"]["hangs_on"].to_string().contains("?d_ysolde"), "{j}");
     let j = lp(&["query", &w, "took(sluicewarden, P, T), T > 370", "--json"]).json();
     let ps: Vec<&str> = j["answers"].as_array().unwrap().iter().map(|a| a["bindings"]["P"].as_str().unwrap()).collect();
     assert_eq!(ps, ["halcyon_vane", "wren_vane"]);
@@ -29,8 +31,9 @@ fn query_leaves_out_answers_that_hang_on_unknowns_and_shows_facts_as_written() {
     // A year no fact mentions is explained.
     let o = lp(&["query", &w, "in_office(O, P, 305)"]);
     assert!(o.has("a state is evaluated only at years some fact mentions") && o.has("are 303 and 309"), "{}", o.stdout);
-    // A derived answer that rests on an absence says so.
-    let j = lp(&["query", &w, "in_office(archcantor, P, 412)", "--json"]).json();
+    // A derived answer that rests on an absence says so, when a justification is asked for (spec 13.3: a read builds one
+    // only then).
+    let j = lp(&["query", &w, "in_office(archcantor, P, 412)", "--prove", "--json"]).json();
     assert_eq!(j["answers"][0]["bindings"]["P"], "aurel_astel");
     assert_eq!(j["answers"][0]["relies_on_absence"][0], "left_by(archcantor,aurel_astel,412)");
 }
@@ -52,10 +55,15 @@ fn explain_gives_the_tree_without_witness_values() {
     let o = lp(&["explain", &w, "knew(wren_vane, s_deep_chord, 412)"]);
     assert_eq!(o.code, 0);
     assert!(o.has("told(aurel_astel,wren_vane,s_deep_chord,399)    [fact: entry 1 line 913, attributed to owner on "), "{}", o.stdout);
+    // Corvin took office when Ysolde died, in [28, 40], and left in 63: he held it in 41 whatever the year, which the
+    // 0.9.0 build left out as hanging on ?d_ysolde. The justification shows the year as the unknown, never a value.
     let o = lp(&["explain", &w, "in_office(sluicewarden, corvin_vane, 41)"]);
-    assert_eq!(o.code, 1, "{}", o.stdout);
-    assert!(o.has("left out") && o.has("hangs on ?d_ysolde"), "{}", o.stdout);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    assert!(o.has("holds in trunk") && o.has("took(sluicewarden,corvin_vane,?d_ysolde)"), "{}", o.stdout);
     assert!(!o.has("34"), "the stored witness value must not appear: {}", o.stdout);
+    let o = lp(&["explain", &w, "in_office(sluicewarden, corvin_vane, 30)"]);
+    assert_eq!(o.code, 1, "{}", o.stdout);
+    assert!((o.has("left out") || o.has("not decided")) && o.has("?d_ysolde"), "{}", o.stdout);
     let o = lp(&["explain", &w, "active(corin_vell, 301)"]);
     assert!(o.has("left out") && o.has("hangs on ?burner"), "{}", o.stdout);
     let o = lp(&["explain", &w, "knew(sabeth_morrow, s_deep_chord, 301)"]);

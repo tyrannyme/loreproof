@@ -110,13 +110,14 @@ loreproof proposals ondermere
 loreproof telling ondermere
 ```
 
-- `vocab` lists sorts and predicates with column types, markings and comments; `vocab NAME` adds the rules and constraints mentioning NAME. Never guess a predicate's name or column order.
-- `unknowns` lists each unknown and choice with its range or candidates, marking, feasible candidates, and the facts that mention it.
+- `vocab` lists sorts and predicates with column types, markings and comments; `vocab NAME` shows what NAME is and the rules and constraints mentioning it. Never guess a predicate's name or column order.
+- `unknowns` lists each unknown and choice with its range (and the narrower one `before` facts entail) or candidates, marking, feasible candidates, and the facts that mention it.
+- `blind N`: entry N's artifacts, declared names and the vocabulary, for a blind reviewer.
 - `brief ENTITY`: everything recorded and derived about an entity (`--at T`, `--in C`, `--claims`).
 - `query 'BODY'` answers a rule body (`--prove` for certificates); `explain` shows why an atom holds, `why-not` the first failing condition of each rule, `prove` a certificate.
 - `diff C`: what branch `C` excludes and adds. `history`: who decided each statement, when, and what retracted it.
 
-The gate keeps one sample value per unknown (the *witness*) as evidence that canon is consistent; it is never shown, and no answer depends on it. Reads show an answer when it holds for every value of the unknowns and choices: its justification uses none, or a certificate proves it from ranges and `before` facts (how wide a range never matters). What holds for some values only is left out, counted, with what it hangs on. The count is of distinct answers (`?tides+40` is one, however many years it may be); one that holds for no value is not counted. `query`, `brief` and `explain` agree. `died(ysolde_vane, D)` answers `D = ?d_ysolde`, proved: the year is the unknown itself, never a guessed value. If your story needs a definite year, add a fact or a `before` fact.
+The gate keeps one sample value per unknown (the *witness*) as evidence of consistency; nothing shown depends on it. Reads show an answer when it holds for every value of the unknowns and choices: its justification uses none or holds as written for every value, or a certificate proves it (how wide a range never matters). What was shown to vary is left out, counted, with what it hangs on; the rest is counted `not decided`. The count is of distinct answers (`?tides+40` is one); one that holds for no value is not counted. Reads and claim statuses agree. `died(ysolde_vane, D)` answers `D = ?d_ysolde`: the year is the unknown itself. If your story needs a definite year, add a fact.
 
 ## A contribution
 
@@ -473,7 +474,7 @@ attended(anselm_crane, ev_masque).
 holds_belief(ezra_holm, masque_rumour, 405).
 ```
 
-Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (adding it contradicts canon), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named: `accurate` needs every line entailed, `mistaken` one refuted, `unsettled` nothing. Here the rumour is refuted with a proof, so `mistaken` is accepted.
+Each fact is `entailed` (canon states it, whatever the unknowns), `refuted` (supposing it alone is untenable), `alleged` (it names something declared only inside the claim set), or `open`, like a rumour naming one candidate of a sealed mystery: every candidate gets the same words. The standing is enforced only in the continuity named: `accurate` needs every line entailed, `mistaken` one refuted, `unsettled` nothing. Here the rumour is refuted with a proof, so `mistaken` is accepted.
 
 A claim set may also hold `not atom.` (entailed when canon refutes the atom, or a closure makes its absence knowledge), `atom or atom.`, and `atom if atom, not atom.`, read as plain implication: entailed when its conclusion is, `entailed (vacuously)` when canon refutes a condition instead. Lines hold for every choice or are `open`. `claim_from(S, T).` and `claim_until(S, T).` say when it was held.
 
@@ -514,7 +515,7 @@ A *hypothesis* is the view with the claim sets' lines added as if asserted: fact
 
 ## Proposals, telling rules, and who decided what
 
-A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable` or `conflicts`, and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it. To propose removing statements, write `@proposed-retract C`: nothing is removed until the proposal is adopted, and adopting it is a revision. A `@retract` beside `@proposed` is a real retraction, applied at once.
+A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable`, `conflicts`, or `not decided` (the search ran out), and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it. To propose removing statements, write `@proposed-retract C`: nothing is removed until the proposal is adopted, and adopting it is a revision. A `@retract` beside `@proposed` is a real retraction, applied at once.
 
 <!-- example doubt.lore: check 0 -->
 ```lore
@@ -546,7 +547,7 @@ happened(ev_regatta, saltgate, 395).
 attended(oriel_morrow, ev_regatta).
 ```
 
-A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, ignoring case, on word boundaries; a match rejects, quoting the line. Whether a story honours the rule is a reviewer's `attested` verdict (`attest N --artifact PATH --telling FILE`); a `broken` verdict makes the entry `stale`. The file has one line for every telling rule in force, each judged; a quotation must occur in the artifact:
+A telling rule is about the text, not the world: "no narrator judges the ending". It is the owner's (class C). Its `forbid:` phrases are checked in every artifact at submission, on words (runs of letters and digits, any case), across line breaks and punctuation: `Corin's` contains `Corin`, `Corinth` does not. A match rejects. Whether a story honours the rule is a reviewer's `attested` verdict (`attest N --artifact PATH --telling FILE`); a `broken` verdict makes the entry `stale`. The file has one line for every telling rule in force, each judged; a quotation must occur in the artifact:
 
 ```text
 no_bell_name: upheld

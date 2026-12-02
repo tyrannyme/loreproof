@@ -242,13 +242,6 @@ impl<'v> Certifier<'v> {
     pub fn new(view: &'v View) -> Self {
         Certifier { view, diffs: OnceCell::new(), index: OnceCell::new() }
     }
-    /// A certifier for a view with the same unknowns and `before` facts as `other`'s (a hypothetical addition of a
-    /// ground fact), sharing its difference graph.
-    pub fn sharing(view: &'v View, other: &Certifier) -> Self {
-        let c = Certifier::new(view);
-        let _ = c.diffs.set(other.diffs().clone());
-        c
-    }
     fn diffs(&self) -> &Rc<Diffs> {
         self.diffs.get_or_init(|| Rc::new(Diffs::new(self.view)))
     }
@@ -444,43 +437,6 @@ impl<'v> Certifier<'v> {
             }
         }
         out
-    }
-
-    /// Whether a justification of this view holds, as written, for every admissible completion of the unknowns: each
-    /// body atom is its child's conclusion as written (no unknown joined to a constant), each guard over unknowns is
-    /// certain from the domains and `before` facts, and each absence holds whatever the witness (`just::absence_varies`:
-    /// no fact may match a base pattern unless both are free of unknowns; a derived pattern depends on no fact with an
-    /// unknown, and one that has an unknown cannot hold for any value). An open absence is allowed: the
-    /// violation is then `missing` and has no certificate, but it does not hang on the witness (spec 5.7, "Certificate
-    /// search"; the kernel's `witness_dependent` flag is coarser).
-    pub fn everywhere(&self, j: &Just) -> bool {
-        let view = self.view;
-        for (i, n) in j.tree.nodes.iter().enumerate() {
-            match (n, &j.sym[i]) {
-                (Node::Rule { rule, body, .. }, _) => {
-                    let r = &view.rules()[*rule];
-                    let env = &j.env[i];
-                    if env.iter().any(|t| matches!(t, T::Any | T::Var(_))) {
-                        return false;
-                    }
-                    for (lit, &c) in r.body.iter().zip(body) {
-                        match (lit, &j.sym[c]) {
-                            (RLit::Pos(a), Sym::Atom(got)) => {
-                                let want = subst(a, env);
-                                if want.args.iter().zip(&got.args).any(|(w, g)| *w != T::Any && w != g) {
-                                    return false;
-                                }
-                            }
-                            (RLit::Guard(..), Sym::Guard(g)) if certain(view, || self.diffs().as_ref(), g).is_none() => return false,
-                            _ => {}
-                        }
-                    }
-                }
-                (Node::Absent { .. }, Sym::Absent(p)) if just::absence_varies(view, p) => return false,
-                _ => {}
-            }
-        }
-        true
     }
 
     /// Why a justification gives no certificate: the first absence a proof cannot use, or guard that is not certain

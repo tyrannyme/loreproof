@@ -6,37 +6,55 @@ use crate::canon::{Canon, Telling, TellingVerdict};
 use crate::pipeline::World;
 use serde_json::{json, Value};
 
-/// Lowercased words of a text, joined by single spaces, with a leading and trailing space so that a phrase is matched
-/// on word boundaries by plain substring search.
-fn words(s: &str) -> String {
-    let mut out = String::from(" ");
-    for w in s.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()) {
-        out.push_str(&w.to_lowercase());
-        out.push(' ');
+/// The words of a text (spec 11.1): maximal runs of letters and digits, lowercased, each with the line it starts on.
+/// Anything else (spaces, line breaks, apostrophes, hyphens, punctuation) only separates words, so `Corin's` holds the
+/// word `corin` and `Corinth` does not.
+fn words(s: &str) -> Vec<(String, usize)> {
+    let mut out = vec![];
+    for (k, line) in s.lines().enumerate() {
+        for w in line.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()) {
+            out.push((w.to_lowercase(), k + 1));
+        }
     }
     out
 }
 
-/// Whether a line contains a phrase, case-insensitively and on word boundaries (punctuation and spacing between the
-/// words of the phrase do not matter).
-pub fn contains_phrase(line: &str, phrase: &str) -> bool {
-    let p = words(phrase);
-    !p.trim().is_empty() && words(line).contains(&p)
+/// Where a phrase occurs in a text: the lines on which each occurrence starts and ends. A phrase matches where its words
+/// occur consecutively, across line breaks and any punctuation, without regard to case.
+fn occurrences(text: &[(String, usize)], phrase: &str) -> Vec<(usize, usize)> {
+    let p: Vec<String> = words(phrase).into_iter().map(|w| w.0).collect();
+    if p.is_empty() || text.len() < p.len() {
+        return vec![];
+    }
+    (0..=text.len() - p.len())
+        .filter(|&i| p.iter().enumerate().all(|(k, w)| text[i + k].0 == *w))
+        .map(|i| (text[i].1, text[i + p.len() - 1].1))
+        .collect()
 }
 
-/// Every line of the given artifacts that contains a forbidden phrase of one of the rules: (artifact path, line number,
-/// rule, phrase, the line).
+/// Whether a text contains a phrase, matched on words (spec 11.1).
+pub fn contains_phrase(text: &str, phrase: &str) -> bool {
+    !occurrences(&words(text), phrase).is_empty()
+}
+
+/// Every occurrence of a forbidden phrase of one of the rules in the given artifacts: (artifact path, line number where it
+/// starts, rule, phrase, the lines it spans).
 pub fn hits(rules: &[&Telling], texts: &[(String, String)]) -> Vec<(String, usize, String, String, String)> {
     let mut out = vec![];
     for (path, text) in texts {
-        for (k, line) in text.lines().enumerate() {
-            for t in rules {
-                for p in t.forbid.iter().filter(|p| contains_phrase(line, p)) {
-                    out.push((path.clone(), k + 1, t.name.clone(), p.clone(), line.trim().to_string()));
+        let ws = words(text);
+        let lines: Vec<&str> = text.lines().collect();
+        for t in rules {
+            for p in &t.forbid {
+                for (from, to) in occurrences(&ws, p) {
+                    let quoted: Vec<&str> = lines[from - 1..to].iter().map(|l| l.trim()).collect();
+                    out.push((path.clone(), from, t.name.clone(), p.clone(), quoted.join(" ")));
                 }
             }
         }
     }
+    out.sort();
+    out.dedup();
     out
 }
 
@@ -142,7 +160,7 @@ pub fn parse_verdicts(text: &str, rules: &[&Telling], artifact: &str) -> Result<
             if q.trim().is_empty() {
                 return Err(format!("{at}: broken needs the sentence quoted"));
             }
-            if !words(artifact).contains(&words(q)) {
+            if !contains_phrase(artifact, q) {
                 return Err(format!("{at}: the quotation does not occur in the artifact"));
             }
             ("broken".to_string(), q.to_string())

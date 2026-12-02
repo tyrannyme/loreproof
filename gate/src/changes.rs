@@ -12,7 +12,7 @@
 //!
 //! Why this suffices: what is evaluated about an item is its atoms in the model, which depend only on what they are
 //! derived from, and whether adding or fixing something violates a constraint, which depends only on the constraints that
-//! read it and what they read; the stored witness gives the same values to every unknown no touched one is.
+//! read it and what they read; none of it is computed under the stored witness, so a witness that moved changes nothing.
 use crate::canon::Canon;
 use loreproof_kernel::syntax::{Atom, Lit, Stmt, Term};
 use std::collections::{BTreeMap, BTreeSet};
@@ -150,8 +150,9 @@ pub struct Changes {
 }
 
 impl Changes {
-    /// The changes from `before` to `after`, whose stored witnesses are `witness`.
-    pub fn new(before: &Canon, after: &Canon, witness: &BTreeMap<String, BTreeMap<String, String>>) -> Changes {
+    /// The changes from `before` to `after`. What is kept for an item (a claim set's report, a candidate's feasibility, a
+    /// proposal's status) never depends on the stored witness (spec 13.1), so a witness that moved changes none of it.
+    pub fn new(before: &Canon, after: &Canon) -> Changes {
         let mut per = BTreeMap::new();
         let old: BTreeSet<String> = before.cont_names().into_iter().collect();
         for c in after.cont_names() {
@@ -181,9 +182,6 @@ impl Changes {
             if sets(before) != sets(after) {
                 preds.insert("claimset".into());
             }
-            let (wb, wa) = (before.witness.get(&c), witness.get(&c));
-            let keys: BTreeSet<&String> = wb.into_iter().chain(wa).flat_map(|w| w.keys()).collect();
-            unknowns.extend(keys.into_iter().filter(|k| wb.and_then(|w| w.get(*k)) != wa.and_then(|w| w.get(*k))).cloned());
             for u in &unknowns {
                 preds.extend(deps.facts_mentioning(u).cloned());
             }

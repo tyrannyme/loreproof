@@ -176,6 +176,10 @@ pub struct Found<'v> {
     /// The witness, if one without hard violations was found; otherwise the best assignment tried.
     pub witness: BTreeMap<String, String>,
     pub found: bool,
+    /// Whether no witness at all can exist: the search stopped at a violation that counts and that no witness removes
+    /// (the explainer's flags say it occurs under every witness, under an assignment reachable under every witness), or
+    /// at a negative cycle. Otherwise a search that found nothing merely ran out (spec 5.6, step 5).
+    pub definite: bool,
     /// The `before` facts of a negative cycle among domains and `before` facts: a contradiction.
     pub cycle: Option<Vec<String>>,
     /// The kernel's universal check of `witness` (with the search's `hard`), so that no caller repeats it; `None` when
@@ -188,7 +192,7 @@ pub struct Search<'a, 'b> {
     pub view: &'a View,
     pub start: &'b BTreeMap<String, String>,
     pub fixed: &'b BTreeMap<String, String>,
-    pub hard: just::Hard<'b>,
+    pub hard: &'b dyn Fn(&Violation) -> bool,
     pub soft: &'b dyn Fn(&Violation) -> bool,
     pub budget: usize,
 }
@@ -308,7 +312,7 @@ impl<'a> Search<'a, '_> {
                 _ => None,
             });
             let s = State { learned: vec![], ents, push: BTreeMap::new() };
-            return Ok(Found { witness: text(&s, &nums.collect()), found: false, cycle: Some(facts), universal: None });
+            return Ok(Found { witness: text(&s, &nums.collect()), found: false, definite: true, cycle: Some(facts), universal: None });
         }
         // A fixed numeric unknown is pinned to its value for the whole search.
         let mut pins = vec![];
@@ -322,6 +326,7 @@ impl<'a> Search<'a, '_> {
         let mut heap = BinaryHeap::from([Reverse((0usize, 0usize, 0usize, State { learned: pins, ents, push: BTreeMap::new() }))]);
         let (mut seen, mut checks, mut seq) = (BTreeSet::new(), 0, 0);
         let mut best: Option<Best<'a>> = None;
+        let mut definite = false;
         // The unknowns that decide which choice assignments are reachable: what to vary when none is (kernel error
         // `unreachable`) or when a violation arises only under some assignments.
         let reach = just::reach_unknowns(view);
@@ -339,7 +344,7 @@ impl<'a> Search<'a, '_> {
             let w = text(&s, &nums);
             // The kernel's universal check: a witness counts only when every choice assignment is free of hard violations.
             // A witness under which no assignment is reachable is no witness, but another may make some reachable.
-            let u = match just::check_kind(view, &w, self.hard) {
+            let u = match just::check_hard(view, &w, self.hard) {
                 Err(e) if e.code == "unreachable" && !reach.is_empty() => {
                     checks += 1;
                     for t in self.vary(&s, &nums, &reach) {
@@ -354,8 +359,9 @@ impl<'a> Search<'a, '_> {
                 r => r?,
             };
             checks += 1;
-            let (next, score, keep) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0), &reach);
-            if keep {
+            let (next, score, keep, settled) = self.successors(&s, &nums, &u, best.as_ref().map(|b| b.0), &reach);
+            definite |= settled;
+            if keep || settled {
                 best = Some((score, w, u));
             }
             let Some(next) = next else { break };
@@ -367,9 +373,11 @@ impl<'a> Search<'a, '_> {
             }
         }
         Ok(match best {
-            Some((score, witness, u)) => Found { found: score.0 == 0, witness, cycle: None, universal: Some(u) },
+            Some((score, witness, u)) => {
+                Found { found: score.0 == 0, definite: definite && score.0 > 0, witness, cycle: None, universal: Some(u) }
+            }
             None if none_reachable.is_some() => return Err(none_reachable.expect("checked")),
-            None => Found { found: false, witness: BTreeMap::new(), cycle: None, universal: None },
+            None => Found { found: false, definite: false, witness: BTreeMap::new(), cycle: None, universal: None },
         })
     }
 
@@ -382,15 +390,15 @@ impl<'a> Search<'a, '_> {
         u: &just::Universal,
         best: Option<(usize, usize)>,
         reach: &[usize],
-    ) -> (Option<Vec<State>>, (usize, usize), bool) {
+    ) -> (Option<Vec<State>>, (usize, usize), bool, bool) {
         let view = self.view;
         let (model, vs) = (&u.model, &u.violations);
-        let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(model, v)).collect();
+        let hard: Vec<&Violation> = vs.iter().filter(|v| (self.hard)(v)).collect();
         let soft: Vec<&Violation> = vs.iter().filter(|v| (self.soft)(v)).collect();
         let score = (hard.len(), soft.len());
         let better = best.is_none_or(|b| score < b);
         if score == (0, 0) {
-            return (None, score, better);
+            return (None, score, better, false);
         }
         // A violation that is not witness-dependent is reported under every witness: no search can remove it. With
         // choices it may arise under another assignment than earlier states reported, so it is what is reported. One
@@ -400,9 +408,9 @@ impl<'a> Search<'a, '_> {
             let f = flags.flags(v.pred, v.row).unwrap_or_else(|_| just::flags(model, v.pred, v.row));
             !f.witness_dependent && (reach.is_empty() || !f.choice_dependent)
         }) {
-            return (None, score, better || !view.choices().is_empty());
+            return (None, score, better || !view.choices().is_empty(), true);
         }
-        let Some(t) = hard.first().or(soft.first()) else { return (None, score, better) };
+        let Some(t) = hard.first().or(soft.first()) else { return (None, score, better, false) };
         // Everything one check tells: every violation that a single negated guard repairs is learned at once, in
         // one successor tried first; the first violation's alternatives are branched on as well.
         let targets: &[&Violation] = if hard.is_empty() { &soft } else { &hard };
@@ -451,7 +459,7 @@ impl<'a> Search<'a, '_> {
             }
         }
         next.extend(self.vary(s, nums, &unks));
-        (Some(next), score, better)
+        (Some(next), score, better, false)
     }
 
     /// The states that vary each of the unknowns `unks` (not fixed ones): an entity-valued one takes each other
@@ -507,4 +515,67 @@ pub fn ranges(view: &View) -> Option<Vec<(i64, i64)>> {
     let lo = g.shortest(true, &[]).ok()?;
     let clamp = |x: i128| x.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
     Some((0..view.syms().len()).map(|u| (clamp(-lo[u + 1]), clamp(hi[u + 1]))).collect())
+}
+
+/// A witness found from nothing, never from a stored one: every numeric unknown at the lowest (`high`: highest) value
+/// its domain and the `before` facts allow, every entity-valued one at its first (last) candidate as declared.
+/// Admissible whenever the domains and `before` facts are consistent (`None` otherwise); not searched, so it may
+/// violate other constraints. What reports compute from it depends on the view alone (spec 13.1).
+pub fn canonical(view: &View, high: bool) -> Option<BTreeMap<String, String>> {
+    let g = Graph::new(view, true);
+    let hi = g.shortest(false, &[]).ok()?;
+    let lo = g.shortest(true, &[]).ok()?;
+    let mut w = BTreeMap::new();
+    for (u, k) in view.syms().iter().enumerate().filter(|(u, _)| !crate::open::is_choice(view, *u)) {
+        let v = match &k.dom {
+            Dom::Range(..) => i64::try_from(if high { hi[u + 1] } else { -lo[u + 1] }).ok()?.to_string(),
+            Dom::Set(c) => view.entities()[*(if high { c.last()? } else { c.first()? }) as usize].0.clone(),
+        };
+        w.insert(k.name.clone(), v);
+    }
+    // Pinning the low ends together may break a `before` fact between two unknowns; solve from them as preferences.
+    let nums: BTreeMap<usize, i64> =
+        view.syms().iter().enumerate().filter_map(|(u, k)| w.get(&k.name).and_then(|v| v.parse().ok()).map(|v| (u, v))).collect();
+    let solved = g.solve(view, &[], &nums)?;
+    for (u, v) in solved {
+        w.insert(view.syms()[u].name.clone(), v.to_string());
+    }
+    Some(w)
+}
+
+/// A witness search from nothing (spec 5.4, 6.4, 13.1): from `canonical`, never from the stored witness, so that what
+/// it finds depends on the view alone.
+pub fn from_nothing<'v>(
+    view: &'v View,
+    fixed: &BTreeMap<String, String>,
+    hard: &dyn Fn(&Violation) -> bool,
+    budget: usize,
+) -> Result<Found<'v>, Error> {
+    let start = canonical(view, false).unwrap_or_default();
+    let none = |_: &Violation| false;
+    Search { view, start: &start, fixed, hard, soft: &none, budget }.run()
+}
+
+/// A witness found from nothing that gives the unknowns named in `prefs` those values where the domains and `before`
+/// facts allow it (the others at their lowest, as in `canonical`): one under which a row the bounds' possible copy
+/// derives with those values may be seen to hold.
+pub fn near(view: &View, prefs: &BTreeMap<String, String>) -> Option<BTreeMap<String, String>> {
+    let mut w = canonical(view, false)?;
+    let g = Graph::new(view, true);
+    let mut nums: BTreeMap<usize, i64> = BTreeMap::new();
+    for (u, k) in view.syms().iter().enumerate().filter(|(u, _)| !crate::open::is_choice(view, *u)) {
+        let v = prefs.get(&k.name).or(w.get(&k.name)).cloned()?;
+        match &k.dom {
+            Dom::Range(..) => _ = nums.insert(u, v.parse().ok()?),
+            Dom::Set(c) => {
+                if view.ent(&v).is_some_and(|e| c.contains(&(e as i64))) {
+                    w.insert(k.name.clone(), view.entities()[view.ent(&v)?].0.clone());
+                }
+            }
+        }
+    }
+    for (u, v) in g.solve(view, &[], &nums)? {
+        w.insert(view.syms()[u].name.clone(), v.to_string());
+    }
+    Some(w)
 }

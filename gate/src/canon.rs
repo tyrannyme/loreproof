@@ -310,6 +310,85 @@ impl Built {
     /// The kernel view of these statements; they are moved into it, so this is done once (the origins stay). When
     /// `same` makes aliases, the kernel reads every name as its representative (kernel spec 2.6), so facts are also
     /// found by their text with representatives.
+    /// Every name the statements use that none of them declares, with where it is used, in order: so that a contribution
+    /// is told of all its undeclared names at once, not only the first the kernel reports.
+    pub fn undeclared(&self) -> Vec<(Pos, String)> {
+        use loreproof_kernel::syntax::{Dom, Lit, Term};
+        let (mut sorts, mut preds, mut ents, mut syms): (BTreeSet<&str>, BTreeSet<&str>, BTreeSet<&str>, BTreeSet<&str>) =
+            (BTreeSet::from(["int", "time"]), BTreeSet::from(["before"]), BTreeSet::new(), BTreeSet::new());
+        for l in &self.stmts {
+            match &l.stmt {
+                Stmt::Sort(x) => _ = sorts.insert(x),
+                Stmt::Pred(x, ..) | Stmt::Constraint(x, ..) | Stmt::Unreachable(x, ..) => _ = preds.insert(x),
+                Stmt::Entity(x, _) => _ = ents.insert(x),
+                Stmt::Symbol(x, ..) => _ = syms.insert(x),
+                _ => {}
+            }
+        }
+        let mut found: Vec<(Pos, &str, String)> = vec![];
+        for l in &self.stmts {
+            let at = &l.at;
+            let mut uses: Vec<(&str, &str)> = vec![];
+            let mut atoms: Vec<&loreproof_kernel::syntax::Atom> = vec![];
+            let mut terms: Vec<&Term> = vec![];
+            match &l.stmt {
+                Stmt::Pred(_, cols, _) => uses.extend(cols.iter().map(|c| ("sort", c.as_str()))),
+                Stmt::Entity(_, sort) => uses.push(("sort", sort)),
+                Stmt::Symbol(_, ty, dom, _) => {
+                    uses.push(("sort", ty));
+                    if let Dom::Set(es) = dom {
+                        uses.extend(es.iter().map(|e| ("entity", e.as_str())));
+                    }
+                }
+                Stmt::Same(a, b) => uses.extend([("entity", a.as_str()), ("entity", b.as_str())]),
+                Stmt::Fact(a) | Stmt::Closed(a) => atoms.push(a),
+                _ => {}
+            }
+            let body: &[Lit] = match &l.stmt {
+                Stmt::Rule(h, b) => {
+                    atoms.push(h);
+                    b
+                }
+                Stmt::Constraint(_, _, b) | Stmt::Unreachable(_, _, b) => b,
+                _ => &[],
+            };
+            for x in body {
+                match x {
+                    Lit::Pos(a) | Lit::Neg(a) => atoms.push(a),
+                    Lit::Guard(x, _, y) => terms.extend(x.iter().chain(y).map(|t| &t.1)),
+                }
+            }
+            for a in atoms {
+                uses.push(("predicate", &a.pred));
+                terms.extend(&a.args);
+            }
+            for t in terms {
+                match t {
+                    Term::Ent(e) => uses.push(("entity", e)),
+                    Term::Sym(u) | Term::Off(u, _) => uses.push(("unknown", u)),
+                    _ => {}
+                }
+            }
+            for (what, name) in uses {
+                let declared = match what {
+                    "sort" => sorts.contains(name),
+                    "predicate" => preds.contains(name),
+                    "entity" => ents.contains(name),
+                    _ => syms.contains(name),
+                };
+                if !declared {
+                    found.push((at.clone(), what, name.to_string()));
+                }
+            }
+        }
+        let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+        found
+            .into_iter()
+            .filter(|(_, w, n)| seen.insert((w.to_string(), n.clone())))
+            .map(|(at, w, n)| (at, format!("undeclared {w} {n}")))
+            .collect()
+    }
+
     pub fn view(&mut self) -> Result<View, loreproof_kernel::Error> {
         let mut first: HashMap<String, usize> = HashMap::new();
         for (k, l) in self.stmts.iter().enumerate() {

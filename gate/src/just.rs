@@ -16,6 +16,23 @@ pub mod settings {
     static MAX_WORK: AtomicU64 = AtomicU64::new(loreproof_kernel::DEFAULT_MAX_WORK);
     static SEARCH: AtomicU64 = AtomicU64::new(64);
     static LOCK_WAIT: AtomicU64 = AtomicU64::new(120);
+    static SMALL: AtomicU64 = AtomicU64::new(0);
+    /// Whether the limits above which the gate falls back (`--small-limits`, for tests only) are made tiny, so that the
+    /// fallbacks are exercised on small worlds.
+    pub fn small() -> bool {
+        SMALL.load(Ordering::Relaxed) != 0
+    }
+    /// A limit: its value, or its value under `--small-limits`.
+    pub fn limit(normal: usize, small: usize) -> usize {
+        if self::small() {
+            small
+        } else {
+            normal
+        }
+    }
+    pub fn set_small(on: bool) {
+        SMALL.store(u64::from(on), Ordering::Relaxed);
+    }
     /// The work budget of each kernel check (kernel spec 5.2; default the kernel's own). A check that exceeds it has
     /// no verdict.
     pub fn max_work() -> u64 {
@@ -45,10 +62,12 @@ pub fn witness_text(view: &View, map: &BTreeMap<String, String>) -> Option<Strin
 /// A choice assignment as (choice, value text), bytewise by name: the kernel's `Model::choices`.
 pub type Assignment = Vec<(String, String)>;
 
-/// The most choice combinations over which the gate reports exactly (system spec 13.4): a violation with the
+/// The most choice combinations over which the gate reports exactly (4,096; 4 under `--small-limits`) (system spec 13.4): a violation with the
 /// combinations it occurs under, a read with what holds under every reachable one. Above it, the kernel's
 /// `choice_dependent` flag decides, and the output says that it is approximate.
-pub const EXACT: u64 = 4096;
+pub fn exact() -> u64 {
+    settings::limit(4096, 4) as u64
+}
 
 /// How many choice combinations a view has: the product of its choices' domain sizes (1 without choices), saturating.
 pub fn combinations(view: &View) -> u64 {
@@ -65,7 +84,30 @@ pub fn reachable_text(reachable: u64, of: u64) -> String {
     format!("{reachable} of {of}")
 }
 
+/// Time and kernel checks spent in named parts of a command, for `LP_TIME` (development only).
+pub static PARTS: std::sync::Mutex<BTreeMap<&'static str, (std::time::Duration, u64, u64)>> = std::sync::Mutex::new(BTreeMap::new());
+
+/// Runs `f`, adding its time and kernel checks to part `name` when `LP_TIME` is set.
+pub fn timed<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
+    if std::env::var_os("LP_TIME").is_none() {
+        return f();
+    }
+    let (t, c) = (std::time::Instant::now(), CHECKS.load(std::sync::atomic::Ordering::Relaxed));
+    let r = f();
+    if let Ok(mut m) = PARTS.lock() {
+        let e = m.entry(name).or_default();
+        e.0 += t.elapsed();
+        e.1 += CHECKS.load(std::sync::atomic::Ordering::Relaxed) - c;
+        e.2 += 1;
+    }
+    r
+}
+
+/// Kernel checks made by this process (for `LP_TIME`, a measure that does not depend on the machine's load).
+pub static CHECKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 fn kernel_check<'v>(view: &'v View, w: &BTreeMap<String, String>, choices: Option<&Assignment>) -> Result<Checked<'v>, Error> {
+    CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
     let ch: Option<String> = choices.map(|a| a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect());
     let ch = ch.as_ref().map(|c| ("choices", c.as_bytes()));
@@ -114,7 +156,7 @@ pub fn violations(m: &Model) -> Vec<Violation> {
 pub fn each<'v>(
     view: &'v View,
     w: &BTreeMap<String, String>,
-    f: &mut dyn FnMut(&Assignment, &Model<'v>, bool) -> Result<(), Error>,
+    f: &mut dyn FnMut(&Assignment, Model<'v>, bool) -> Result<(), Error>,
 ) -> Result<(u64, u64), Error> {
     let order = view.choices();
     if combinations(view) > loreproof_kernel::MAX_ASSIGNMENTS {
@@ -129,7 +171,8 @@ pub fn each<'v>(
         let reach = c.unreachable.is_empty();
         reachable += u64::from(reach);
         total += 1;
-        f(&c.model.choices(), &c.model, reach)?;
+        let a = c.model.choices();
+        f(&a, c.model, reach)?;
         let Some(j) = (0..order.len()).rev().find(|&j| at[j] + 1 < doms[j].len()) else { return Ok((reachable, total)) };
         at[j] += 1;
         at[j + 1..].fill(0);
@@ -204,32 +247,14 @@ impl Universal<'_> {
     }
 }
 
+/// A universal check in which violations that do not count (`hard` false) do not hide those that do (see `Universal`).
+/// Which violations count is decided by the constraint alone (a world constraint, an expectation of the contribution),
+/// never by how one justification happens to read, so taking a constraint out never hides a violation of it that counts.
 pub fn check_hard<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: &dyn Fn(&Violation) -> bool) -> Result<Universal<'v>, Error> {
-    check_kind(view, w, &|_, v| hard(v))
-}
-
-/// Which violations count, given the model they are in (a violation's kind, `contradiction` or `missing`, is read from
-/// its justification there).
-pub type Hard<'a> = &'a dyn Fn(&Model, &Violation) -> bool;
-
-/// A world violation of any kind.
-pub fn world(_: &Model, v: &Violation) -> bool {
-    is_world(v)
-}
-
-/// A world violation of kind `contradiction`: its justification relies on no open absence (spec 5.1).
-pub fn contradiction(m: &Model, v: &Violation) -> bool {
-    is_world(v) && flags(m, v.pred, v.row).open_absences.is_empty()
-}
-
-/// `check_hard` with violations that count judged in their model. With choices, a constraint violated under one
-/// assignment only in ways that do not count is taken out to look at the next, so a caller that needs every
-/// assignment judged exactly evaluates them itself (`each`).
-pub fn check_kind<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: Hard) -> Result<Universal<'v>, Error> {
     let first = kernel_check(view, w, None)?;
     let counts = first.all.then_some((first.reachable, first.assignments));
     let mut out = Universal { model: first.model, violations: first.violations, elsewhere: BTreeMap::new(), counts };
-    if first.all || view.choices().is_empty() || out.violations.iter().any(|v| hard(&out.model, v)) {
+    if first.all || view.choices().is_empty() || out.violations.iter().any(hard) {
         return Ok(out);
     }
     let mut removed: BTreeSet<String> = out.violations.iter().map(|v| v.constraint.clone()).collect();
@@ -243,7 +268,7 @@ pub fn check_kind<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: Hard) 
             return Ok(out);
         }
         let a = c.model.choices();
-        if c.violations.iter().any(|v| hard(&c.model, v)) {
+        if c.violations.iter().any(hard) {
             let (model, violations) = check_under(view, w, &a)?;
             return Ok(Universal { model, violations, elsewhere: out.elsewhere, counts: None });
         }
@@ -252,6 +277,11 @@ pub fn check_kind<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: Hard) 
             removed.insert(v.constraint.clone());
         }
     }
+}
+
+/// Whether a constraint's name is a world constraint's rather than an expectation's (spec 4.1).
+pub fn is_world_name(name: &str) -> bool {
+    !name.starts_with("expect_")
 }
 
 /// Whether a violation is a world violation rather than an expectation failure (spec 4.1).
@@ -411,46 +441,6 @@ pub fn base_deps(view: &View, pred: usize) -> BTreeSet<usize> {
     out
 }
 
-/// Whether an absent pattern, as written, could be present under another witness. A base pattern could be when some
-/// fact may match it and the two do not both stand for fixed values: the fact has an unknown, or the pattern has one
-/// (`not stamp(?u)` beside `stamp(5)` fails when `?u` is 5). A derived pattern could be when anything it depends on is
-/// a fact with an unknown, or when the pattern has an unknown and the predicate can hold for some value at all: it has
-/// facts beneath it, or a rule with no positive atom.
-pub fn absence_varies(view: &View, p: &RAtom) -> bool {
-    let unknown_facts = |q: usize| view.facts().iter().any(|f| f.pred == q && has_unknown(view, f));
-    if view.preds()[p.pred].derived {
-        let deps = base_deps(view, p.pred);
-        if deps.iter().any(|&q| unknown_facts(q)) {
-            return true;
-        }
-        has_unknown(view, p) && (view.facts().iter().any(|f| deps.contains(&f.pred)) || groundless_rule(view, p.pred))
-    } else {
-        let pu = has_unknown(view, p);
-        view.facts().iter().any(|f| (pu || has_unknown(view, f)) && view.may_match(f, p))
-    }
-}
-
-/// Whether some rule that `pred` depends on (its own included) has no positive atom, so that it may hold without any
-/// fact.
-fn groundless_rule(view: &View, pred: usize) -> bool {
-    let (mut seen, mut todo) = (BTreeSet::from([pred]), vec![pred]);
-    while let Some(p) = todo.pop() {
-        for r in view.rules().iter().filter(|r| r.head.pred == p) {
-            if !r.body.iter().any(|l| matches!(l, RLit::Pos(_))) {
-                return true;
-            }
-            for l in &r.body {
-                if let RLit::Pos(a) | RLit::Neg(a) = l {
-                    if view.preds()[a.pred].derived && seen.insert(a.pred) {
-                        todo.push(a.pred);
-                    }
-                }
-            }
-        }
-    }
-    false
-}
-
 /// The unknowns (not choices) on which it may depend which choice assignments are reachable (kernel spec 3.5): those
 /// written in an `unreachable` body or in a rule it depends on, and those of the facts beneath it. When there are
 /// none, every witness has the same reachable assignments; otherwise an assignment reachable under one witness may
@@ -553,6 +543,14 @@ impl Just {
                 Node::Fact { sources, .. } if sources.iter().all(has_sym) => sources.iter().for_each(|s| add(s, &mut syms)),
                 Node::Guard { .. } if matches!(&self.sym[i], Sym::Guard((l, _, r, _)) if l.iter().chain(r).any(|x| matches!(x.1, T::Sym(..)))) => {
                     guards.push(i)
+                }
+                // An unknown written in a constraint's body atom (`mark(?u)`) holds that atom to its value.
+                Node::Rule { rule, .. } => {
+                    for l in &view.rules()[*rule].body {
+                        if let RLit::Pos(a) | RLit::Neg(a) = l {
+                            add(a, &mut syms);
+                        }
+                    }
                 }
                 Node::Absent { pattern, .. } => {
                     let deps = if view.preds()[pattern.pred].derived { base_deps(view, pattern.pred) } else { BTreeSet::new() };

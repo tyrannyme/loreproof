@@ -5,6 +5,7 @@
 //! and with its computed status.
 use crate::bounds::{self, Bounds, Reading};
 use crate::canon::{Built, Canon};
+use crate::every::{Every, Holds};
 use crate::just;
 use crate::pipeline::{kernel_message, World};
 use crate::prover::Certifier;
@@ -15,9 +16,6 @@ use loreproof_kernel::{RAtom, RLit, Rule, Sign, Ty, View, T};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
-
-/// How many rows left out by the bounds are tried for a certificate, and followed for the unknowns they hang on.
-const TRY: usize = 32;
 
 /// Variables of a rule body, in order of first appearance.
 fn body_vars(body: &str) -> Vec<String> {
@@ -75,8 +73,8 @@ pub struct Answer {
     pub certificate: Option<String>,
 }
 
-/// What a read leaves out: rows that hold in some completions of the unknowns, or under some choice assignments, and
-/// not others.
+/// What a read leaves out (spec 13.3): answers established to hold for some completions of the unknowns (or some choice
+/// combinations) and not others, counted; and candidate answers for which that was not decided, counted apart.
 #[derive(Serialize, Default)]
 pub struct LeftOut {
     pub count: usize,
@@ -84,6 +82,16 @@ pub struct LeftOut {
     /// Those of `hangs_on` that are choices.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
+    /// Whether an answer counted names an unknown (`T = ?u`): it counts once however many values it may take.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub symbolic: bool,
+    /// Candidate answers of which it was not decided whether they hold for every completion, for some, or for none.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub not_decided: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// The choices among some names of a view.
@@ -110,13 +118,26 @@ fn hangs_words(hangs: &[String], choices: &[String]) -> String {
 }
 
 impl LeftOut {
+    /// The lines that say what was left out and what was not decided (none when there is neither).
     pub fn text(&self, what: &str) -> String {
-        format!(
-            "left out: {} {what} that hold under some {} and not others (they hang on {})",
-            self.count,
-            values_of(&self.choices),
-            hangs_words(&self.hangs_on, &self.choices)
-        )
+        let mut out = String::new();
+        if self.count > 0 {
+            out += &format!(
+                "left out: {} {what} that hold under some {} and not others{} (they hang on {})\n",
+                self.count,
+                values_of(&self.choices),
+                if self.symbolic { "; an answer that names an unknown counts once, however many values it may take" } else { "" },
+                hangs_words(&self.hangs_on, &self.choices)
+            );
+        }
+        if self.not_decided > 0 {
+            out += &format!(
+                "not decided: {} {what} of which it was not established whether they hold for every completion, for some, or for none (they may hang on {})\n",
+                self.not_decided,
+                hangs_words(&self.hangs_on, &self.choices)
+            );
+        }
+        out
     }
 }
 
@@ -174,6 +195,7 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
     let m = &r.model;
     let certain = split(&r, QNAME).0;
     let cert = Certifier::new(&view);
+    let every = Every::new(&view, &cert, &b, &r);
     let plain = |t: String| b.plain(&t);
     let mut out = QueryOut {
         continuity: cont.into(),
@@ -183,19 +205,24 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
         recorded_with_unknowns: vec![],
         notes: vec![],
     };
-    // Shown under the names first declared (spec 13.2).
-    let bind = |row: &[String]| vars.iter().cloned().zip(row.iter().map(|v| built.shown(v))).collect::<BTreeMap<String, String>>();
+    // Shown under the names first declared (spec 13.2), an unknown's marker as its term.
+    let shown = |v: &str| b.marker(v).map_or_else(|| built.shown(v), |m| m.0.clone());
+    let bind = |row: &[String]| vars.iter().cloned().zip(row.iter().map(|v| shown(v))).collect::<BTreeMap<String, String>>();
+    // A justification is built for an answer only when one is asked for (spec 13.3): with `--prove`, for its certificate
+    // and for what it relies on that nothing records.
     for row in &certain {
-        let refs: Vec<&str> = row.iter().map(String::as_str).collect();
-        let j = loreproof_explain::text::lookup(m, QNAME, &refs).map(|(p, r)| just::justify(m, p, r));
-        let relies = j.as_ref().map(|j| j.open_absences(&b.view)).unwrap_or_default();
-        let goal = format!("{QNAME}({})", row.join(","));
-        let certificate = if prove {
-            j.as_ref()
+        let (certificate, relies) = if prove {
+            let refs: Vec<&str> = row.iter().map(String::as_str).collect();
+            let j = loreproof_explain::text::lookup(m, QNAME, &refs).map(|(p, r)| just::justify(m, p, r));
+            let relies = j.as_ref().map(|j| j.open_absences(&b.view)).unwrap_or_default();
+            let goal = format!("{QNAME}({})", row.join(","));
+            let c = j
+                .as_ref()
                 .and_then(|j| cert.for_foreign(&b.view, j, &plain, &goal, true, "answer"))
-                .or_else(|| ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer")))
+                .or_else(|| ground(&view, QNAME, row).and_then(|g| cert.search(&g, true, "answer")));
+            (c, relies)
         } else {
-            None
+            (None, vec![])
         };
         out.answers.push(Answer {
             bindings: bind(row),
@@ -204,23 +231,20 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
             certificate,
         });
     }
-    // Answers that hold in every admissible completion by a certificate, which may name unknowns, and what is left
-    // out: one routine for every read command, so that they agree (spec 13.3).
+    // Answers that hold for every completion beyond the bounds' certain rows, which may name unknowns, and what is left
+    // out or not decided: one routine for every read command, from the one notion of `every.rs` (spec 13.3).
     let qp = view.pred(QNAME).ok_or("the query does not resolve")?;
     let pat = RAtom { pred: qp, args: vec![T::Any; vars.len()] };
-    let more = beyond_certain(&view, &cert, &b, &r, QNAME, &[pat], true, &|_| true);
-    for (row, c) in more.proved {
+    let more = beyond_certain(&every, QNAME, &[pat], prove, &|_| true);
+    out.left_out = more.left_out(&view);
+    for (row, c) in more.shown {
         out.answers.push(Answer {
             bindings: bind(&row),
-            assurance: "proved".into(),
+            assurance: if c.is_some() { "proved" } else { "checked" }.into(),
             relies_on_absence: vec![],
-            certificate: prove.then_some(c),
+            certificate: c.filter(|_| prove),
         });
     }
-    out.left_out.count = more.left;
-    let hangs = more.hangs;
-    out.left_out.hangs_on = hangs.into_iter().collect();
-    out.left_out.choices = choices_among(&view, &out.left_out.hangs_on);
     out.answers.sort_by(|a, b| a.bindings.cmp(&b.bindings));
     // A single atom: its facts with unknowns, as written.
     if let [a] = lits.as_slice() {
@@ -234,61 +258,82 @@ pub fn query_with(world: &World, cont: &str, body: &str, prove: bool, added: &[(
             out.notes.extend(moment_note(&view, &b, &r, a));
         }
     }
-    if r.combinations > 1 {
-        out.notes.push(combinations_note(r.combinations));
-    } else if b.approximate {
-        out.notes.push(approximate_note());
-    }
+    out.notes.extend(reading_notes(&b, &r));
     Ok(out)
 }
 
-/// What holds beyond a predicate's certain rows in a reading (spec 13.3), the same for every read command: rows
-/// proved by a certificate, which may name unknowns (`?e+20`), each as argument texts with its certificate; and the
-/// number of distinct answers left out (`Bounds::distinct`), with the unknowns and choices they hang on.
+/// What every read over choices says about them (spec 5.5, 13.3): how many combinations were read, or that the read
+/// is approximate.
+pub fn reading_notes(b: &Bounds, r: &Reading) -> Vec<String> {
+    if b.approximate {
+        vec![approximate_note()]
+    } else if r.combinations > 1 {
+        vec![combinations_note(r.combinations)]
+    } else {
+        vec![]
+    }
+}
+
+/// What holds beyond a predicate's certain rows in a reading (spec 13.3), the same for every read command: answers
+/// shown because they hold for every completion (`every.rs`: a certificate, or a justification as written), each as
+/// argument texts with its certificate when there is one; the number of distinct answers established to hold for some
+/// completions and not others; and the number of those not decided, with what they hang on.
 pub struct Beyond {
-    pub proved: Vec<(Vec<String>, String)>,
+    pub shown: Vec<(Vec<String>, Option<String>)>,
     pub left: usize,
+    pub open: usize,
+    pub symbolic: bool,
     pub hangs: BTreeSet<String>,
 }
 
+impl Beyond {
+    pub fn left_out(&self, view: &View) -> LeftOut {
+        let hangs_on: Vec<String> = self.hangs.iter().cloned().collect();
+        LeftOut { count: self.left, choices: choices_among(view, &hangs_on), hangs_on, symbolic: self.symbolic, not_decided: self.open }
+    }
+}
+
+/// How many candidate answers beyond the certain rows are decided one by one; the rest are not decided.
+fn max_tried() -> usize {
+    just::settings::limit(32, 2)
+}
+
 /// `Beyond` for the rows of `pred` for which `keep` holds; `pats` are the patterns the certificate search instantiates
-/// (`violation`: `pred` is a constraint, as the query's is).
-#[allow(clippy::too_many_arguments)]
-pub fn beyond_certain(
-    view: &View,
-    cert: &Certifier,
-    b: &Bounds,
-    r: &Reading,
-    pred: &str,
-    pats: &[RAtom],
-    violation: bool,
-    keep: &dyn Fn(&[String]) -> bool,
-) -> Beyond {
+/// for answers that name unknowns.
+pub fn beyond_certain(e: &Every, pred: &str, pats: &[RAtom], prove: bool, keep: &dyn Fn(&[String]) -> bool) -> Beyond {
+    let (view, b, r) = (e.view, e.bounds, e.reading);
     let (certain, left) = split(r, pred);
     let certain: BTreeSet<Vec<String>> = certain.into_iter().filter(|x| keep(x)).collect();
     let left: Vec<Vec<String>> = left.into_iter().filter(|x| keep(x)).collect();
-    let mut out = Beyond { proved: vec![], left: 0, hangs: BTreeSet::new() };
+    let mut out = Beyond { shown: vec![], left: 0, open: 0, symbolic: false, hangs: BTreeSet::new() };
+    let Some(p) = view.pred(pred) else { return out };
+    let cols = &view.preds()[p].cols;
+    let violation = view.preds()[p].constraint;
+    let name = if violation { "answer" } else { "derived" };
+    // Instances the certificate search proves, which may name unknowns: the domain's size never matters. Looked for only
+    // when something beneath the predicate has an unknown or a choice (otherwise every answer is a certain row).
+    let mut symbolic: Vec<RAtom> = vec![];
+    if !crate::every::derived_symbols(view, p).is_empty() || !view.preds()[p].derived {
+        for pat in pats {
+            for (g, c) in e.cert.instances(pat, violation, name, 256) {
+                if !just::has_sym(&g) {
+                    continue;
+                }
+                let row: Vec<String> = g.args.iter().zip(cols).map(|(t, ty)| view.term(*ty, *t)).collect();
+                if certain.contains(&row) || !keep(&row) || symbolic.contains(&g) {
+                    continue;
+                }
+                out.shown.push((row, Some(c)));
+                symbolic.push(g);
+            }
+        }
+    }
     if left.is_empty() {
         return out;
     }
-    let Some(p) = view.pred(pred) else { return out };
-    let cols = &view.preds()[p].cols;
-    let name = if violation { "answer" } else { "derived" };
-    // Instances the certificate search proves, which may name unknowns: the domain's size never matters.
-    let mut symbolic: Vec<RAtom> = vec![];
-    for pat in pats {
-        for (g, c) in cert.instances(pat, violation, name, 256) {
-            let row: Vec<String> = g.args.iter().zip(cols).map(|(t, ty)| view.term(*ty, *t)).collect();
-            if certain.contains(&row) || !keep(&row) || symbolic.contains(&g) {
-                continue;
-            }
-            out.proved.push((row, c));
-            symbolic.push(g);
-        }
-    }
-    // A row is one of a proved instance's when each column is the instance's term: equal, a marker standing for that
+    // A row is one of a shown instance's when each column is the instance's term: equal, a marker standing for that
     // term, or a value in the term's range.
-    let covered = |row: &[String]| {
+    let covered = |row: &[String], symbolic: &[RAtom]| {
         symbolic.iter().any(|g| {
             g.args.iter().zip(row).zip(cols).all(|((t, v), ty)| match t {
                 T::Sym(u, n) => match &view.syms()[*u].dom {
@@ -303,20 +348,42 @@ pub fn beyond_certain(
             })
         })
     };
-    let rest: Vec<&Vec<String>> = left.iter().filter(|x| !covered(x)).collect();
-    for (k, row) in b.distinct(r, pred, &rest).into_iter().enumerate() {
-        let c = if k < TRY && !row.iter().any(|v| b.is_gap(v)) {
-            ground(view, pred, row).and_then(|g| cert.search(&g, violation, name))
-        } else {
-            None
+    let rest: Vec<&Vec<String>> = left.iter().filter(|x| !covered(x, &symbolic)).collect();
+    let mut tried = 0;
+    let distinct = b.distinct(r, pred, &rest);
+    // Answers that name unknowns first, so that the rows they cover are not decided again.
+    let (marked, plain): (Vec<&Vec<String>>, Vec<&Vec<String>>) =
+        distinct.into_iter().partition(|row| row.iter().any(|v| b.marker(v).is_some()));
+    for row in marked.into_iter().chain(plain) {
+        if !row.iter().any(|v| b.marker(v).is_some()) && covered(row, &symbolic) {
+            continue;
+        }
+        let goal = b.answer(view, p, row);
+        let h = match goal.as_ref().filter(|_| tried < max_tried()) {
+            Some(g) => {
+                tried += 1;
+                e.holds_row(g, prove, Some(row))
+            }
+            None => Holds::Open(b.hangs(r, pred, row).into_iter().collect()),
         };
-        match c {
-            Some(c) => out.proved.push((row.clone(), c)),
-            None => {
-                out.left += 1;
-                if k < TRY {
-                    out.hangs.extend(b.hangs(r, pred, row));
+        match h {
+            Holds::Every(c) => {
+                let g = goal.expect("an answer that was decided");
+                let shown: Vec<String> = g.args.iter().zip(cols).map(|(t, ty)| view.term(*ty, *t)).collect();
+                if just::has_sym(&g) {
+                    symbolic.push(g);
                 }
+                out.shown.push((shown, c));
+            }
+            Holds::Varies(hs) => {
+                out.left += 1;
+                out.symbolic |= goal.as_ref().is_some_and(just::has_sym);
+                out.hangs.extend(hs);
+            }
+            Holds::No => {}
+            Holds::Open(hs) => {
+                out.open += 1;
+                out.hangs.extend(hs);
             }
         }
     }
@@ -349,8 +416,8 @@ pub fn strands(world: &World, merged: &str, body: &str) -> Result<(String, Value
         match query(world, k, body, false) {
             Ok(q) => {
                 rows.extend(q.answers.iter().map(|a| a.bindings.clone()));
-                if q.left_out.count > 0 {
-                    tail += &format!("{k}: {}\n", q.left_out.text("answer(s)"));
+                for l in q.left_out.text("answer(s)").lines() {
+                    tail += &format!("{k}: {l}\n");
                 }
                 for n in &q.notes {
                     tail += &format!("note ({k}): {n}\n");
@@ -429,8 +496,8 @@ fn combinations_note(n: u64) -> String {
 /// What a read over too many choice combinations says (spec 5.5).
 fn approximate_note() -> String {
     format!(
-        "approximate: the choices have more than {} combinations, so they are read as unknowns are; an answer that holds under every reachable combination may be left out",
-        just::EXACT
+        "approximate: the choices have more than {} combinations, so they are read as unknowns are: an answer that holds under every reachable combination may not be shown, and whether one holds under some and not others is not decided",
+        just::exact()
     )
 }
 
@@ -522,13 +589,15 @@ fn missing_names(view: &View, a: &Atom, cont: &str) -> Option<String> {
 
 /// What a read finds about one atom.
 pub enum Found {
-    /// Holds in every completion; with its justification in the certain model, or a certificate.
-    Holds { assurance: String, lines: Vec<String>, json: Value, certificate: Option<String> },
-    /// Holds in some completions (or choice assignments) and not others; `choices` are those of `hangs_on` that are
-    /// choices.
-    LeftOut { hangs_on: Vec<String>, choices: Vec<String> },
+    /// Holds in every completion; with its justification (in the bounds' certain copy, or as written), or a certificate.
+    Holds { assurance: String, lines: Vec<String>, json: Value, certificate: Option<String>, notes: Vec<String> },
+    /// Holds in some completions (or choice assignments) and not others, as was established; `choices` are those of
+    /// `hangs_on` that are choices.
+    LeftOut { hangs_on: Vec<String>, choices: Vec<String>, notes: Vec<String> },
+    /// Not decided: neither shown to hold in every completion nor shown to vary.
+    NotDecided { hangs_on: Vec<String>, choices: Vec<String>, notes: Vec<String> },
     /// Holds in no completion.
-    No { why_not: Vec<String> },
+    No { why_not: Vec<String>, notes: Vec<String> },
     /// Names something the view does not have.
     Missing(String),
 }
@@ -541,10 +610,16 @@ impl Found {
             hangs_words(hangs, choices)
         )
     }
+    pub fn not_decided_text(atom: &str, hangs: &[String], choices: &[String]) -> String {
+        format!(
+            "{atom}: not decided: it was not established whether it holds for every completion of the unknowns, for some, or for none (it may hang on {})",
+            hangs_words(hangs, choices)
+        )
+    }
 }
 
-/// `explain`, `prove` and `why-not` share this: where a ground atom stands, witness-free.
-/// `limit` is the most justification nodes shown (0: all).
+/// `explain`, `prove` and `why-not` share this: where a ground atom stands, decided as claim statuses decide it
+/// (`every.rs`), witness-free. `limit` is the most justification nodes shown (0: all).
 pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) -> Result<Found, String> {
     let (built, view) = open_plain(world, cont, &[])?;
     // Every entity given is read through the view's `same` statements: one answer under any of a thing's names
@@ -554,65 +629,56 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     if let Some(msg) = missing_names(&view, &a, cont) {
         return Ok(Found::Missing(msg));
     }
-    // The atom is written into the view as a kept constraint, so that its values are among the bounds' points.
-    let (built, view) = if a.args.iter().any(|t| matches!(t, Term::Sym(_) | Term::Off(..))) {
-        (built, view)
-    } else {
-        open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.", a = a.text())])?
-    };
+    // The atom is written into the view as a constraint, so that its values are among the bounds' points.
+    let (built, view) = open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.", a = a.text())])?;
     if let Some(msg) = missing_names(&view, &a, cont) {
         return Ok(Found::Missing(msg));
     }
     let goal = just::resolve(&view, &a).ok_or("the atom does not fit the vocabulary")?;
-    let certifier = Certifier::new(&view);
-    let cert = || certifier.search(&goal, false, "goal");
-    if a.args.iter().any(|t| matches!(t, Term::Sym(_) | Term::Off(..))) {
-        // An atom with unknowns holds in every completion only by a certificate.
-        return Ok(match cert() {
-            Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
-            None => {
-                let mut hangs: Vec<String> =
-                    a.args.iter().filter_map(|t| if let Term::Sym(u) | Term::Off(u, _) = t { Some(u.clone()) } else { None }).collect();
-                hangs.sort();
-                hangs.dedup();
-                Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
-            }
-        });
-    }
-    let b = Bounds::build(&view, &|n| n == FIND, &|_| false, &[&a.pred], &|_| true)?;
+    let b = Bounds::build(&view, &|_| false, &|p| p == a.pred, &[&a.pred], &|_| true)?;
     let r = b.read(&[&a.pred])?;
-    let m = &r.model;
-    let args: Vec<String> = a.args.iter().map(|t| t.text()).collect();
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    if let Some((p, row)) = loreproof_explain::text::lookup(m, &a.pred, &refs).filter(|_| r.certain(&a.pred, &args)) {
-        let j = just::justify(m, p, row);
-        let plain = |t: String| b.plain(&t);
-        // From the witness-free justification in the bounds' certain copy, which has this view's names.
-        let certificate = certifier.for_foreign(&b.view, &j, &plain, &view.atom(&goal), false, "goal").or_else(cert);
-        if prove && certificate.is_none() {
-            return Err(format!("no certificate: {}", b.plain(&certifier.obstacle(&b.view, &j))));
-        }
-        let json = report::flat(&world.canon, &built, &b.view, &j, 0, limit, &plain);
-        let mut lines = report::lines(&json, &mut std::collections::HashSet::new());
-        if j.flags.choice_dependent {
-            let a: Vec<String> = m.choices().iter().map(|(k, v)| format!("{k}={v}")).collect();
-            lines.insert(
-                0,
-                format!("  (it holds under every reachable combination of choice values; this justification is under {})", a.join(", ")),
-            );
-        }
-        return Ok(Found::Holds { assurance: if certificate.is_some() { "proved" } else { "checked" }.into(), lines, json, certificate });
-    }
-    if r.possible(&a.pred, &args) {
-        return Ok(match cert() {
-            Some(c) => Found::Holds { assurance: "proved".into(), lines: vec![], json: Value::Null, certificate: Some(c) },
-            None => {
-                let hangs: Vec<String> = b.hangs(&r, &a.pred, &args).into_iter().collect();
-                Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs }
+    let certifier = Certifier::new(&view);
+    let every = Every::new(&view, &certifier, &b, &r);
+    let notes = reading_notes(&b, &r).into_iter().filter(|_| b.approximate).collect::<Vec<_>>();
+    let plain = |t: String| b.plain(&t);
+    match every.holds(&goal, true) {
+        Holds::Every(certificate) => {
+            // The justification shown: from the bounds' certain copy, else the one taken as written.
+            let shown = every.certain_just(&goal).map(|j| (j, true)).or_else(|| every.everywhere_just(&goal).map(|j| (j, false)));
+            if prove && certificate.is_none() {
+                let why = shown.as_ref().map_or("the search found no certificate within its budget".to_string(), |(j, foreign)| {
+                    if *foreign {
+                        b.plain(&certifier.obstacle(&b.view, j))
+                    } else {
+                        certifier.obstacle(&view, j)
+                    }
+                });
+                return Err(format!("no certificate: {why}"));
             }
-        });
+            // A certificate is what shows it when its justification comes from no certain copy: shown in its place.
+            let shown = shown.filter(|(_, foreign)| *foreign || certificate.is_none());
+            let (mut lines, json) = match &shown {
+                Some((j, true)) => {
+                    let json = report::flat(&world.canon, &built, &b.view, j, 0, limit, &plain);
+                    (report::lines(&json, &mut std::collections::HashSet::new()), json)
+                }
+                Some((j, false)) => {
+                    let json = report::flat(&world.canon, &built, &view, j, 0, limit, &|t| t);
+                    (report::lines(&json, &mut std::collections::HashSet::new()), json)
+                }
+                None => (vec![], Value::Null),
+            };
+            if let Some((j, _)) = &shown {
+                if j.flags.choice_dependent {
+                    lines.insert(0, "  (it holds under every reachable combination of choice values)".to_string());
+                }
+            }
+            Ok(Found::Holds { assurance: if certificate.is_some() { "proved" } else { "checked" }.into(), lines, json, certificate, notes })
+        }
+        Holds::Varies(hangs) => Ok(Found::LeftOut { choices: choices_among(&view, &hangs), hangs_on: hangs, notes }),
+        Holds::Open(hangs) => Ok(Found::NotDecided { choices: choices_among(&view, &hangs), hangs_on: hangs, notes }),
+        Holds::No => Ok(Found::No { why_not: why_not_lines(&world.canon, &built, &view, atom), notes }),
     }
-    Ok(Found::No { why_not: why_not_lines(&world.canon, &built, &view, atom) })
 }
 
 fn term_text(view: &View, rule: &Rule, t: T, ty: Ty, sub: &[Option<String>]) -> String {
@@ -817,6 +883,9 @@ pub struct Brief {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub shown_as: String,
     pub note: String,
+    /// That the read is approximate, when the choices have too many combinations (spec 13.3).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<String>,
 }
 
 /// "e is also known as x, y" for each entity of an atom that `same` gives other names, in a continuity's view.
@@ -848,6 +917,7 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         claim_sets: vec![],
         also_known_as: vec![],
         shown_as: String::new(),
+        notes: vec![],
         note: "Base facts are shown as written, unknowns unsubstituted. Derived facts are shown when they hold in every completion of the unknowns and every choice assignment; those that hold in some and not others are left out and counted.".into(),
     };
     if view.ent(entity).is_none() {
@@ -890,11 +960,12 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
     let bnd = Bounds::build(&view, &|_| false, &|_| false, &derived, &|row| row.iter().any(|x| x == entity))?;
     let r = bnd.read(&derived)?;
     let cert = Certifier::new(&view);
+    let every = Every::new(&view, &cert, &bnd, &r);
     let mut certified: BTreeSet<String> = BTreeSet::new();
     // Derived facts about the entity, grouped over their last time column.
     let mut groups: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut order: Vec<String> = vec![];
-    let mut left: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
+    let mut left: BTreeMap<String, Beyond> = BTreeMap::new();
     for pred in view.preds().iter().filter(|p| p.derived && !p.constraint) {
         let tcol = pred.cols.iter().rposition(|t| *t == Ty::Time);
         let certain = split(&r, &pred.name).0;
@@ -935,19 +1006,19 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
                 args: (0..pred.cols.len()).map(|k| if k == c { T::Const(id as i64) } else { T::Any }).collect(),
             })
             .collect();
-        let more = beyond_certain(&view, &cert, &bnd, &r, &pred.name, &pats, false, &|a: &[String]| keep(&a.to_vec()));
-        for (args, _) in more.proved {
+        let more = beyond_certain(&every, &pred.name, &pats, false, &|a: &[String]| keep(&a.to_vec()));
+        for (args, c) in &more.shown {
             let fact = format!("{}({})", pred.name, args.join(","));
             if !order.contains(&fact) {
                 order.push(fact.clone());
                 groups.insert(fact.clone(), vec![]);
-                certified.insert(fact);
+                if c.is_some() {
+                    certified.insert(fact);
+                }
             }
         }
-        if more.left > 0 {
-            let e = left.entry(pred.name.clone()).or_default();
-            e.0 += more.left;
-            e.1.extend(more.hangs);
+        if more.left > 0 || more.open > 0 {
+            left.insert(pred.name.clone(), more);
         }
     }
     for k in order {
@@ -968,18 +1039,17 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
         }
         b.derived.push(v);
     }
-    for (p, (n, hangs)) in left {
-        let hangs: Vec<String> = hangs.into_iter().collect();
-        let mut v = json!({"predicate": p, "count": n, "hangs_on": hangs});
-        let ch = choices_among(&view, &hangs);
-        if !ch.is_empty() {
-            v["choices"] = json!(ch);
-        }
+    for (p, more) in left {
+        let mut v = serde_json::to_value(more.left_out(&view)).unwrap_or_default();
+        v["predicate"] = json!(p);
         b.left_out.push(v);
     }
+    b.notes = reading_notes(&bnd, &r).into_iter().filter(|_| bnd.approximate).collect();
     for (u, sealed) in crate::claims::candidate_of(&view, entity) {
         let feasible = world.derived.feasible.get(cont).and_then(|m| m.get(&u)).map(|f| f.iter().any(|x| named(x)));
-        b.candidate_of.push(json!({"unknown": u, "sealed": sealed, "still_feasible": feasible}));
+        let open = world.derived.undecided.get(cont).and_then(|m| m.get(&u)).is_some_and(|f| f.iter().any(|x| named(x)));
+        let still: Value = if open { json!("not decided") } else { json!(feasible) };
+        b.candidate_of.push(json!({"unknown": u, "sealed": sealed, "still_feasible": still}));
     }
     for r in world.derived.claims.iter().filter(|r| r.continuity == cont) {
         let about: Vec<_> =
