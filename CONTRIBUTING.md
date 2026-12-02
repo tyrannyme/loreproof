@@ -24,19 +24,21 @@ If you are unsure, open an issue and ask before you build.
 
 ## Setup
 
-You need a Rust toolchain ([rustup](https://rustup.rs) installs the version pinned in `rust-toolchain.toml`) and Python 3.11 or later. Nothing else is needed for the checks CI runs.
+You need a Rust toolchain ([rustup](https://rustup.rs) installs the version pinned in `rust-toolchain.toml`) and Python 3.11 or later, on Linux, macOS or Windows. Nothing else is needed for the checks CI runs.
 
 ```sh
 git clone https://github.com/tyrannyme/loreproof.git
 cd loreproof
-cargo build --release    # target/release/loreproof and target/release/lpk
+cargo build --release    # target/release/loreproof and target/release/lpk (.exe on Windows)
 ```
+
+The repository's `.gitattributes` checks every file out byte for byte, whatever `core.autocrlf` says: the trial world's hash chain and the test cases about carriage returns depend on it. Keep it that way.
 
 Worlds, scratch files and benchmark data go under `runs/`, which is git-ignored.
 
 ## The checks
 
-CI runs these on every pull request, in this order. Run them from the repository root before you push; all must pass.
+CI runs these on every pull request, formatting and lints on Linux and the rest on Linux, macOS and Windows. Run them from the repository root before you push; all must pass. On Windows, type `python` for `python3`; the same paths work there.
 
 ```sh
 cargo fmt --all --check
@@ -47,11 +49,11 @@ python3 oracle/run_cases.py target/release/lpk oracle/tests/cases
 python3 eval/run_scenarios.py --bin target/release/loreproof
 ```
 
-`run_cases.py` runs the reference implementation's 255 hand-worked cases against the kernel. `run_scenarios.py` runs the scenario suite's two sequences (164 rows), each on its own fresh Ondermere world, checks every verdict against its expectation, replays each world's log, and runs a concurrency test; it writes its results under `runs/` and takes about five minutes with a release build. To run one sequence alone, without the concurrency test, pass `--sequence 1` or `--sequence 2` and `--concurrency no`; `--help` lists the rest. Both scripts use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
+`run_cases.py` runs the reference implementation's hand-worked cases against the kernel; on Windows it skips, and names, the one case whose file name Windows does not allow. `run_scenarios.py` runs the scenario suite's three sequences (218 rows), each on its own fresh world, checks every verdict against its expectation, replays each world's log, and runs a concurrency test; it writes its results under `runs/` and takes about seven minutes with a release build. Every command it runs has a 120-second time limit and a 4 GB address-space limit where the platform allows one (Linux; not macOS or Windows), and its output says which limits are in force. To run one sequence alone, without the concurrency test, pass `--sequence 1`, `2` or `3` and `--concurrency no`; `--help` lists the rest. Both scripts use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
 
 ## Slow and optional suites
 
-These are not in CI. Run each under a memory cap, as shown, so that a runaway case cannot take the machine with it:
+These are not in CI. Run each under a memory cap, as shown, so that a runaway case cannot take the machine with it. The commands are for Linux (`ulimit -v`, `timeout`); the benchmark is Linux-only (see [eval/bench/README.md](eval/bench/README.md)).
 
 ```sh
 # Kernel against the reference implementation on generated inputs, checks and proofs.

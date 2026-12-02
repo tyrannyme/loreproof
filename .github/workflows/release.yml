@@ -11,11 +11,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  version:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
-      contents: write
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,17 +31,88 @@ jobs:
             exit 1
           fi
 
+  # Every target is built natively, on a runner of its own kind; nothing is cross-compiled.
+  build:
+    needs: version
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, archive: tar.gz }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, archive: tar.gz }
+          - { target: aarch64-apple-darwin, os: macos-latest, archive: tar.gz }
+          # GitHub's last Intel macOS image; when it is retired, build this target on macos-latest with --target.
+          - { target: x86_64-apple-darwin, os: macos-15-intel, archive: tar.gz }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest, archive: zip }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - run: rustup toolchain install
+
+      - name: Check the runner builds this target natively
+        run: |
+          host="$(rustc -vV | sed -n 's/^host: //p')"
+          if [ "$host" != "${{ matrix.target }}" ]; then
+            echo "::error::This runner's host is $host, not ${{ matrix.target }}."
+            exit 1
+          fi
+
+      # Optimised test builds keep debug assertions and overflow checks, and run the suite about four times faster.
       - run: cargo test --locked
+        env:
+          CARGO_PROFILE_DEV_OPT_LEVEL: "1"
 
       - run: cargo build --release --locked --bin loreproof --bin lpk
 
       - name: Package the binaries
         run: |
-          name="loreproof-$GITHUB_REF_NAME-x86_64-unknown-linux-gnu"
+          name="loreproof-$GITHUB_REF_NAME-${{ matrix.target }}"
+          exe=""
+          if [ "${{ matrix.archive }}" = zip ]; then exe=".exe"; fi
           mkdir -p "out/$name"
-          cp target/release/loreproof target/release/lpk LICENSE README.md "out/$name/"
-          tar -C out -czf "out/$name.tar.gz" "$name"
-          (cd out && sha256sum "$name.tar.gz" > checksums.txt)
+          cp "target/release/loreproof$exe" "target/release/lpk$exe" LICENSE README.md "out/$name/"
+          cd out
+          if [ "${{ matrix.archive }}" = zip ]; then
+            7z a -tzip "$name.zip" "$name" > /dev/null
+          else
+            tar -czf "$name.tar.gz" "$name"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.target }}
+          path: out/loreproof-*.${{ matrix.archive }}
+          if-no-files-found: error
+
+  # One release, created only after every build has succeeded.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: out
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: out
+        run: |
+          ls -l
+          test "$(ls loreproof-* | wc -l)" -eq 5
+          sha256sum loreproof-* > checksums.txt
+          cat checksums.txt
 
       - name: Publish the release
         env:
@@ -51,5 +122,5 @@ jobs:
           prerelease=""
           case "$GITHUB_REF_NAME" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$GITHUB_REF_NAME" \
-            out/loreproof-*.tar.gz out/checksums.txt \
+            out/loreproof-* out/checksums.txt \
             --title "$GITHUB_REF_NAME" --generate-notes --verify-tag $prerelease

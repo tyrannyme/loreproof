@@ -1,0 +1,4 @@
+# Check out every file byte for byte on every platform, whatever core.autocrlf says. Exact bytes matter here: the
+# trial world's hash chain is computed over each logged contribution, and the kernel's and the reference
+# implementation's test cases include files with carriage returns and CRLF line endings on purpose.
+* -text

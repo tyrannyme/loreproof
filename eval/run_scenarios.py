@@ -9,11 +9,12 @@ order with the given `loreproof` binary, compares the program's --json output wi
 each scenario.txt (format: eval/scenarios/README.md), prints a results table and writes it as JSON under
 runs/, then runs `loreproof replay` on that world and reports whether the state was reproduced. Exits 0
 when every row matches, every replay reproduces its state and the concurrency test passes; 1 otherwise.
-Standard library only.
+Standard library only; runs on Linux, macOS and Windows without a shell.
 """
 
 import argparse
 import json
+import os
 import re
 import shlex
 import shutil
@@ -23,7 +24,8 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_BIN = REPO / "target" / "release" / "loreproof"
+EXE = ".exe" if os.name == "nt" else ""
+DEFAULT_BIN = REPO / "target" / "release" / ("loreproof" + EXE)
 GENESIS = REPO / "worlds" / "ondermere" / "genesis.lore"
 SCENARIOS = REPO / "eval" / "scenarios"
 SCENARIOS2 = SCENARIOS / "sequence-2"
@@ -61,7 +63,7 @@ def parse_scenario(path):
     header = {}
     groups = [[None, []]]
     current = None
-    for lineno, raw in enumerate(path.read_text().splitlines(), 1):
+    for lineno, raw in enumerate(read_text(path).splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
@@ -92,6 +94,84 @@ def h1(header, key, default=None):
     return header.get(key, [default])[0]
 
 
+# ---------------------------------------------------------------- limits on every program run
+
+TIME_LIMIT = 120  # seconds of wall time per command
+MEMORY_LIMIT_KIB = 4_000_000  # address space per command, where the platform lets a process lower it
+
+
+def _probe_memory_limit():
+    """Whether a child process can lower its address-space limit (RLIMIT_AS) to MEMORY_LIMIT_KIB. Linux can; macOS
+    refuses, and Windows has no resource module."""
+    try:
+        import resource  # noqa: F401  (POSIX only)
+    except ImportError:
+        return False
+    probe = ("import resource; resource.setrlimit(resource.RLIMIT_AS, "
+             f"({MEMORY_LIMIT_KIB * 1024}, resource.getrlimit(resource.RLIMIT_AS)[1]))")
+    return subprocess.run([sys.executable, "-c", probe], capture_output=True).returncode == 0
+
+
+MEMORY_LIMITED = _probe_memory_limit()
+
+
+def _lower_limits():
+    """Runs in the child before it executes the program (POSIX): the memory cap where available, and nice 19."""
+    if MEMORY_LIMITED:
+        import resource
+        resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT_KIB * 1024, resource.getrlimit(resource.RLIMIT_AS)[1]))
+    os.nice(19)
+
+
+def limit_kwargs():
+    """Popen arguments that run a program at the lowest priority with the memory cap where there is one."""
+    if os.name == "nt":
+        return {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS}
+    return {"preexec_fn": _lower_limits}
+
+
+def limits_line():
+    memory = (f"address space {MEMORY_LIMIT_KIB} KiB (RLIMIT_AS)" if MEMORY_LIMITED else
+              "no memory limit (" + ("Windows offers none through the standard library" if os.name == "nt"
+                                     else f"{sys.platform} does not let a process lower RLIMIT_AS") + ")")
+    priority = "below-normal priority" if os.name == "nt" else "nice 19"
+    return f"limits per command: {TIME_LIMIT} s wall time, {memory}, {priority}"
+
+
+def kill_tree(proc):
+    """Ends a process and, on Windows, its children (a POSIX child is the program itself)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+    proc.kill()
+
+
+def communicate(proc, timeout):
+    """(stdout, stderr, exit) of a started process, killed at the time limit; a timeout exits 124, as timeout(1)."""
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return out, err, proc.returncode
+    except subprocess.TimeoutExpired:
+        kill_tree(proc)
+        out, err = proc.communicate()
+        return out, (err or "") + f"\nkilled at the time limit of {timeout} s\n", 124
+
+
+def read_text(path):
+    return Path(path).read_text(encoding="utf-8")
+
+
+def write_text(path, text):
+    """Writes text exactly as given: UTF-8, with no newline translation on any platform."""
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+
+
+def read_exact(path):
+    """Reads text exactly as stored (no newline translation)."""
+    with open(path, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
 # ---------------------------------------------------------------- running the program
 
 
@@ -107,22 +187,22 @@ class Runner:
         """Run loreproof under the machine rules; return (exit, parsed JSON or None, text, seconds).
         With json_out=False the command runs without --json (its text output is in self.last_stdout)."""
         cmd = [self.binary, *[str(a) for a in args]] + (["--json"] if json_out else [])
-        wrapped = ["bash", "-c", '( ulimit -v 4000000; nice -n 19 timeout 120 "$@" )', "_", *cmd]
         start = time.monotonic()
-        proc = subprocess.run(wrapped, capture_output=True, text=True)
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
+                                errors="replace", **limit_kwargs())
+        stdout, stderr, code = communicate(proc, TIME_LIMIT)
         seconds = time.monotonic() - start
-        text = proc.stdout
-        self.last_stdout = proc.stdout
+        text = stdout
+        self.last_stdout = stdout
         try:
             data = json.loads(text) if text.strip() else None
         except json.JSONDecodeError:
             data = None
         self.counter += 1
         log = self.outputs / f"{self.counter:04d}-{label}.json"
-        log.write_text(json.dumps({"cmd": cmd[1:], "exit": proc.returncode, "seconds": round(seconds, 3),
-                                   "stderr": proc.stderr, "stdout": data if data is not None else text},
-                                  indent=1))
-        return proc.returncode, data, text + proc.stderr, seconds
+        write_text(log, json.dumps({"cmd": cmd[1:], "exit": code, "seconds": round(seconds, 3),
+                                    "stderr": stderr, "stdout": data if data is not None else text}, indent=1))
+        return code, data, text + stderr, seconds
 
 
 # ---------------------------------------------------------------- checks
@@ -207,7 +287,7 @@ class Context:
         13.1: no command may print it; the verdict is the audit record). Falls back to `status`."""
         logs = sorted((self.world / "log").glob("[0-9]*/verdict.json"))
         if logs:
-            v = json.loads(logs[-1].read_text())
+            v = json.loads(read_text(logs[-1]))
             found = {c.get("continuity"): c.get("witness") for c in v.get("continuities", []) or []
                      if isinstance(c, dict) and c.get("witness") is not None}
             if found:
@@ -757,7 +837,7 @@ def prepare(src_dir, rel_file, dest_dir, ctx, head):
         else:
             shutil.copy2(item, target)
     src = (src_dir / rel_file).resolve()
-    text = src.read_text()
+    text = read_exact(src)
     text = text.replace("{HEAD}", str(head))
 
     def entry(m):
@@ -766,7 +846,7 @@ def prepare(src_dir, rel_file, dest_dir, ctx, head):
 
     text = re.sub(r"\{ENTRY:(\d+)\}", entry, text)
     out = dest_dir / (src.name if src.parent == src_dir.resolve() else f"{src.parent.name}--{src.name}")
-    out.write_text(text)
+    write_text(out, text)
     return out
 
 
@@ -907,6 +987,20 @@ CONC_PAIRS = [
 ]
 
 
+# Says it is ready (a file next to the start file), waits for the start file (argv[1]), then becomes the command
+# (argv[2:]): exec on POSIX, so the submit is the waiter's own process; a child on Windows, whose exit status the
+# waiter passes on.
+WAITER = """
+import os, subprocess, sys, time
+open(sys.argv[1] + ".ready-" + str(os.getpid()), "w").close()
+while not os.path.exists(sys.argv[1]):
+    time.sleep(0.002)
+if os.name == "nt":
+    sys.exit(subprocess.run(sys.argv[2:]).returncode)
+os.execv(sys.argv[2], sys.argv[2:])
+"""
+
+
 def concurrency_test(runner, out, scenarios):
     """Start every submit at the same moment against one fresh world; check the result with
     the program's own commands. Returns a result dict (also printed)."""
@@ -928,20 +1022,21 @@ def concurrency_test(runner, out, scenarios):
     for label, rel, who, pair in jobs:
         src = (Path(scenarios) / rel).resolve()
         dest = inputs / f"{label}.lore"
-        dest.write_text(re.sub(r"\{ENTRY:\d+\}", "0", src.read_text().replace("{HEAD}", "1")))
+        write_text(dest, re.sub(r"\{ENTRY:\d+\}", "0", read_exact(src).replace("{HEAD}", "1")))
         cmd = [runner.binary, "submit", str(world), str(dest), "--as", who, "--json"]
-        # each process waits for the GO file, so all of them start at the same moment
-        script = ('while [ ! -e "$0" ]; do sleep 0.002; done; '
-                  '( ulimit -v 4000000; nice -n 19 timeout 120 "$@" )')
-        p = subprocess.Popen(["bash", "-c", script, str(go), *cmd], stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=True)
+        # each process is a small Python waiter that polls for the GO file, so all of the submits start at the
+        # same moment, under the same limits as every other command
+        p = subprocess.Popen([sys.executable, "-c", WAITER, str(go), *cmd], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, encoding="utf-8", errors="replace", **limit_kwargs())
         procs.append((label, who, pair, p))
-    time.sleep(0.3)  # let every waiter start
+    deadline = time.monotonic() + 60
+    while len(list(base.glob("GO.ready-*"))) < len(procs) and time.monotonic() < deadline:
+        time.sleep(0.01)  # until every waiter is ready
     start = time.monotonic()
     go.touch()
     results = []
     for label, who, pair, p in procs:
-        stdout, stderr = p.communicate()
+        stdout, stderr, _ = communicate(p, TIME_LIMIT)
         try:
             data = json.loads(stdout)
         except json.JSONDecodeError:
@@ -951,7 +1046,7 @@ def concurrency_test(runner, out, scenarios):
                         "entry": (data or {}).get("entry"), "stderr": stderr.strip()[:300],
                         "violations": [v.get("violation") for v in (data or {}).get("violations", []) or []]})
     wall = time.monotonic() - start
-    (base / "submissions.json").write_text(json.dumps(results, indent=1))
+    write_text(base / "submissions.json", json.dumps(results, indent=1))
 
     failures = []
     accepted = [r for r in results if r["decision"] == "accepted"]
@@ -1104,15 +1199,24 @@ def main():
     ap.add_argument("--concurrency", choices=("yes", "no", "only"), default="yes",
                     help="also run the concurrent-submission test (default yes); 'only' skips the scenarios")
     a = ap.parse_args()
+    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character gets an escape, not a crash
+        stream.reconfigure(errors="backslashreplace")
 
     out = Path(a.out) if a.out else REPO / "runs" / time.strftime("eval-%Y%m%d-%H%M%S")
+    binary = Path(a.bin)
+    if not binary.is_file() and Path(a.bin + EXE).is_file():  # `--bin target/release/loreproof` on Windows
+        binary = Path(a.bin + EXE)
+    if not binary.is_file():
+        ap.error(f"no loreproof binary at {binary} (build it with cargo build --release, or pass --bin)")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    runner = Runner(Path(a.bin).resolve(), out)
+    runner = Runner(binary.resolve(), out)
+    print(f"binary: {runner.binary}")
+    print(limits_line())
     if a.concurrency == "only":
         res = concurrency_test(runner, out, a.scenarios)
-        (out / "results.json").write_text(json.dumps({"binary": str(a.bin), "concurrency": res}, indent=1))
+        write_text(out / "results.json", json.dumps({"binary": str(a.bin), "concurrency": res}, indent=1))
         return 0 if res["ok"] else 1
 
     sequences = [("1", a.scenarios, "world", GENESIS), ("2", a.scenarios2, "world-2", GENESIS),
@@ -1149,13 +1253,13 @@ def main():
             for st in r["steps"]:
                 for f in st["failures"]:
                     print(f"  {st['step']}: {f}")
-    result = {"binary": str(a.bin), "rows": rows, "replay": replays, "counts": counts}
+    result = {"binary": str(a.bin), "limits": limits_line(), "rows": rows, "replay": replays, "counts": counts}
     ok = all(r["state_reproduced"] for r in replays.values()) and all(
         r["match"] in ("yes", "skipped") for r in rows)
     if a.concurrency == "yes":
         result["concurrency"] = concurrency_test(runner, out, a.scenarios)
         ok = ok and result["concurrency"]["ok"]
-    (out / "results.json").write_text(json.dumps(result, indent=1))
+    write_text(out / "results.json", json.dumps(result, indent=1))
     print(f"\nresults: {out / 'results.json'}")
     return 0 if ok else 1
 

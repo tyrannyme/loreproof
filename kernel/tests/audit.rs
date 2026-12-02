@@ -1,6 +1,7 @@
 //! Regression tests for the findings of the 1.2 audit, at sizes that would exceed these bounds by far if the old
-//! quadratic or cubic behaviour came back. Each `lpk` run has an address-space cap (`ulimit -v`) and a time bound
-//! generous enough for a debug build.
+//! quadratic or cubic behaviour came back. Each `lpk` run has a time bound generous enough for a debug build and, on
+//! Linux, an address-space cap (`ulimit -v`). macOS does not let a process lower its address-space limit and Windows has
+//! no `ulimit`, so there the time bounds are the check.
 use loreproof_kernel::{check, load, verify, DEFAULT_MAX_WORK};
 use std::path::PathBuf;
 use std::process::Command;
@@ -12,18 +13,18 @@ fn file(name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// Runs `lpk` with an address-space cap in KiB; returns exit status, standard output and wall time.
+/// Runs `lpk` with an address-space cap in KiB (Linux only, see above); returns exit status, standard output and wall
+/// time.
 fn lpk(cap_kib: u64, args: &[&str], files: &[PathBuf]) -> (Option<i32>, String, Duration) {
     let start = Instant::now();
-    let out = Command::new("sh")
-        .arg("-c")
-        .arg(format!("ulimit -v {cap_kib}; exec \"$@\""))
-        .arg("sh")
-        .arg(env!("CARGO_BIN_EXE_lpk"))
-        .args(args)
-        .args(files)
-        .output()
-        .unwrap();
+    let mut cmd = if cfg!(target_os = "linux") {
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(format!("ulimit -v {cap_kib} && exec \"$@\"")).arg("sh").arg(env!("CARGO_BIN_EXE_lpk"));
+        c
+    } else {
+        Command::new(env!("CARGO_BIN_EXE_lpk"))
+    };
+    let out = cmd.args(args).args(files).output().unwrap();
     (out.status.code(), String::from_utf8(out.stdout).unwrap(), start.elapsed())
 }
 
@@ -121,12 +122,15 @@ fn proof_guards_share_one_graph() {
 /// One-line messages, the lexical whitespace set, error positions.
 #[test]
 fn output_hygiene() {
-    // A file name with a newline cannot forge a second output line.
-    let forged = file("bad\nerror name x.lore", "sort s. p(a).");
+    // A file name with a newline cannot forge a second output line. Windows allows no newline in a file name, so
+    // there the name reaches the kernel as a file it cannot open (an `io` error), and the message must hold it the same.
+    let name = "bad\nerror name x.lore";
+    let (forged, error) =
+        if cfg!(windows) { (PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name), "io") } else { (file(name, "sort s. p(a)."), "name") };
     let (code, text, _) = lpk(200_000, &["check"], std::slice::from_ref(&forged));
     assert_eq!(code, Some(2));
     assert_eq!(text.lines().count(), 2, "{text}");
-    assert!(text.lines().nth(1).unwrap().starts_with("error name ") && text.contains("bad?error name x.lore"));
+    assert!(text.lines().nth(1).unwrap().starts_with(&format!("error {error} ")) && text.contains("bad?error name x.lore"), "{text}");
     // Errors carry their file and line as fields.
     let e = load(&[("t.lore".into(), b"pred p(int).\np(1).\np(a).".to_vec())]).unwrap_err();
     assert_eq!((e.code, e.file.as_str(), e.line), ("name", "t.lore", 3));

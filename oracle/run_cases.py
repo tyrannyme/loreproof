@@ -3,10 +3,12 @@
 import argparse
 import codecs
 from difflib import unified_diff
+import os
 import re
 import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -37,17 +39,28 @@ def expected_exit(lines):
 
 
 def command_prefix(command):
-    parts = shlex.split(command)
+    # Windows paths keep their backslashes: split as cmd.exe would, then drop the quotes.
+    if os.name == "nt":
+        parts = [part.strip('"') for part in shlex.split(command, posix=False)]
+    else:
+        parts = shlex.split(command)
     if not parts:
         raise ValueError("expected a non-empty implementation command")
+    if os.name == "nt" and not Path(parts[0]).is_file() and Path(parts[0] + ".exe").is_file():
+        parts[0] += ".exe"  # `target/release/lpk` names `lpk.exe` on Windows
     # Make paths usable after changing to the case directory.
     return [str(Path(part).absolute()) if Path(part).is_file() else part for part in parts]
+
+
+def read_text(path):
+    return path.read_text(encoding="utf-8")
 
 
 def invoke(prefix, arguments, cwd, timeout=10):
     try:
         result = subprocess.run(
-            [*prefix, *arguments], cwd=cwd, text=True, capture_output=True, timeout=timeout,
+            [*prefix, *arguments], cwd=cwd, encoding="utf-8", errors="replace", capture_output=True,
+            timeout=timeout,
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         return -1, [], str(error)
@@ -57,7 +70,9 @@ def invoke(prefix, arguments, cwd, timeout=10):
 def run_case(prefix, explainer, case, exact_messages, exact_json):
     # A case may hold `rename.txt` with lines `OLD -> NEW`: the case then runs from a temporary copy in
     # which file OLD is renamed to NEW. NEW is written with Python string escapes (`\n`, `\t`, `\x7f`), so
-    # that file names which cannot be checked out everywhere (control characters) are created at run time.
+    # that file names which cannot be checked out everywhere (control characters) are created at run time. Where the
+    # file system refuses such a name (Windows refuses control characters), the case cannot exist there: it is
+    # reported as skipped, with the reason, and is not a mismatch.
     declaration = case / "rename.txt"
     if not declaration.is_file():
         return run_case_in(prefix, explainer, case, exact_messages, exact_json)
@@ -65,10 +80,17 @@ def run_case(prefix, explainer, case, exact_messages, exact_json):
         copy = Path(temporary) / case.name
         shutil.copytree(case, copy)
         (copy / "rename.txt").unlink()
-        for line in declaration.read_text().splitlines():
+        for line in read_text(declaration).splitlines():
             old, new = line.split(" -> ")
-            (copy / old).rename(copy / codecs.decode(new, "unicode_escape"))
+            try:
+                (copy / old).rename(copy / codecs.decode(new, "unicode_escape"))
+            except OSError as error:
+                print(f"{case.name}: skipped: this file system does not allow the file name {new} ({error})")
+                return SKIPPED
         return run_case_in(prefix, explainer, copy, exact_messages, exact_json)
+
+
+SKIPPED = "skipped"
 
 
 def run_case_in(prefix, explainer, case, exact_messages, exact_json):
@@ -83,7 +105,7 @@ def run_case_in(prefix, explainer, case, exact_messages, exact_json):
             arguments.append("--dump")
         budget = case / "max-work"
         if budget.is_file():
-            arguments.extend(["--max-work", budget.read_text().strip()])
+            arguments.extend(["--max-work", read_text(budget).strip()])
         if (case / "witness").is_file():
             arguments.extend(["--witness", "witness"])
         if (case / "missing-witness").is_file():
@@ -92,7 +114,7 @@ def run_case_in(prefix, explainer, case, exact_messages, exact_json):
         arguments.extend(["--choices", "choices"])
     if (case / "missing-choices").is_file():
         arguments.extend(["--choices", "missing.choices"])
-    expected = (case / "expected.txt").read_text().splitlines()
+    expected = read_text(case / "expected.txt").splitlines()
     if (case / "usage-error").is_file():
         commands = [(prefix, [])]
         if explainer is not None:
@@ -116,7 +138,7 @@ def run_case_in(prefix, explainer, case, exact_messages, exact_json):
             witness = case / arguments[arguments.index("--witness") + 1]
         choices = case / arguments[arguments.index("--choices") + 1] if "--choices" in arguments else None
         try:
-            document = decode_json(fixture.read_text().splitlines())
+            document = decode_json(read_text(fixture).splitlines())
             for dump in ((True, False) if "--dump" in arguments else (False,)):
                 check_args = list(arguments)
                 fixture_data = dict(document)
@@ -171,9 +193,13 @@ def main():
         cases = [case for case in cases if not (case / "proof").is_file()]
     if not cases:
         parser.error(f"no cases in {args.cases}")
-    failures = sum(not run_case(prefix, explainer, case, args.exact_messages, args.exact_json) for case in cases)
+    for stream in (sys.stdout, sys.stderr):  # a console that cannot show a character gets an escape, not a crash
+        stream.reconfigure(errors="backslashreplace")
+    results = [run_case(prefix, explainer, case, args.exact_messages, args.exact_json) for case in cases]
+    failures = sum(result is False for result in results)
+    skipped = sum(result == SKIPPED for result in results)
     fixtures = sum((case / "expected.json").is_file() for case in cases)
-    print(f"{len(cases)} cases, {failures} mismatches")
+    print(f"{len(cases)} cases, {failures} mismatches" + (f", {skipped} skipped (named above)" if skipped else ""))
     if explainer is None:
         print(f"JSON validation skipped for {fixtures} fixtures (no explainer command)")
     else:
