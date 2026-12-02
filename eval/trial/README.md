@@ -47,10 +47,11 @@ target/release/loreproof replay runs/trial-replay
 It takes a few seconds and exits 0. Every entry's hash chain link and kernel checks are re-verified:
 
 ```text
-entry 1: hash chain ok, kernel checks ok (accepted by an earlier gate (no version recorded))
+note: this world was written before the log's hash chain covered each entry's decision record (format 1): its verdicts are not covered by the chain, and it was replayed under the earlier rules, read-only
+entry 1: hash chain ok (format 1: the chain covers the contribution only), kernel checks ok (accepted by an earlier gate (no version recorded))
 ...
-entry 25: hash chain ok, kernel checks ok (accepted by an earlier gate (no version recorded))
-entry 26: hash chain ok, kernel checks ok (accepted by loreproof 0.1.0)
+entry 25: hash chain ok (format 1: the chain covers the contribution only), kernel checks ok (accepted by an earlier gate (no version recorded))
+entry 26: hash chain ok (format 1: the chain covers the contribution only), kernel checks ok (accepted by loreproof 0.1.0)
 state.json was written by another gate version and differs from the state this version rebuilds (replay --write rewrites it)
 6 entries accepted by another gate version would be classed or decided differently by the current rules (not changed):
   entry 4 (accepted by an earlier gate (no version recorded)):
