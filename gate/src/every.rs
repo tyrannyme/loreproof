@@ -262,9 +262,14 @@ impl<'a> Every<'a> {
             .zip(&view.preds()[p.pred].cols)
             .map(|(t, ty)| if *t == T::Any { "_".into() } else { view.term(*ty, *t) })
             .collect();
+        let none = |r: &crate::bounds::Reading| r.rows_where(name, &|row| crate::bounds::matches(row, &want)).1.is_empty();
+        // The reading already made has the rows of a predicate it covers: another reading of it would find the same.
+        if self.reading.covers(name) {
+            return none(self.reading);
+        }
         let mut others = self.others.borrow_mut();
         let r = others.entry(p.pred).or_insert_with(|| self.bounds.read(&[name]).ok());
-        r.as_ref().is_some_and(|r| !r.rows(name).1.iter().any(|row| crate::bounds::matches(row, &want)))
+        r.as_ref().is_some_and(none)
     }
 
     /// `everywhere` with the absences this context can show (`absent_everywhere`).

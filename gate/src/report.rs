@@ -746,9 +746,9 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     let justification = if withheld {
         let unknowns = if hangs_on.is_empty() { "the unknowns".to_string() } else { hangs_on.join(", ") };
         let text = if proved {
-            format!("justification withheld: the one found under the stored witness would reveal the values it gives {unknowns}; the certificate proves the violation for every value")
+            format!("justification withheld: the one found under the witness checked would reveal the values it gives {unknowns}; the certificate proves the violation for every value")
         } else {
-            format!("justification withheld: it holds only under the values the stored witness gives {unknowns}, and its facts would reveal them")
+            format!("justification withheld: it holds only under the values the witness checked gives {unknowns}, and its facts would reveal them")
         };
         json!({"withheld": true, "hangs_on": hangs_on, "text": text})
     } else {

@@ -453,6 +453,7 @@ While the number of combinations is at most 4,096, the gate reports exactly: a v
 A rejection must let the author fix the contribution without guessing. Every world violation and every failed expectation is reported, never only the first kind found.
 
 - For each violation: the constraint's name and message; the kind (`contradiction` or `missing`); whether it is `proved` or `checked`; whether it is `witness_dependent`; the justification tree; the source facts split into those from this contribution and those from canon with the entry that added each; the open absences; and, where computable, the bound a numeric value of the contribution would need.
+- When no witness is found, the violations reported are those under one witness that does not depend on the stored one: a completion of canon found from nothing, extended with the values the contribution proposes. Canon has no violation under it, so every violation reported is the contribution's doing. When no such completion is found within the budget, the report is about the witness the search ended on, without the violations that canon alone also has under that witness, unless nothing else is violated.
 - For a failed proof, the kernel's step and reason.
 - For a class above A, the statements responsible.
 

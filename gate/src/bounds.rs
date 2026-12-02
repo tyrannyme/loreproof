@@ -81,6 +81,12 @@ pub struct Bounds {
     markers: Markers,
     /// For each fact of the possible copy expanded from one fact with open terms: what each term took there.
     taken: HashMap<String, Taken>,
+    /// The predicates whose possible copy is their certain copy: nothing beneath them has an open term, so the two would
+    /// have the same rows (see `fixed`).
+    same: BTreeSet<String>,
+    /// The predicates this view has rows for: those read, expanded or kept, and everything they depend on. Rows of any
+    /// other predicate are not here, so reading one is refused.
+    covered: BTreeSet<String>,
 }
 
 /// What the bounds say over every combination of choice values that is not ruled out (spec 13.4): per row of the
@@ -92,31 +98,104 @@ type Counts = HashMap<String, (BTreeMap<Vec<String>, u64>, BTreeMap<Vec<String>,
 pub struct Reading<'b> {
     pub model: Model<'b>,
     pub combinations: u64,
-    rows: Counts,
+    /// The rows of the predicates read, counted over the combinations; `None` when there is one model and no choice,
+    /// whose rows are read from `model` when asked for (no row is held twice).
+    rows: Option<Counts>,
+    bounds: &'b Bounds,
 }
 
 impl Reading<'_> {
     /// Rows of the certain copy of `p` under every combination, and of its possible copy under some, as argument
     /// texts, sorted.
     pub fn rows(&self, p: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-        let Some((c, u)) = self.rows.get(p) else { return (vec![], vec![]) };
-        (c.iter().filter(|x| *x.1 == self.combinations).map(|x| x.0.clone()).collect(), u.keys().cloned().collect())
+        self.rows_where(p, &|_| true)
+    }
+    /// `rows`, only those for which `keep` holds: read from the model one at a time, so that what is held is what is
+    /// kept.
+    pub fn rows_where(&self, p: &str, keep: &dyn Fn(&[String]) -> bool) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
+        let Some(rows) = &self.rows else {
+            let read = |q: &str| {
+                let mut out: Vec<Vec<String>> = vec![];
+                model_rows(&self.model, q, &mut |r| {
+                    if keep(&r) {
+                        out.push(r);
+                    }
+                });
+                out.sort();
+                out.dedup();
+                out
+            };
+            return (read(p), read(&self.bounds.upred(p)));
+        };
+        let Some((c, u)) = rows.get(p) else { return (vec![], vec![]) };
+        (
+            c.iter().filter(|x| *x.1 == self.combinations && keep(x.0)).map(|x| x.0.clone()).collect(),
+            u.keys().filter(|x| keep(x)).cloned().collect(),
+        )
+    }
+    /// Whether this reading has the rows of `p`.
+    pub fn covers(&self, p: &str) -> bool {
+        match &self.rows {
+            Some(rows) => rows.contains_key(p),
+            None => self.bounds.covered.contains(p),
+        }
     }
     /// Whether a row of `p` is certain under every combination.
     pub fn certain(&self, p: &str, row: &[String]) -> bool {
-        self.rows.get(p).and_then(|x| x.0.get(row)).is_some_and(|&n| n == self.combinations)
+        let Some(rows) = &self.rows else { return lookup(&self.model, p, row) };
+        rows.get(p).and_then(|x| x.0.get(row)).is_some_and(|&n| n == self.combinations)
     }
     /// Whether a row of `p` is possible under some combination.
     pub fn possible(&self, p: &str, row: &[String]) -> bool {
-        self.rows.get(p).is_some_and(|x| x.1.contains_key(row))
+        let Some(rows) = &self.rows else { return lookup(&self.model, &self.bounds.upred(p), row) };
+        rows.get(p).is_some_and(|x| x.1.contains_key(row))
     }
     /// Whether whether a row holds differs between combinations: certain under some and not all, or possible under
     /// some and not all.
     pub fn varies(&self, p: &str, row: &[String]) -> bool {
-        let Some((c, u)) = self.rows.get(p) else { return false };
+        let Some(rows) = &self.rows else { return false };
+        let Some((c, u)) = rows.get(p) else { return false };
         let (c, u) = (c.get(row).copied().unwrap_or(0), u.get(row).copied().unwrap_or(0));
         (c > 0 && c < self.combinations) || (u > 0 && u < self.combinations)
     }
+}
+
+/// Every row of a predicate of a model as argument texts, in row order, one at a time.
+fn model_rows(m: &Model, pred: &str, f: &mut dyn FnMut(Vec<String>)) {
+    let view = m.view();
+    let Some(p) = view.pred(pred) else { return };
+    let cols = &view.preds()[p].cols;
+    for r in 0..m.count(p) {
+        if let Some(row) = m.row(p, r) {
+            f(row.iter().zip(cols).map(|(v, ty)| view.val(*ty, *v)).collect());
+        }
+    }
+}
+
+/// Whether a row given as argument texts is in a model.
+fn lookup(m: &Model, pred: &str, row: &[String]) -> bool {
+    let refs: Vec<&str> = row.iter().map(String::as_str).collect();
+    loreproof_explain::text::lookup(m, pred, &refs).is_some()
+}
+
+/// The predicates of a view that `roots` depend on, `roots` included: through every rule, constraint and `unreachable`
+/// statement whose head is among them.
+fn closure(view: &View, roots: impl IntoIterator<Item = usize>) -> BTreeSet<usize> {
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    let mut todo: Vec<usize> = roots.into_iter().collect();
+    while let Some(p) = todo.pop() {
+        if !seen.insert(p) {
+            continue;
+        }
+        for r in view.rules().iter().filter(|r| r.head.pred == p) {
+            for l in &r.body {
+                if let RLit::Pos(a) | RLit::Neg(a) = l {
+                    todo.push(a.pred);
+                }
+            }
+        }
+    }
+    seen
 }
 
 fn ty_name(view: &View, ty: Ty) -> String {
@@ -265,7 +344,7 @@ impl Bounds {
     ) -> Result<Bounds, String> {
         let choices = !view.choices().is_empty();
         let many = just::combinations(view) > just::exact();
-        let mut b = Self::build_with(view, keep, expand, false)?;
+        let mut b = Self::build_with(view, keep, expand, preds, false)?;
         b.approximate = choices && many;
         if !choices || many {
             return Ok(b);
@@ -296,23 +375,81 @@ impl Bounds {
         if !needed {
             return Ok(b);
         }
-        Self::build_with(view, keep, expand, true)
+        Self::build_with(view, keep, expand, preds, true)
     }
 
     /// Builds the bounds of a view. Constraints are dropped except those for which `keep` holds, which are kept in
     /// the certain copy and become a derived predicate (named with the prefix) in the possible copy. The facts of a
     /// base predicate are expanded into the possible copy when some rule or kept constraint reads it or `expand` holds.
-    fn build_with(view: &View, keep: &dyn Fn(&str) -> bool, expand: &dyn Fn(&str) -> bool, exact: bool) -> Result<Bounds, String> {
+    ///
+    /// Only the predicates read (`preds`), expanded or kept, and those they depend on, are copied (`covered`); and a
+    /// predicate with no open term beneath it has one copy that serves as both (`same`), since its possible rows are its
+    /// certain rows.
+    fn build_with(
+        view: &View,
+        keep: &dyn Fn(&str) -> bool,
+        expand: &dyn Fn(&str) -> bool,
+        preds: &[&str],
+        exact: bool,
+    ) -> Result<Bounds, String> {
         let names: BTreeSet<String> = view.preds().iter().map(|p| p.name.clone()).collect();
         let mut pre = "lpu_".to_string();
         while names.iter().any(|n| n.starts_with(&pre)) {
             pre.insert(3, 'u');
         }
-        let u = |p: &str| format!("{pre}{p}");
         let (values, gaps, markers) = points(view, exact);
         let unk_values = |n: &str, off: i64| view.sym(n).and_then(|k| values.get(&(k, off)).cloned()).unwrap_or_default();
         // Whether a `?name` takes its points here: every unknown, and a choice unless it is read exactly.
         let open = |n: &str| !exact || view.sym(n).is_none_or(|k| !crate::open::is_choice(view, k));
+        let open_sym = |k: usize| open(&view.syms()[k].name);
+        // What is copied: the predicates read, expanded or kept (and, read exactly, the `unreachable` statements), and
+        // everything they depend on.
+        let roots = (0..view.preds().len()).filter(|&k| {
+            let p = &view.preds()[k];
+            preds.contains(&p.name.as_str()) || expand(&p.name) || (p.constraint && keep(&p.name)) || (p.unreachable && exact)
+        });
+        let covered_ids = closure(view, roots);
+        let covered: BTreeSet<String> = covered_ids.iter().map(|&k| view.preds()[k].name.clone()).collect();
+        // The predicates with an open term beneath them: a fact of theirs, or a rule body of theirs, names an open
+        // unknown or choice, or reads such a predicate. Every other one has the same rows in both copies: its facts and
+        // rules are the same in both, and the values a rule of the possible copy may meet beyond those of the certain
+        // copy (gap values and markers) come only from open terms. Kept constraints and `before` keep their two copies.
+        let mut opened: BTreeSet<usize> = BTreeSet::new();
+        for f in view.facts() {
+            if f.args.iter().any(|t| matches!(t, T::Sym(k, _) if open_sym(*k))) {
+                opened.insert(f.pred);
+            }
+        }
+        loop {
+            let before = opened.len();
+            for r in view.rules() {
+                if opened.contains(&r.head.pred) {
+                    continue;
+                }
+                let reads_open = r.body.iter().any(|l| match l {
+                    RLit::Pos(a) | RLit::Neg(a) => {
+                        opened.contains(&a.pred) || a.args.iter().any(|t| matches!(t, T::Sym(k, _) if open_sym(*k)))
+                    }
+                    RLit::Guard(x, _, y, _) => x.iter().chain(y).any(|t| matches!(t.1, T::Sym(k, _) if open_sym(k))),
+                });
+                if reads_open {
+                    opened.insert(r.head.pred);
+                }
+            }
+            if opened.len() == before {
+                break;
+            }
+        }
+        let same: BTreeSet<String> = view
+            .preds()
+            .iter()
+            .enumerate()
+            .filter(|(k, p)| !opened.contains(k) && !(p.constraint && keep(&p.name)) && p.name != "before")
+            .map(|(_, p)| p.name.clone())
+            .collect();
+        let covers = |p: &str| covered.contains(p);
+        // The possible copy's name of a predicate: its own when the two copies are one.
+        let u = |p: &str| if same.contains(p) { p.to_string() } else { format!("{pre}{p}") };
         // Predicates read by a rule, a kept constraint, or (read exactly) an `unreachable` statement.
         let mut read: BTreeSet<&str> = BTreeSet::new();
         for l in view.statements() {
@@ -345,7 +482,7 @@ impl Bounds {
                 extra.push(Stmt::Fact(Atom { pred: mr_pred(ty), args }));
             }
         }
-        let preds = Preds { rv: &rv_pred, mr: &mr_pred, ranged: !ranged.is_empty() };
+        let vpreds = Preds { rv: &rv_pred, mr: &mr_pred, ranged: !ranged.is_empty() };
         let mut expanded = 0usize;
         let mut taken: HashMap<String, Option<Taken>> = HashMap::new();
         let mut doms: BTreeMap<(String, i64), String> = BTreeMap::new();
@@ -371,21 +508,28 @@ impl Bounds {
             let kept = match st {
                 Stmt::Sort(_) | Stmt::Entity(..) | Stmt::Same(..) => Some(st.clone()),
                 Stmt::Pred(p, cols, _) => {
-                    extra.push(Stmt::Pred(u(p), cols.clone(), false));
-                    back.push((u(p), p.clone()));
+                    if covers(p) && !same.contains(p) {
+                        extra.push(Stmt::Pred(u(p), cols.clone(), false));
+                        back.push((u(p), p.clone()));
+                    }
                     Some(st.clone())
                 }
                 Stmt::Closed(a) => {
-                    extra.push(Stmt::Closed(rename(a, true)));
-                    Some(st.clone())
+                    if covers(&a.pred) && !same.contains(&a.pred) {
+                        extra.push(Stmt::Closed(rename(a, true)));
+                    }
+                    covers(&a.pred).then(|| st.clone())
                 }
                 Stmt::Symbol(n, ..) => (!open(n)).then(|| st.clone()),
+                Stmt::Fact(a) if !covers(&a.pred) => None,
                 Stmt::Fact(a) => {
                     let unks: Vec<String> = unknowns_of(a).into_iter().filter(|n| open(n)).collect();
                     if unks.is_empty() {
-                        let t = rename(a, true);
-                        origins.entry(t.text()).or_default().0 = true;
-                        extra.push(Stmt::Fact(t));
+                        if !same.contains(&a.pred) {
+                            let t = rename(a, true);
+                            origins.entry(t.text()).or_default().0 = true;
+                            extra.push(Stmt::Fact(t));
+                        }
                         Some(st.clone())
                     } else {
                         if !read.contains(a.pred.as_str()) && !expand(&a.pred) {
@@ -432,13 +576,16 @@ impl Bounds {
                         None
                     }
                 }
+                Stmt::Rule(h, _) if !covers(&h.pred) => None,
                 Stmt::Rule(h, body) => {
                     let c: Vec<Lit> =
                         body.iter().map(|l| if let Lit::Neg(a) = l { Lit::Neg(rename(a, true)) } else { l.clone() }).collect();
-                    let p: Vec<Lit> =
-                        body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
-                    for b in variants(&p, &numeric, &preds) {
-                        extra.push(Stmt::Rule(rename(h, true), b));
+                    if !same.contains(&h.pred) {
+                        let p: Vec<Lit> =
+                            body.iter().map(|l| if let Lit::Pos(a) = l { Lit::Pos(rename(a, true)) } else { l.clone() }).collect();
+                        for b in variants(&p, &numeric, &vpreds) {
+                            extra.push(Stmt::Rule(rename(h, true), b));
+                        }
                     }
                     Some(Stmt::Rule(h.clone(), c))
                 }
@@ -505,7 +652,7 @@ impl Bounds {
                     let cols: Vec<String> = rule.vars.iter().take(vars.len()).map(|(_, t)| ty_name(view, *t)).collect();
                     extra.push(Stmt::Pred(u(name), cols, false));
                     let head = Atom { pred: u(name), args: vars.iter().map(|v| Term::Var(v.clone())).collect() };
-                    for b in variants(&p, &numeric, &preds) {
+                    for b in variants(&p, &numeric, &vpreds) {
                         extra.push(Stmt::Rule(head.clone(), b));
                     }
                     Some(Stmt::Constraint(name.clone(), vars.clone(), c))
@@ -528,7 +675,7 @@ impl Bounds {
         }
         let view = View::new(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
         let taken = taken.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
-        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken })
+        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken, same, covered })
     }
 
     /// Reads the predicates `preds` (and their possible copies) over every combination of choice values that the
@@ -539,6 +686,15 @@ impl Bounds {
             "resource" => "too expensive to evaluate: the work budget ran out".to_string(),
             c => format!("{c} error: {}", e.msg),
         };
+        if let Some(p) = preds.iter().find(|p| self.view.pred(p).is_some() && !self.covered.contains(**p)) {
+            return Err(format!("{p} is not read by these bounds"));
+        }
+        // Without choices there is one model: it is kept, and rows are read from it when asked for.
+        if self.view.choices().is_empty() {
+            just::CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let model = loreproof_kernel::check(&self.view, None, None, settings::max_work()).map(|c| c.model).map_err(err)?;
+            return Ok(Reading { model, combinations: 1, rows: None, bounds: self });
+        }
         let mut rows: Counts = HashMap::new();
         let (mut first, mut combinations) = (None, 0u64);
         just::each(&self.view, &BTreeMap::new(), &mut |a, m, reachable| {
@@ -564,11 +720,14 @@ impl Bounds {
         let choices: String = first.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect();
         let ch = (!first.is_empty()).then_some(("choices", choices.as_bytes()));
         let model = loreproof_kernel::check(&self.view, None, ch, settings::max_work()).map(|c| c.model).map_err(err)?;
-        Ok(Reading { model, combinations, rows })
+        Ok(Reading { model, combinations, rows: Some(rows), bounds: self })
     }
 
     /// The possible copy's name of a predicate or kept constraint.
     pub fn upred(&self, p: &str) -> String {
+        if self.same.contains(p) {
+            return p.to_string();
+        }
         format!("{}{p}", self.pre)
     }
 
@@ -629,8 +788,19 @@ impl Bounds {
                             .collect();
                         let up = self.upred(name);
                         let Some(upi) = view.pred(&up) else { continue };
-                        for (k, _) in loreproof_explain::text::facts(m, &up).iter().enumerate().filter(|(_, r)| matches(r, &want)).take(8) {
-                            todo.push((upi, k as u32));
+                        // The first eight rows that match, read one at a time.
+                        let cols = &view.preds()[upi].cols;
+                        let mut found = 0;
+                        for k in 0..m.count(upi) {
+                            let Some(row) = m.row(upi, k) else { continue };
+                            let row: Vec<String> = row.iter().zip(cols).map(|(v, ty)| view.val(*ty, *v)).collect();
+                            if matches(&row, &want) {
+                                todo.push((upi, k));
+                                found += 1;
+                                if found == 8 {
+                                    break;
+                                }
+                            }
                         }
                     }
                     _ => {}

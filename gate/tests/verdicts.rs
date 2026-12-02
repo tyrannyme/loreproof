@@ -29,6 +29,13 @@
 //!     every read command (spec 13.1).
 //! 11. Claim statuses and read commands agree: `query` answers a ground atom exactly when `explain` shows it, leaves it
 //!     out exactly when `explain` does, and a plain claim line is `entailed` exactly when `explain` shows its atom.
+//! 12. A rejected candidate lists violations of the candidate state under one coherent witness: where all hold whatever
+//!     the witness, each holds under every admissible witness that extends the stored one (so under the stored witness
+//!     extended with the contribution's values, which the report is about); where some are unresolved, all of them hold
+//!     under one witness, under which the view without the contribution has none of them, or all (canon's own
+//!     violations under the values the search tried are listed only when the contribution has none of its own there).
+//! 13. `check` and `submit` of the candidate give the same output, and the store the same files, with `--threads 1`
+//!     and `--threads 8`.
 //!
 //! Whether a violation is a `contradiction` is decided, independently of the gate, by a kind view written here from the
 //! specification (`kinds_text`): never from the one justification the explainer reports. Generated closures cover
@@ -926,7 +933,7 @@ fn holds(view: &View, e: &Ev, atom: &str, vals: &Map) -> Option<bool> {
 // The properties
 // ---------------------------------------------------------------------------------------------------------------
 
-const NAMES: [&str; 12] = [
+const NAMES: [&str; PROPS] = [
     "of any kind",
     "1 witness/choice independence of violations",
     "2 contradictions and accepted states",
@@ -939,10 +946,12 @@ const NAMES: [&str; 12] = [
     "9 read commands",
     "10 the same report whichever witness is stored",
     "11 claim statuses and read commands agree",
+    "12 a rejection lists violations of one coherent witness",
+    "13 the same state and output whatever the number of threads",
 ];
 
 /// How many properties there are, the first (any kind) included.
-const PROPS: usize = 12;
+const PROPS: usize = 14;
 
 /// Counts of checks and counterexamples, by property.
 #[derive(Default)]
@@ -1125,6 +1134,101 @@ fn violations(run: &mut Run, views: &dyn Fn(&str) -> Option<Rc<Brute>>, list: &V
             let ok = d["certificate"].as_str().is_some_and(|c| verifies(&b.view, c, under.as_ref()));
             run.check(8, ok, || format!("{tag}: proved, but its certificate is missing or rejected by the kernel"));
         }
+    }
+}
+
+/// Property 12 for the violations a rejection of the candidate lists, with the views after and before it and the witness
+/// stored for each continuity (which a rejection leaves as it was). In a continuity where every one listed holds
+/// whatever the witness, each holds under every admissible witness that extends the stored one. In one where some hang
+/// on the witness, there is one witness under which every one listed holds, under which the view without the contribution
+/// has none of them except those the contribution forces (present under every admissible witness that is a completion
+/// of canon), or (no expectation of the contribution listed) it has all of them: canon's own violations under the values
+/// tried are listed only when the contribution has none of its own there.
+fn coherent(
+    run: &mut Run,
+    after: &dyn Fn(&str) -> Option<Rc<Brute>>,
+    before: &dyn Fn(&str) -> Option<Rc<Brute>>,
+    list: &Value,
+    stored: &Value,
+    what: &str,
+) {
+    let all: Vec<&Value> = list.as_array().into_iter().flatten().collect();
+    let conts: BTreeSet<String> = all.iter().map(|d| s(&d["continuity"])).collect();
+    for cont in conts {
+        let Some(b) = after(&cont) else { continue };
+        let here: Vec<&&Value> = all.iter().filter(|d| s(&d["continuity"]) == cont).collect();
+        let expectation = here.iter().any(|d| d.get("expectation").is_some());
+        let world: Vec<(String, String, bool)> = here
+            .iter()
+            .filter(|d| d.get("expectation").is_none())
+            .map(|d| (s(&d["constraint"]), s(&d["violation"]), d["unresolved"] == true))
+            .collect();
+        if world.is_empty() {
+            continue;
+        }
+        // Whether a violation occurs under a witness of a view, under some reachable combination (`None`: no check
+        // completed).
+        let occurs = |v: &Brute, w: usize, constraint: &str, shown: &str| -> Option<bool> {
+            let mut any = None;
+            for c in 0..v.cs.len() {
+                let Some(e) = v.ev(w, c) else { continue };
+                any = Some(any.unwrap_or(false));
+                if !e.reach {
+                    continue;
+                }
+                let Some((_, pat)) = ground(&v.view, shown, &v.vals(w, c)) else { continue };
+                if e.viol.iter().any(|x| x.0 == constraint && matches(&pat, &x.1)) {
+                    return Some(true);
+                }
+            }
+            any
+        };
+        let tag = |shown: &str| format!("{what}: violation {shown} in {cont}");
+        if !world.iter().any(|x| x.2) {
+            let st: Map = stored[&cont].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), rep(&b.view, &s(v)))).collect();
+            let extends = |w: usize| st.iter().all(|(k, v)| b.ws[w].get(k).map(|x| rep(&b.view, x)).as_ref() == Some(v));
+            let admissible = |w: usize| (0..b.cs.len()).any(|c| b.ev(w, c).is_some_and(|e| e.reach && e.admissible()));
+            for (constraint, shown, _) in &world {
+                let miss = (0..b.ws.len()).find(|&w| extends(w) && admissible(w) && occurs(&b, w, constraint, shown) == Some(false));
+                run.check(12, miss.is_none(), || {
+                    format!(
+                        "{}: said to hold whatever the witness, but absent under the stored witness extended as {:?}",
+                        tag(shown),
+                        b.ws[miss.unwrap()]
+                    )
+                });
+            }
+            continue;
+        }
+        let b0 = before(&cont);
+        let canon_has = |w: usize, constraint: &str, shown: &str| -> bool {
+            let Some(b0) = &b0 else { return false };
+            let mut vals = b.ws[w].clone();
+            vals.retain(|k, _| b0.view.sym(k).is_some());
+            b0.find_w(&vals).is_some_and(|w0| occurs(b0, w0, constraint, shown) == Some(true))
+        };
+        // Whether the candidate has the violation under every admissible witness whose values complete canon.
+        let completes = |w: usize| -> bool {
+            let Some(b0) = &b0 else { return true };
+            let mut vals = b.ws[w].clone();
+            vals.retain(|k, _| b0.view.sym(k).is_some());
+            b0.find_w(&vals).is_some_and(|w0| b0.consistent(w0))
+        };
+        let admissible = |w: usize| (0..b.cs.len()).any(|c| b.ev(w, c).is_some_and(|e| e.reach && e.admissible()));
+        let forced = |constraint: &str, shown: &str| -> bool {
+            (0..b.ws.len()).all(|w| !(completes(w) && admissible(w)) || occurs(&b, w, constraint, shown) == Some(true))
+        };
+        let ok = (0..b.ws.len()).any(|w| {
+            if !world.iter().all(|(c, sh, _)| occurs(&b, w, c, sh) == Some(true)) {
+                return false;
+            }
+            let theirs: Vec<bool> = world.iter().map(|(c, sh, _)| canon_has(w, c, sh)).collect();
+            theirs.iter().zip(&world).all(|(t, (c, sh, _))| !t || forced(c, sh)) || (!expectation && theirs.iter().all(|t| *t))
+        });
+        run.check(12, ok, || {
+            let names: Vec<&str> = world.iter().map(|x| x.1.as_str()).collect();
+            format!("{what}: in {cont}, no witness under which {names:?} all hold and canon has all or none of them")
+        });
     }
 }
 
@@ -1776,7 +1880,45 @@ fn run_world(world: &World, dir: &Path) -> Run {
     let before = Parsed::of(&bodies);
     // The candidate.
     let x = write("cand.lore", header("Candidate", head) + &world.cand.join("\n") + "\n");
-    let o = gate(&["submit", wd, &x, "--as", "owner", "--json"]);
+    let stored = state(wd)["witness"].clone();
+    // Property 13: with one thread and with eight, the same output of `check`, and of `submit` into a copy of the store,
+    // and the same files stored.
+    let one = dir.join("one");
+    let _ = std::fs::remove_dir_all(&one);
+    copy_dir(&w, &one);
+    let c1 = gate(&["check", wd, &x, "--as", "owner", "--json", "--threads", "1"]);
+    let c8 = gate(&["check", wd, &x, "--as", "owner", "--json", "--threads", "8"]);
+    run.check(13, (c1.code, &c1.stdout) == (c8.code, &c8.stdout), || {
+        format!("check: --threads 1 and 8 differ:\n{}\n{}", c1.stdout, c8.stdout)
+    });
+    let s1 = gate(&["submit", one.to_str().unwrap(), &x, "--as", "owner", "--json", "--threads", "1"]);
+    let o = gate(&["submit", wd, &x, "--as", "owner", "--json", "--threads", "8"]);
+    let same_files = |a: &Path, b: &Path| -> Vec<String> {
+        let mut diff = vec![];
+        let mut todo = vec![std::path::PathBuf::new()];
+        while let Some(rel) = todo.pop() {
+            let (pa, pb) = (a.join(&rel), b.join(&rel));
+            let names = |p: &Path| -> BTreeSet<String> {
+                std::fs::read_dir(p).into_iter().flatten().flatten().map(|e| e.file_name().to_string_lossy().into_owned()).collect()
+            };
+            let (na, nb) = (names(&pa), names(&pb));
+            for n in na.union(&nb).filter(|n| *n != ".lock") {
+                let (fa, fb) = (pa.join(n), pb.join(n));
+                if fa.is_dir() && fb.is_dir() {
+                    todo.push(rel.join(n));
+                } else if std::fs::read(&fa).ok() != std::fs::read(&fb).ok() {
+                    diff.push(rel.join(n).display().to_string());
+                }
+            }
+        }
+        diff
+    };
+    let normal = |t: &str, d: &str| t.replace(d, "WORLD");
+    let differ = same_files(&w, &one);
+    run.check(13, (s1.code, normal(&s1.stdout, one.to_str().unwrap())) == (o.code, normal(&o.stdout, wd)) && differ.is_empty(), || {
+        format!("submit: --threads 1 and 8 differ (files {differ:?}):\n{}\n{}", s1.stdout, o.stdout)
+    });
+    let _ = std::fs::remove_dir_all(&one);
     let mut all = bodies.clone();
     all.push(&world.cand);
     let after = Parsed::of(&all);
@@ -1784,6 +1926,10 @@ fn run_world(world: &World, dir: &Path) -> Run {
         let dec = s(&v["decision"]);
         let by_after = |c: &str| views.get(&after.view_text(c));
         violations(&mut run, &by_after, &v["violations"], dec == "rejected", "candidate");
+        if dec == "rejected" {
+            let by_before = |c: &str| views.get(&before.view_text(c));
+            coherent(&mut run, &by_after, &by_before, &v["violations"], &stored, "candidate");
+        }
         if dec == "accepted" {
             accepted(&mut run, &after, &views, wd, &extra, "candidate");
             // Narrowing: before and after are the brute-force feasible sets of the two states.

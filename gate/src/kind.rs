@@ -51,7 +51,14 @@ fn addend(t: &Term) -> Sum {
 
 /// Builds the kind view of a view's statements.
 pub fn kinds(view: &View) -> Result<Kinds, Error> {
-    let stmts = view.statements();
+    kinds_where(view, &|_| true)
+}
+
+/// Builds the kind view of a view's statements for which `keep` holds (the view without its expectations, say), so that
+/// the view without them need not be built first.
+pub fn kinds_where(view: &View, keep: &dyn Fn(&Stmt) -> bool) -> Result<Kinds, Error> {
+    let stmts: Vec<&Located> = view.statements().iter().filter(|l| keep(&l.stmt)).collect();
+    let stmts = stmts.as_slice();
     let names: BTreeSet<&str> = stmts
         .iter()
         .filter_map(|l| match &l.stmt {
@@ -66,7 +73,7 @@ pub fn kinds(view: &View) -> Result<Kinds, Error> {
     let derived: BTreeSet<&str> =
         stmts.iter().filter_map(|l| if let Stmt::Rule(h, _) = &l.stmt { Some(h.pred.as_str()) } else { None }).collect();
     let mut closures: BTreeMap<&str, Vec<&Atom>> = BTreeMap::new();
-    for l in stmts {
+    for l in stmts.iter() {
         if let Stmt::Closed(a) = &l.stmt {
             closures.entry(a.pred.as_str()).or_default().push(a);
         }
@@ -111,7 +118,7 @@ pub fn kinds(view: &View) -> Result<Kinds, Error> {
     };
     let mut kept: Vec<Located> = vec![];
     let mut extra: Vec<Located> = vec![];
-    for l in stmts {
+    for &l in stmts {
         let at = |pos: &Pos| Located { stmt: Stmt::Sort(String::new()), at: pos.clone() };
         match &l.stmt {
             Stmt::Pred(p, cols, _) if derived.contains(p.as_str()) => {

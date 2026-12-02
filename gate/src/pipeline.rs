@@ -496,8 +496,7 @@ pub(crate) fn search_cont<'v>(
     start: &BTreeMap<String, String>,
     recorded: Option<&BTreeMap<String, String>>,
 ) -> Result<Searched<'v>, String> {
-    let own = format!("expect_{me}_");
-    let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
+    let hard = hard_of(me);
     let soft = |v: &Violation| !hard(v);
     let kerr = |e: Error| view_message(canon, &ev.built, &ev.view, &e, me);
     let (witness, cycle, u, definite) = match recorded {
@@ -513,7 +512,7 @@ pub(crate) fn search_cont<'v>(
             (f.witness, f.cycle, u, f.definite)
         }
     };
-    let found = cycle.is_none() && !u.violations.iter().any(hard);
+    let found = cycle.is_none() && !u.violations.iter().any(&hard);
     Ok(Searched { witness, found, definite, cycle, u })
 }
 
@@ -542,8 +541,9 @@ fn search_all<'v>(canon: &Canon, evals: &'v [ContEval], me: u32, c: &Contributio
         let mut s = search_cont(canon, ev, me, &start, None).map_err(|m| format!("in {}: {m}", ev.name))?;
         // When nothing is found from the stored witness, the search is made again from nothing (spec 5.6 adds a start;
         // the kernel's check of what is found is what counts). Then what a rejection reports does not depend on the
-        // stored witness, and a proposal found adoptable from nothing (`statuses::proposal_status`) is accepted.
-        if !s.found && s.cycle.is_none() {
+        // stored witness, and a proposal found adoptable from nothing (`statuses::proposal_status`) is accepted. A
+        // negative cycle is the view's whatever the start, but the values checked beside it are then not the stored ones.
+        if !s.found {
             let mut fresh = crate::search::canonical(&ev.view, false).unwrap_or_default();
             fresh.extend(c.witness_for(&ev.name));
             s = search_cont(canon, ev, me, &fresh, None).map_err(|m| format!("in {}: {m}", ev.name))?;
@@ -551,6 +551,15 @@ fn search_all<'v>(canon: &Canon, evals: &'v [ContEval], me: u32, c: &Contributio
         out.push(s);
     }
     Ok(out)
+}
+
+/// The violations diagnosed in one continuity, and the reachable combinations out of all when they were counted.
+pub(crate) type Diagnosed = (Vec<VDiag>, Option<(u64, u64)>);
+
+/// The violations that reject a contribution of entry `me`: world violations, and failed expectations of its own.
+fn hard_of(me: u32) -> impl Fn(&Violation) -> bool {
+    let own = format!("expect_{me}_");
+    move |v| is_world(v) || v.constraint.starts_with(&own)
 }
 
 /// Every violation that counts (`hard`) in one continuity, diagnosed (spec 13.5). In a view with choices and at most
@@ -566,7 +575,7 @@ pub(crate) fn violations_of(
     cert: &Certifier,
     me: u32,
     hard: &dyn Fn(&Violation) -> bool,
-) -> (Vec<VDiag>, Option<(u64, u64)>) {
+) -> Diagnosed {
     let view = &ev.view;
     let diagnose = |m: &Model, v: &Violation| report::diagnose(canon, &ev.name, &ev.built, m, cert, v, me);
     let mut out: Vec<VDiag> = s.u.violations.iter().filter(|v| hard(v)).map(|v| diagnose(&s.u.model, v)).collect();
@@ -688,7 +697,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let mut out = rejected(world.canon.head());
     let Some(mut ap) = just::timed("apply", || apply(world, &input, &mut out)) else { return out };
     let Some((evals, ended)) = just::timed("views", || revise(&mut ap, &input, &mut out)) else { return out };
-    let Some(ck) = just::timed("final check", || final_check(&ap, &evals, ended, &input, &mut out)) else { return out };
+    let Some(ck) = just::timed("final check", || final_check(world, &ap, &evals, ended, &input, &mut out)) else { return out };
     let Some(st) = just::timed("statuses", || crate::statuses::derive(world, &mut ap, &ck, &input, &mut out)) else { return out };
     just::timed("decide", || decide(world, ap, ck, st, &input, out))
 }
@@ -961,6 +970,7 @@ impl<'v> Checked<'v> {
 /// one a search finds; whichever it is, the kernel's check of it here is what counts. Every violation is reported, in
 /// every continuity (spec 13.5), and any rejects the contribution.
 fn final_check<'v>(
+    world: &World,
     ap: &Applied,
     evals: &'v [ContEval],
     ended: Option<Vec<Ended>>,
@@ -968,8 +978,7 @@ fn final_check<'v>(
     out: &mut Outcome,
 ) -> Option<Checked<'v>> {
     let (cand, me) = (&ap.cand, ap.me);
-    let own = format!("expect_{me}_");
-    let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
+    let hard = hard_of(me);
     let given: Option<Vec<Ended>> = match (&input.replay, ended) {
         (Some(r), _) => {
             let mut ws = vec![];
@@ -994,7 +1003,7 @@ fn final_check<'v>(
             just::par_map(&pairs, |(ev, (witness, cycle))| {
                 let u = just::check_hard(&ev.view, witness, &hard)
                     .map_err(|e| format!("in {}: {}", ev.name, view_message(cand, &ev.built, &ev.view, &e, me)))?;
-                let found = cycle.is_none() && !u.violations.iter().any(hard);
+                let found = cycle.is_none() && !u.violations.iter().any(&hard);
                 Ok(Searched { witness: witness.clone(), found, definite: false, cycle: cycle.clone(), u })
             })
             .into_iter()
@@ -1010,7 +1019,11 @@ fn final_check<'v>(
     };
     let certs: Vec<Certifier> = evals.iter().map(|e| Certifier::new(&e.view)).collect();
     for ((ev, s), cert) in evals.iter().zip(&searched).zip(&certs) {
-        let (diags, counts) = violations_of(cand, ev, s, cert, me, &hard);
+        let (diags, counts) = if input.replay.is_none() && !s.found {
+            failed_search(world, ap, ev, s, cert, input, out)
+        } else {
+            violations_of(cand, ev, s, cert, me, &hard)
+        };
         let world_v = diags.iter().any(|d| d.expectation.is_none());
         for mut d in diags {
             if let Some(e) = cand.expects.iter().find(|e| e.name() == d.constraint).filter(|e| !e.item.neg) {
@@ -1043,7 +1056,7 @@ fn final_check<'v>(
                     if ap.kept.len() == 1 { "it" } else { "them" }
                 )
             });
-        } else if !s.found && s.cycle.is_none() && out.violations.iter().any(|d| d.unresolved) {
+        } else if !s.found && s.cycle.is_none() && !out.violations.iter().any(|d| d.continuity == ev.name && !d.unresolved) {
             out.notes.push(format!(
                 "in {}: no witness found within {} kernel checks (--search-budget); a violation marked unresolved is checked: unresolved, not a proof of inconsistency",
                 ev.name,
@@ -1059,6 +1072,107 @@ fn final_check<'v>(
         return None;
     }
     Some(Checked { evals, searched, certs })
+}
+
+/// What a rejection reports of a continuity in which no witness was found (spec 5.6, 13.1, 13.5): the violations of the
+/// candidate view under one coherent witness that is the same whichever witness is stored, never one that only the
+/// search's own wandering produced.
+///
+/// - The witness is a completion of canon, found from nothing in the view without this contribution, extended with the
+///   values the contribution proposes and, for its other unknowns, values a search chooses: the stored witness extended,
+///   without the stored values, whose use would let a report reveal them (spec 13.1). Canon has no violation under it, so
+///   every violation reported is the contribution's doing, whether or not it hangs on the witness.
+/// - When no such completion is found within the budget or it cannot be extended, or there is no canon (the genesis), the report is about the
+///   witness the search from nothing ended on, less the violations that the view without this contribution also has
+///   under it: those are canon's own, under values the search tried, and canon has a witness without them. When nothing
+///   else is violated, what blocks the contribution is canon's under those values, and all of them are reported.
+fn failed_search(
+    world: &World,
+    ap: &Applied,
+    ev: &ContEval,
+    s: &Searched,
+    cert: &Certifier,
+    input: &Input,
+    out: &mut Outcome,
+) -> Diagnosed {
+    let hard = hard_of(ap.me);
+    let reported = violations_of(&ap.cand, ev, s, cert, ap.me, &hard);
+    let Some(base) = ap.bases.get(&ev.name) else { return reported };
+    if let Some(r) = under_canon(world, ap, ev, base, cert, input) {
+        return r;
+    }
+    let Some(theirs) = canon_has(world, base, &s.witness) else { return reported };
+    let (canon, mine): (Vec<VDiag>, Vec<VDiag>) = reported.0.into_iter().partition(|d| theirs.contains(&d.atom));
+    if mine.is_empty() {
+        return (canon, reported.1);
+    }
+    if !canon.is_empty() {
+        out.notes.push(format!(
+            "in {}: violations that canon without this contribution also has under the same values are not listed: they are canon's own under values the search tried, and canon's stored witness satisfies them",
+            ev.name
+        ));
+    }
+    (mine, reported.1)
+}
+
+/// The violations of the candidate view `ev` under a completion of canon found from nothing, extended with the values
+/// the contribution proposes (see `failed_search`): those values are fixed, and a search chooses only the other unknowns
+/// the contribution declares, so that no violation is of a value nobody gave. A violation that no witness removes would
+/// stop that search, so it is set aside and the search made again for the rest. `None` when no completion of canon was
+/// found, when it cannot be extended (the contribution's `before` facts contradict its values), or when nothing is
+/// violated.
+fn under_canon(world: &World, ap: &Applied, ev: &ContEval, base: &str, cert: &Certifier, input: &Input) -> Option<Diagnosed> {
+    let hard = hard_of(ap.me);
+    let (_, mut fixed, found) = crate::hypo::fresh(&world.canon, base)?;
+    if !found {
+        return None;
+    }
+    fixed.extend(input.contrib.witness_for(&ev.name));
+    let none = |_: &Violation| false;
+    let mut known: BTreeSet<String> = BTreeSet::new();
+    // Each round sets aside at least one violation more, so few rounds are made; the rounds are bounded all the same.
+    for _ in 0..8 {
+        let left = |v: &Violation| hard(v) && !known.contains(&v.atom);
+        let f = Search { view: &ev.view, start: &fixed, fixed: &fixed, hard: &left, soft: &none, budget: settings::search_budget() }
+            .run()
+            .ok()?;
+        let u = f.universal?;
+        let mut flags = just::justifier(&u.model);
+        let sure: Vec<String> = u
+            .violations
+            .iter()
+            .filter(|v| left(v) && flags.flags(v.pred, v.row).is_ok_and(|x| !x.witness_dependent))
+            .map(|v| v.atom.clone())
+            .collect();
+        // With choices, the check reports violations by constraint across the combinations, so none is set aside.
+        if sure.is_empty() || f.found || !ev.view.choices().is_empty() {
+            if !u.violations.iter().any(&hard) {
+                return None;
+            }
+            let s = Searched { witness: f.witness, found: false, definite: f.definite, cycle: f.cycle, u };
+            return Some(violations_of(&ap.cand, ev, &s, cert, ap.me, &hard));
+        }
+        known.extend(sure);
+    }
+    None
+}
+
+/// The world violations (atoms) that continuity `cont` of `world` has under `w`, under some reachable choice
+/// combination; `None` when that cannot be told (`w` does not cover its unknowns, too many combinations, an error).
+fn canon_has(world: &World, cont: &str, w: &BTreeMap<String, String>) -> Option<BTreeSet<String>> {
+    let (_, view, _) = open_view(world, cont, false).ok()?;
+    if just::combinations(&view) > just::exact() {
+        return None;
+    }
+    let mut atoms = BTreeSet::new();
+    just::each(&view, w, &mut |_, m, reachable| {
+        if reachable {
+            atoms.extend(just::violations(&m).into_iter().filter(is_world).map(|v| v.atom));
+        }
+        Ok(())
+    })
+    .ok()?;
+    Some(atoms)
 }
 
 /// Stage 5: the class with what the derived statuses showed (spec 7.2: one's own supersession is class A when nothing

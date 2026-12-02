@@ -396,6 +396,7 @@ impl Built {
                 first.entry(e.clone()).or_insert(k);
             }
         }
+        crate::just::settings::size(self.stmts.len());
         let v = View::new(std::mem::take(&mut self.stmts))?;
         for class in loreproof_explain::text::aliases(&v) {
             self.aka.insert(class[0].to_string(), class[1..].iter().map(|s| s.to_string()).collect());

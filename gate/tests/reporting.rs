@@ -456,3 +456,157 @@ fn the_smaller_things_found_writing_recipes() {
     let o = run(&["check", &w, &f]);
     assert!(o.has("born") && o.has("ann") && o.has("bob") && o.has("place"), "{}", o.stdout);
 }
+
+/// A rejection reports the candidate state's violations under one coherent witness and never blames canon for a
+/// violation it does not have (the benchmark's rejection, eval/bench/RESULTS.md section 1): three unknowns whose lowest
+/// values violate a constraint that the stored witness repairs, in two continuities, and a contribution whose own
+/// contradiction does not depend on the witness. Exactly the contribution's violations are listed, in text and JSON,
+/// whatever the number of threads, one of them witness-dependent (it holds under every completion of canon, but not
+/// under the unknowns' lowest values); and when the search runs out instead, canon's own violations under the values
+/// it tried are not listed either.
+#[test]
+fn a_rejection_lists_only_violations_of_the_candidate_state() {
+    let w = world(
+        "rep_reject_own",
+        "@in trunk\nsort person.\npred born(person, time).\npred parent(person, person).\npred reign(person, time, time).\npred pair(person, person).\nentity ada : person.\nentity bel : person.\nentity cal : person.\nentity dov : person.\nborn(ada, 10).\nunknown ?b1 : time in [0, 100].\nunknown ?b2 : time in [0, 100].\nunknown ?b3 : time in [0, 100].\nborn(bel, ?b1).\nborn(cal, ?b2).\nborn(dov, ?b3).\nparent(ada, bel).\nparent(ada, cal).\nparent(ada, dov).\nconstraint parent_too_young(P, C) :- parent(P, C), born(P, TP), born(C, TC), TC < TP + 15.\nconstraint overlap(A, B) :- reign(A, S1, E1), reign(B, S2, E2), A != B, S1 <= E2, S2 <= E1.\nconstraint selfpair(X) :- pair(X, X).\nconstraint early(P) :- reign(P, S, E), born(P, T), S < T + 15.\n@continuity b1 from trunk\n",
+    );
+    // The stored witness repairs the three unknowns: their lowest values violate parent_too_young.
+    let st: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(Path::new(&w).join("state.json")).unwrap()).unwrap();
+    for c in ["trunk", "b1"] {
+        for u in ["?b1", "?b2", "?b3"] {
+            let v: i64 = st["witness"][c][u].as_str().unwrap().parse().unwrap();
+            assert!(v >= 25, "{c} {u} = {v}");
+        }
+    }
+    let dir = Path::new(&w).parent().unwrap().to_path_buf();
+    let bad = file(&dir, "bad", "agent:ann", "@in trunk\nreign(ada, 40, 50).\nreign(bel, 45, 60).\nreign(cal, 35, 38).\n");
+    let mut outs = vec![];
+    for threads in ["1", "8"] {
+        for cmd in ["check", "submit"] {
+            let t = run(&[cmd, &w, &bad, "--as", "agent:ann", "--threads", threads]);
+            let j = run(&[cmd, &w, &bad, "--as", "agent:ann", "--threads", threads, "--json"]);
+            assert_eq!((t.code, j.code), (1, 1), "{}{}", t.stdout, t.stderr);
+            let listed: Vec<(String, bool)> = j.json()["violations"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|d| {
+                    let at = format!("{} in {}", d["violation"].as_str().unwrap(), d["continuity"].as_str().unwrap());
+                    (at, d["witness_dependent"] == true)
+                })
+                .collect();
+            let want: Vec<(String, bool)> = ["trunk", "b1"]
+                .iter()
+                .flat_map(|c| {
+                    [("early(cal)", true), ("overlap(ada,bel)", false), ("overlap(bel,ada)", false)]
+                        .map(|(v, wd)| (format!("{v} in {c}"), wd))
+                })
+                .collect();
+            assert_eq!(listed, want, "{}", j.stdout);
+            assert!(!j.has("parent_too_young") && !t.has("parent_too_young"), "{}{}", t.stdout, j.stdout);
+            outs.push((t.stdout, j.stdout));
+        }
+    }
+    // The same reports whatever the number of threads, and nothing was stored.
+    assert_eq!(outs[0], outs[2]);
+    assert_eq!(outs[1], outs[3]);
+    let after: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(Path::new(&w).join("state.json")).unwrap()).unwrap();
+    assert_eq!(after["witness"], st["witness"]);
+    // A search that runs out (one kernel check) on a contribution with no witness-free violation: the values tried
+    // violate parent_too_young as well, which canon without the contribution also has under them; only the
+    // contribution's own violation is listed, and the rejection says that canon's are left out.
+    let tri = file(
+        &dir,
+        "tri",
+        "agent:ann",
+        "@in trunk\nunknown ?x : person in {bel, cal}.\nunknown ?y : person in {bel, cal}.\nunknown ?z : person in {bel, cal}.\npair(?x, ?y).\npair(?y, ?z).\npair(?x, ?z).\n",
+    );
+    let j = run(&["check", &w, &tri, "--as", "agent:ann", "--search-budget", "1", "--json"]);
+    assert_eq!(j.code, 1, "{}", j.stdout);
+    let v = j.json();
+    let vs = v["violations"].as_array().unwrap();
+    assert!(!vs.is_empty() && vs.iter().all(|d| d["constraint"] == "selfpair" && d["unresolved"] == true), "{}", j.stdout);
+    assert!(!j.has("parent_too_young"), "{}", j.stdout);
+    assert!(j.has("canon's own under values the search tried"), "{}", j.stdout);
+    assert!(j.has("no witness found within 1 kernel checks"), "{}", j.stdout);
+    // With the default budget a completion of canon is found, and the report is about that: the same violation.
+    let j = run(&["check", &w, &tri, "--as", "agent:ann", "--json"]);
+    let vs = j.json()["violations"].as_array().unwrap().clone();
+    assert!(!vs.is_empty() && vs.iter().all(|d| d["constraint"] == "selfpair"), "{}", j.stdout);
+    assert!(!j.has("parent_too_young") && !j.has("canon's own under values"), "{}", j.stdout);
+}
+
+/// Output does not depend on the number of threads (`--threads`): the Ondermere world built and changed with one thread
+/// and with eight stores the same files, every submission's verdict is the same, and every command that reads a world
+/// prints the same with either.
+#[test]
+fn the_same_state_and_output_whatever_the_number_of_threads() {
+    let genesis = common::root().join("worlds/ondermere/genesis.lore");
+    let s = scratch("rep_threads");
+    let steps = [
+        ("tide", "agent:mira", "@in trunk\nentity tide_0 : person.\nborn(tide_0, 300).\nentity ev_tide : event.\nhappened(ev_tide, the_sluice, 330).\nattended(tide_0, ev_tide).\n"),
+        ("early", "agent:mira", "@in trunk\nentity tide_1 : person.\nborn(tide_1, 300).\ndied(tide_1, 290).\nattended(tide_1, ev_charter).\n"),
+        ("rumour", "agent:tobi", "@claims tide_rumour in trunk standing unsettled\nborn(tide_0, 301).\ndied(ysolde_vane, 41).\nattended(corin_vell, ev_charter).\n"),
+        ("branch", "owner", "@continuity river from trunk\n@in river\nentity tide_2 : person.\nborn(tide_2, 310).\n@proposed river\ndied(tide_2, 380).\n"),
+        ("rule", "agent:ann", "@in trunk\nconstraint late_tide(P) :- born(P, T), T > 400.\n"),
+    ];
+    let mut outs: Vec<Vec<String>> = vec![];
+    let mut worlds = vec![];
+    for t in ["1", "8"] {
+        let w = s.join(format!("w{t}"));
+        let ws = w.to_str().unwrap().to_string();
+        let mut out = vec![];
+        let o = run(&["init", &ws, genesis.to_str().unwrap(), "--threads", t, "--json"]);
+        assert_eq!(o.code, 0, "{}", o.stdout);
+        out.push(normalize(&o.stdout, &ws));
+        for (k, (name, who, body)) in steps.iter().enumerate() {
+            let f = s.join(format!("{name}.lore"));
+            std::fs::write(&f, format!("@contribution\ntitle: {name}\nauthor: {who}\nbase: {}\nsummary: s\n\n{body}", k + 1)).unwrap();
+            for cmd in ["check", "submit"] {
+                let o = run(&[cmd, &ws, f.to_str().unwrap(), "--as", who, "--threads", t, "--json"]);
+                out.push(format!("{cmd} {name}: exit {}\n{}", o.code, normalize(&o.stdout, &ws)));
+            }
+        }
+        outs.push(out);
+        worlds.push(ws);
+    }
+    for (a, b) in outs[0].iter().zip(&outs[1]) {
+        assert_eq!(a, b, "a submission's output differs between --threads 1 and --threads 8");
+    }
+    // The same files, byte for byte (the lock aside).
+    fn files(d: &Path, rel: &Path, out: &mut std::collections::BTreeMap<String, Vec<u8>>) {
+        for e in std::fs::read_dir(d.join(rel)).unwrap().flatten() {
+            let r = rel.join(e.file_name());
+            if e.path().is_dir() {
+                files(d, &r, out);
+            } else if e.file_name() != ".lock" {
+                out.insert(r.display().to_string(), std::fs::read(e.path()).unwrap());
+            }
+        }
+    }
+    let (mut a, mut b) = (Default::default(), Default::default());
+    files(Path::new(&worlds[0]), Path::new(""), &mut a);
+    files(Path::new(&worlds[1]), Path::new(""), &mut b);
+    assert_eq!(a.keys().collect::<Vec<_>>(), b.keys().collect::<Vec<_>>());
+    for (k, v) in &a {
+        assert!(v == &b[k], "{k} differs between --threads 1 and --threads 8");
+    }
+    // Every reading command and option, with one thread and with eight.
+    let cmds = commands(
+        &["ysolde_vane", "tide_0", "corin_vell"],
+        &["died(ysolde_vane, 41)", "ancestor(ysolde_vane, wren_vane)", "attended(corin_vell, ev_charter)"],
+        &["ancestor(ysolde_vane, D)", "died(P, T)", "knew(P, S, T)"],
+        &["tide_rumour", "testimony_of_vey"],
+    );
+    let w = &worlds[0];
+    let mut bad = vec![];
+    for cmd in &cmds {
+        let args: Vec<&str> = cmd.iter().map(|x| if x == "W" { w.as_str() } else { x.as_str() }).collect();
+        let one = run(&[args.as_slice(), &["--threads", "1"]].concat());
+        let eight = run(&[args.as_slice(), &["--threads", "8"]].concat());
+        if (one.code, &one.stdout, &one.stderr) != (eight.code, &eight.stdout, &eight.stderr) {
+            bad.push(cmd.join(" "));
+        }
+    }
+    assert!(bad.is_empty(), "outputs that differ between --threads 1 and --threads 8: {bad:?}");
+}

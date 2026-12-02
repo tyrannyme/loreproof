@@ -17,6 +17,32 @@ pub mod settings {
     static SEARCH: AtomicU64 = AtomicU64::new(64);
     static LOCK_WAIT: AtomicU64 = AtomicU64::new(120);
     static SMALL: AtomicU64 = AtomicU64::new(0);
+    static THREADS: AtomicU64 = AtomicU64::new(0);
+    static SIZE: AtomicU64 = AtomicU64::new(0);
+    /// Statements in all the views a worker thread may hold at once that the default allows: the default number of
+    /// threads is this divided by the statements of the largest view (`size`), so that a large world is not held many
+    /// times over.
+    pub const STATEMENTS_PER_THREADS: u64 = 200_000;
+    /// Threads for independent checks (`--threads N`): the number given, or by default the cores this process may use,
+    /// at most eight, and at most one per `STATEMENTS_PER_THREADS` statements of the largest view loaded so far, at
+    /// least one. Every result is the same whatever the number.
+    pub fn threads() -> usize {
+        match THREADS.load(Ordering::Relaxed) {
+            0 => {
+                let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8) as u64;
+                let by_size = STATEMENTS_PER_THREADS / SIZE.load(Ordering::Relaxed).max(1);
+                cores.min(by_size).max(1) as usize
+            }
+            n => n as usize,
+        }
+    }
+    pub fn set_threads(n: Option<u64>) {
+        THREADS.store(n.unwrap_or(0), Ordering::Relaxed);
+    }
+    /// Records the statements of a view loaded (see `threads`).
+    pub fn size(statements: usize) {
+        SIZE.fetch_max(statements as u64, Ordering::Relaxed);
+    }
     /// Whether the limits above which the gate falls back (`--small-limits`, for tests only) are made tiny, so that the
     /// fallbacks are exercised on small worlds.
     pub fn small() -> bool {
@@ -107,13 +133,12 @@ pub fn timed<T>(name: &'static str, f: impl FnOnce() -> T) -> T {
 static WORKERS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// `f` applied to every item, the results in the items' order: independent work (each item's result depends on that item
-/// alone) spread over the machine's cores. Calls may nest; the process never runs more extra threads at once than it has
-/// cores (eight at most), so an inner call that finds none free runs in the calling thread. The results are those of a
-/// serial map.
+/// alone) spread over `settings::threads()` threads. Calls may nest; the process never runs more threads at once than
+/// that, so an inner call that finds none free runs in the calling thread. The results are those of a serial map.
 pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
     use std::sync::atomic::Ordering::SeqCst;
-    // At most eight threads in all, whatever the machine: each may hold a kernel model, and a command's memory is bounded.
-    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    // Each thread may hold a kernel view and model: the number is bounded, and smaller for a large world.
+    let cores = settings::threads();
     let mut extra = 0;
     while extra + 1 < items.len() {
         let busy = WORKERS.load(SeqCst);

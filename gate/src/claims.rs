@@ -168,8 +168,18 @@ pub fn with_view<T>(view: &View, sets: &[&ClaimSet], f: &mut dyn FnMut(&Every) -
     let read: Vec<&str> = preds.iter().map(String::as_str).collect();
     let b = just::timed("claim bounds", || Bounds::build(&v, &|_| false, &|p| preds.contains(p), &read, &|row| any || rows.contains(row)))?;
     let r = just::timed("claim bounds", || b.read(&read))?;
-    let cert = Certifier::new(&v);
-    let e = Every::new(&v, &cert, &b, &r);
+    // The constraints added only put the atoms' values among the bounds' points. Without choices they change no model
+    // and no certificate (a constraint derives no atom), so the view itself serves from here and the copy is dropped;
+    // with choices the copy stays, since which combination a check reports first depends on what is violated.
+    let v = if view.choices().is_empty() {
+        drop(v);
+        None
+    } else {
+        Some(v)
+    };
+    let v = v.as_ref().unwrap_or(view);
+    let cert = Certifier::new(v);
+    let e = Every::new(v, &cert, &b, &r);
     Ok(f(&e))
 }
 
