@@ -470,7 +470,11 @@ fn decode(bytes: &[u8]) -> Result<&str, Malformed> {
             continue;
         }
         let nul = if c == '\0' { " (a file saved as UTF-16 is full of them; contributions are UTF-8)" } else { "" };
-        return bad(line(i), format!("control character U+{:04X}{nul}: only newline and tab may appear in a contribution", c as u32));
+        let kind = if c.is_control() { "control" } else { "invisible" };
+        return bad(
+            line(i),
+            format!("{kind} character U+{:04X}{nul}: of these, only newline and tab may appear in a contribution", c as u32),
+        );
     }
     Ok(text)
 }
@@ -501,28 +505,23 @@ fn attach_messages(first: usize, body: &[&str], stmts: &mut [Src]) -> Result<(),
     }
 }
 
-/// Checks an artifact path (spec 3.4): relative, inside `artifacts/`, and naming the same file on every platform, so the
-/// rules are the strictest platform's on all of them.
+/// Checks an artifact path (spec 3.4): relative, inside `artifacts/`, and of a small portable alphabet, so that it names
+/// the same file on every platform and is never a file that a program reads as its own (`.gitattributes`, `.git/config`).
 fn artifact_path(line: usize, path: &str) -> Result<(), Malformed> {
     let device = |p: &str| {
-        let stem = p.split('.').next().unwrap_or(p).trim_end().to_uppercase();
-        let numbered = |n: &str| {
-            stem.strip_prefix(n)
-                .is_some_and(|d| matches!(d, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "\u{b9}" | "\u{b2}" | "\u{b3}"))
-        };
-        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
+        let stem = p.split('.').next().unwrap_or(p).to_ascii_uppercase();
+        let numbered = |n: &str| stem.strip_prefix(n).is_some_and(|d| matches!(d.as_bytes(), [b'1'..=b'9']));
+        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL") || numbered("COM") || numbered("LPT")
     };
     let why = if path.starts_with('/') {
         Some("is absolute")
-    } else if path.contains('\\') {
-        Some("contains a backslash")
-    } else if path.contains([':', '*', '?', '"', '<', '>', '|']) || path.chars().any(crate::text::control) {
-        Some("contains a character that file names on some platforms may not (: * ? \" < > | or a control character)")
+    } else if !path.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c)) {
+        Some("contains a character other than ASCII letters, digits, - _ . and /")
     } else {
         path.split('/').find_map(|p| match p {
             "" => Some("has an empty component"),
             "." | ".." => Some("has a . or .. component"),
-            p if p.ends_with(['.', ' ']) => Some("has a component that ends in a dot or a space"),
+            p if p.starts_with('.') || p.ends_with('.') => Some("has a component that begins or ends with a dot"),
             p if device(p) => Some("has a component that is a device name on Windows"),
             _ => None,
         })
@@ -531,7 +530,7 @@ fn artifact_path(line: usize, path: &str) -> Result<(), Malformed> {
         Some(w) => bad(
             line,
             format!(
-                "artifact path {} {w}: artifact paths are relative, stay inside artifacts/, use / and name the same file on every platform",
+                "artifact path {} {w}: artifact paths are relative, stay inside artifacts/, and name the same file on every platform",
                 crate::text::quoted(path)
             ),
         ),

@@ -116,8 +116,17 @@ fn control_characters_are_rejected_wherever_text_is_kept() {
         let f = raw(&s, &format!("{n}.lore"), text.as_bytes());
         let o = lp(&["check", &w, &f]);
         assert_eq!(o.code, 2, "{n}: {}{}", o.stdout, o.stderr);
-        assert!(o.has("control character"), "{n}: {}", o.stderr);
+        assert!(o.has("control character") || (n == "bidi" && o.has("invisible character")), "{n}: {}", o.stderr);
     }
+    // Format characters show as nothing, or reorder the text around them.
+    for c in "\u{ad}\u{61c}\u{180e}\u{200b}\u{200c}\u{200d}\u{200e}\u{200f}\u{202a}\u{202e}\u{2060}\u{2064}\u{2066}\u{206f}\u{feff}\u{fff9}\u{fffb}\u{e0000}\u{e0041}\u{e007f}".chars() {
+        let f = raw(&s, "format.lore", format!("@contribution\ntitle: a{c}b\nauthor: agent:m\nbase: 1\n").as_bytes());
+        let o = lp(&["check", &w, &f]);
+        assert_eq!(o.code, 2, "{c:?}: {}", o.stdout);
+        assert!(o.has("invisible character"), "{c:?}: {}", o.stderr);
+    }
+    let f = raw(&s, "bom.lore", format!("\u{feff}{head}@in trunk\nentity bo : person.\n").as_bytes());
+    assert_eq!(lp(&["check", &w, &f]).code, 0);
     // Tabs and Windows line ends are allowed.
     let f = raw(&s, "ok.lore", format!("{head}\t\n@in trunk\n\tentity bo : person.\n").replace('\n', "\r\n").as_bytes());
     assert_eq!(lp(&["check", &w, &f]).code, 0);
@@ -125,6 +134,7 @@ fn control_characters_are_rejected_wherever_text_is_kept() {
     let f = contribution(&s, "held", "agent:m", "@in trunk\npred p(person).\n");
     assert_eq!(lp(&["submit", &w, &f, "--as", "agent:m"]).code, 3);
     assert_eq!(lp(&["review", &w, "p1", "--as", "steward:z", "reject", "--note", "a\u{1b}b"]).code, 2);
+    assert_eq!(lp(&["review", &w, "p1", "--as", "steward:z", "reject", "--note", "a\u{200f}b"]).code, 2);
 }
 
 #[test]

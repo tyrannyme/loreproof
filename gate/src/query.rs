@@ -602,7 +602,9 @@ pub enum Found {
     NotDecided { hangs_on: Vec<String>, choices: Vec<String>, notes: Vec<String> },
     /// Holds in no completion.
     No { why_not: Vec<String>, notes: Vec<String> },
-    /// Names something the view does not have.
+    /// Its predicate is not declared: a name that does not exist (spec 14).
+    Undeclared(String),
+    /// Names something else the view does not have, so that it does not hold.
     Missing(String),
 }
 
@@ -631,7 +633,7 @@ pub fn find(world: &World, cont: &str, atom: &str, prove: bool, limit: usize) ->
     let a = read_names(&built, parse_atom(atom)?);
     let atom = &a.text();
     if let Some(msg) = missing_names(&view, &a, cont) {
-        return Ok(Found::Missing(msg));
+        return Ok(if view.pred(&a.pred).is_none() { Found::Undeclared(msg) } else { Found::Missing(msg) });
     }
     // The atom is written into the view as a constraint, so that its values are among the bounds' points.
     let (built, view) = open_plain(world, cont, &[format!("constraint {FIND}() :- {a}.", a = a.text())])?;

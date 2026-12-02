@@ -5,9 +5,11 @@
 use loreproof_kernel::syntax::{Atom, Lit, Stmt, Term};
 
 /// Whether a character has no place in a contributor's text (spec 3.3): a control character other than newline and tab,
-/// a line or paragraph separator, or one that reorders the text around it.
+/// a line or paragraph separator, or a format character, which shows as nothing or reorders the text around it.
 pub fn control(c: char) -> bool {
-    (c.is_control() && c != '\n' && c != '\t') || matches!(c, '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    (c.is_control() && c != '\n' && c != '\t')
+        || matches!(c, '\u{ad}' | '\u{61c}' | '\u{180e}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{2064}')
+        || matches!(c, '\u{2066}'..='\u{206f}' | '\u{feff}' | '\u{fff9}'..='\u{fffb}' | '\u{e0000}'..='\u{e007f}')
 }
 
 /// Text that a contributor wrote (a title, message, summary or note), as the gate shows it: in double quotes, with

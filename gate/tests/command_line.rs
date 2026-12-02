@@ -60,6 +60,9 @@ fn arguments_that_cannot_be_used_are_usage_errors() {
         &["why-not", &w, "x("],
         &["prove", &w, "x("],
         &["query", &w, "x("],
+        &["explain", &w, "nope(ann)"],
+        &["why-not", &w, "nope(ann)"],
+        &["prove", &w, "nope(ann)"],
         &["explain", &w, "died(ann, 3)", "--in", "nosuch"],
         &["query", &w, "died(P, T)", "--in", "nosuch"],
     ] {
@@ -67,6 +70,9 @@ fn arguments_that_cannot_be_used_are_usage_errors() {
         assert_eq!(o.code, 2, "{a:?}: {}{}", o.stdout, o.stderr);
     }
     assert_eq!(lp(&["brief", &w, "ann", "--at", "-5"]).code, 0);
+    // A declared predicate and an entity that nobody declared: an answer, not an error.
+    assert_eq!(lp(&["why-not", &w, "died(nobody, 3)"]).code, 0);
+    assert_eq!(lp(&["explain", &w, "died(nobody, 3)"]).code, 1);
 }
 
 #[cfg(unix)]

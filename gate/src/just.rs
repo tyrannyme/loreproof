@@ -22,22 +22,32 @@ pub mod settings {
     static SMALL: AtomicU64 = AtomicU64::new(0);
     static THREADS: AtomicU64 = AtomicU64::new(0);
     static SIZE: AtomicU64 = AtomicU64::new(0);
+    static HELD: AtomicU64 = AtomicU64::new(0);
     /// Statements in all the views a worker thread may hold at once that the default allows: the default number of
     /// threads is this divided by the statements of the largest view (`size`), so that a large world is not held many
     /// times over.
     pub const STATEMENTS_PER_THREADS: u64 = 200_000;
     /// Threads for independent checks (`--threads N`): the number given, or by default the cores this process may use,
-    /// at most eight, and at most one per `STATEMENTS_PER_THREADS` statements of the largest view loaded so far, at
-    /// least one. Every result is the same whatever the number.
+    /// at most eight, and at most one per `STATEMENTS_PER_THREADS` statements of the largest view loaded so far; whichever
+    /// it is, no more than leave the models held at once within what one check alone may hold (kernel spec 5.2: the work
+    /// budget divided by 5), by the largest model so far; at least one. Every result is the same whatever the number.
     pub fn threads() -> usize {
-        match THREADS.load(Ordering::Relaxed) {
+        let n = match THREADS.load(Ordering::Relaxed) {
             0 => {
                 let cores = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8) as u64;
-                let by_size = STATEMENTS_PER_THREADS / SIZE.load(Ordering::Relaxed).max(1);
-                cores.min(by_size).max(1) as usize
+                cores.min(STATEMENTS_PER_THREADS / SIZE.load(Ordering::Relaxed).max(1))
             }
-            n => n as usize,
-        }
+            n => n,
+        };
+        n.min(max_work() / 5 / HELD.load(Ordering::Relaxed).max(1)).max(1) as usize
+    }
+    /// Records what a check that made a model holds (see `threads`), estimated from the model's rows and their width as the
+    /// kernel counts them (kernel spec 5.2): with two indexes on each predicate, and once more as facts not yet merged,
+    /// which have one; and the atoms of its violations.
+    pub fn holds(m: &loreproof_kernel::Model, violations: &[loreproof_kernel::Violation]) {
+        let rows = m.view().preds().iter().enumerate().map(|(p, x)| m.count(p) as u64 * (4 * x.cols.len() as u64 + 15)).sum::<u64>();
+        let texts = violations.iter().map(|v| 8 * v.atom.len() as u64).sum::<u64>();
+        HELD.fetch_max(rows + texts, Ordering::Relaxed);
     }
     pub fn set_threads(n: Option<u64>) {
         THREADS.store(n.unwrap_or(0), Ordering::Relaxed);
@@ -206,7 +216,9 @@ fn kernel_check<'v>(view: &'v View, w: &BTreeMap<String, String>, choices: Optio
     let text = witness_text(view, w).ok_or_else(|| Error::new("witness", "the witness does not cover every unknown".into()))?;
     let ch: Option<String> = choices.map(|a| a.iter().map(|(k, v)| format!("{k} = {v}.\n")).collect());
     let ch = ch.as_ref().map(|c| ("choices", c.as_bytes()));
-    loreproof_kernel::check(view, Some(("witness", text.as_bytes())), ch, settings::max_work()).inspect_err(spent)
+    let c = loreproof_kernel::check(view, Some(("witness", text.as_bytes())), ch, settings::max_work()).inspect_err(spent)?;
+    settings::holds(&c.model, &c.violations);
+    Ok(c)
 }
 
 /// A kernel check under a witness given as a value map, for every choice assignment (kernel spec 3.5): the model and
@@ -218,7 +230,7 @@ pub fn check<'v>(view: &'v View, w: &BTreeMap<String, String>) -> Result<(Model<
 /// A kernel check of one choice assignment (the kernel's `--choices`): for explaining, never for consistency. An
 /// assignment that is not reachable has no violations here.
 pub fn check_under<'v>(view: &'v View, w: &BTreeMap<String, String>, a: &Assignment) -> Result<(Model<'v>, Vec<Violation>), Error> {
-    kernel_check(view, w, Some(a)).map(|c| (c.model, c.violations))
+    kernel_check(view, w, (!a.is_empty()).then_some(a)).map(|c| (c.model, c.violations))
 }
 
 /// The violations and the satisfied `unreachable` heads of a model, each sorted by atom: what the kernel's check
@@ -333,12 +345,37 @@ pub struct Universal<'v> {
 }
 
 impl Universal<'_> {
+    /// What it says, without its model and violations: those take memory in proportion to the model, so a command that
+    /// looks at every continuity keeps this of each and makes the model again (`check_under`) where it reports on it.
+    pub fn summary(&self) -> Summary {
+        Summary {
+            under: self.model.choices(),
+            violated: self.violations.iter().map(|v| v.constraint.clone()).collect(),
+            elsewhere: self.elsewhere.clone(),
+            counts: self.counts,
+        }
+    }
+}
+
+/// A `Universal` without its model: the assignment the model was under, and the constraints violated under it.
+pub struct Summary {
+    pub under: Assignment,
+    pub violated: BTreeSet<String>,
+    pub elsewhere: BTreeMap<String, Assignment>,
+    pub counts: Option<(u64, u64)>,
+}
+
+impl Summary {
     /// The assignment under which a constraint is violated, if it is (empty: the reported one, or no choices).
     pub fn fails(&self, constraint: &str) -> Option<Assignment> {
-        if self.violations.iter().any(|v| v.constraint == constraint) {
-            return Some(self.model.choices());
+        if self.violated.contains(constraint) {
+            return Some(self.under.clone());
         }
         self.elsewhere.get(constraint).cloned()
+    }
+    /// The constraints violated under some assignment.
+    pub fn failing(&self) -> BTreeSet<String> {
+        self.violated.iter().chain(self.elsewhere.keys()).cloned().collect()
     }
 }
 
@@ -712,4 +749,27 @@ pub fn resolve(view: &View, a: &loreproof_kernel::syntax::Atom) -> Option<RAtom>
         _ => None,
     });
     Some(RAtom { pred: p, args: args.collect::<Option<_>>()? })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A large model leaves fewer threads, whether their number was given or not (spec 5.6).
+    #[test]
+    fn the_number_of_threads_depends_on_what_the_models_hold() {
+        let text: String = (0..200).map(|i| format!("entity e{i} : person. p(e{i}).\n")).collect();
+        let src = format!("sort person. pred p(person). pred q(person, person).\nq(X, Y) :- p(X), p(Y).\n{text}");
+        let view = loreproof_kernel::load(&[("t".into(), src.into_bytes())]).unwrap();
+        settings::set(Some(10_000_000), None, None);
+        settings::set_threads(Some(8));
+        assert_eq!(settings::threads(), 8);
+        // 40,000 rows of two columns count as 23 each, and 200 of one as 19: two such models, of the 2,000,000 allowed.
+        assert!(check(&view, &BTreeMap::new()).unwrap().1.is_empty());
+        assert_eq!(settings::threads(), 2);
+        settings::set(Some(1_000_000), None, None);
+        assert_eq!(settings::threads(), 1);
+        settings::set(Some(loreproof_kernel::DEFAULT_MAX_WORK), None, None);
+        settings::set_threads(None);
+    }
 }
