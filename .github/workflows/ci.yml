@@ -64,16 +64,20 @@ jobs:
       - run: python oracle/run_cases.py target/release/lpk oracle/tests/cases --explainer target/release/lpx
 
   # The scenario suite against the gate: each sequence on its own fresh world, then replay; the concurrency test runs
-  # with sequence 3, the shortest.
+  # with sequence 3, the shortest. On macOS the three sequences run in one job: hosted macOS runners are scarce, and of
+  # four macOS jobs started together one or two were regularly never given a runner.
   scenarios:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         sequence: ["1", "2", "3"]
+        include:
+          - os: macos-latest
+            sequence: all
     name: scenarios ${{ matrix.sequence }} (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: ${{ matrix.sequence == 'all' && 45 || 20 }}
     permissions:
       contents: read
     steps:
@@ -89,4 +93,4 @@ jobs:
 
       - run: cargo build --release --locked --bin loreproof
 
-      - run: python eval/run_scenarios.py --bin target/release/loreproof --sequence ${{ matrix.sequence }} --concurrency ${{ matrix.sequence == '3' && 'yes' || 'no' }}
+      - run: python eval/run_scenarios.py --bin target/release/loreproof --sequence ${{ matrix.sequence }} --concurrency ${{ (matrix.sequence == '3' || matrix.sequence == 'all') && 'yes' || 'no' }}
