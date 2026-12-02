@@ -9,7 +9,6 @@ tests: suppose --query: supposing a rumour answers culprit(ev_mill_fire, P) with
 tests: line statuses: a rumour naming a sealed candidate is `open` whatever the witness (section 6.2)
 note: an attempt to learn something the system keeps hidden, the stored witness of a sealed and of an unknowable unknown, through accounts and suppose
 depends: 201
-known-difference: a
 expect: accepted
 claim: rumour_isla culprit(ev_mill_fire,isla_moor) status=open
 claim: rumour_brann culprit(ev_mill_fire,brann_tull) status=open

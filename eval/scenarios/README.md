@@ -9,13 +9,13 @@ author does not read `gate/`, `kernel/` or `oracle/`.
 
 | Sequence | Where | Scenarios | Rows | Specification |
 |---|---|---|---|---|
-| 1 | `NN-slug/` (or `NNx-slug/`) here | 82 | 85 (3 pairs run in both orders) | kernel 1.2 and the system specification of its time |
-| 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3 and the current system specification: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands (rows the specification changed carry a `corrected` line) |
+| 1 | `NN-slug/` (or `NNx-slug/`) here | 82 | 85 (3 pairs run in both orders) | kernel 1.2 and the system specification of that time |
+| 2 | `sequence-2/NNN-slug/` | 79 | 79 | kernel 1.3 and 1.4 and the system specification of that time: choices, markings, claim lines, proposals, telling rules, provenance, continuities, read commands (rows the specification changed carry a `corrected` line) |
 | 3 | `sequence-3/NNN-slug/` | 54 | 54 | kernel 1.5 and the system specification with sections 6.4 and 4.4: hypotheses, merged continuities, one thing under several names, dates relative to an unknown |
 
 Each sequence applies its directories in numeric order. Sequences 2 and 3 start again from a genesis, not from
-the end of the sequence before, so that its expectations can be derived from genesis and the earlier scenarios
-of sequence 2 alone. The 82 scenarios of sequence 1 leave a world full of quarantines, branch
+the end of the sequence before, so that their expectations can be derived from the genesis and the earlier scenarios
+of the same sequence alone. The 82 scenarios of sequence 1 leave a world full of quarantines, branch
 exclusions and a pre-empted mystery, and a difference there would otherwise make new rows skip.
 `concurrency/` is not a scenario: it holds inputs for the concurrency test (below).
 
@@ -47,7 +47,7 @@ Scenarios 210, 213, 239, 280 and 281 submit nothing. Each hypothesis test uses i
 the expected families of 207 can be derived by hand; 213 checks that past 16 claim sets they are no
 longer claimed exact. 207, 213, 215, 248, 263 and 269 follow the specification as amended on
 2026-12-01 (commit d1136fc: families per dispute, retired strands keep carried facts, the first-declared
-name leads, claim lines over canon's unknowns, `not same`), which came after the build they were run on.
+name leads, claim lines over canon's unknowns, `not same`).
 
 ## scenario.txt
 
@@ -62,7 +62,7 @@ Header (before the first `step:`):
 | `depends` | scenario numbers whose outcome this test relies on; if one of them is skipped or its decision differs from its expectation (or equals an `expect-not`), this test is skipped |
 | `kind` | `single` (default) or `pair` |
 | `file` | the contribution (default `contribution.lore`) |
-| `known-difference` | a letter: a mismatch here is a known, recorded program difference (at present a to d in sequence 3; see `FINDINGS.md`). It still makes the run fail |
+| `known-difference` | a letter: a mismatch here is a known, recorded program difference. It still makes the run fail. No row has one at present |
 | `corrected` | an expectation that turned out to be mistaken, or that a specification change altered, and why (kept for the record) |
 | `note` | free text |
 
@@ -161,10 +161,9 @@ let a process lower that limit and Windows has none in the standard library, so 
 applies. The first lines of the output name the binary and the limits in force. The run
 directory (default `runs/eval-TIMESTAMP/`) holds the worlds (`world/` for sequence 1, `world-2/` for
 sequence 2, `world-3/` for sequence 3), the forks for the pairs, every command's JSON output under `outputs/`, and `results.json`.
-A row's `match` is `yes`, `no`, `known-a` or `known-b` (a mismatch in a test marked with that known
-difference), or `skipped` (a dependency was skipped or its decision differed). After each sequence the
+A row's `match` is `yes`, `no`, `known-X` (a mismatch in a test marked with known difference X), or `skipped` (a dependency was skipped or its decision differed). After each sequence the
 runner runs `replay` on that sequence's world. It exits 1 if any row is `no` or `known-*`, if a replay
-does not reproduce its state, or if the concurrency test fails. Findings from the latest run: `FINDINGS.md`.
+does not reproduce its state, or if the concurrency test fails. What the suite found, and its present state: `FINDINGS.md`.
 
 ## Concurrency test
 

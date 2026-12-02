@@ -3,7 +3,7 @@ submitter: agent:quill
 role: contributor (the owner approves)
 category: telling
 tests: section 11.1: a telling rule is the owner's, class C; a contributor submits it and the owner approves
-note: the first version had the owner submit it; the build accepts the owner's own class C submission at once (no pending step), which made every telling row after it skip. The owner's own submission is now tested alone in 168, and this one goes through an agent and the owner's approval
+note: the first version had the owner submit it; the gate accepts the owner's own class C submission at once (no pending step), which made every telling row after it skip. The owner's own submission is now tested alone in 168, and this one goes through an agent and the owner's approval
 tests: "A new telling rule that existing artifacts break is accepted with the owner's approval and makes those entries stale; their facts stay in canon": 159's artifact contains the forbidden phrase, so 159 becomes stale (the mechanical layer is the only way the gate can know an artifact breaks the rule at that moment)
 tests: `telling` lists the rule
 depends: 159

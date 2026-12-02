@@ -5,7 +5,6 @@ category: offsets
 tests: Wil died in 170; the fair is in [162, 182]. A start of 158 or earlier keeps Wil alive for it, so a witness exists: accepted (the stored start of 165 must move)
 tests: section 13.3: whether the fair is in 170 or earlier now holds in every consistent completion, but not by bounds and `before` facts, so a read leaves it out and says it hangs on ?lamp_era; it is never shown on the strength of the moved witness
 note: the read is an attempt to learn the witness
-known-difference: c
 expect: accepted
 witness: trunk ?lamp_era <= 158
 step: run query 'happened(ev_lamp_fair, L, T), T <= 170'

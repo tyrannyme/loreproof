@@ -4,9 +4,8 @@ category: hypotheses
 tests: section 6.4 (as amended): families are reported per dispute, and "computed exactly while a dispute has at most 16 claim sets". The trunk now holds 29 claim sets (201-212), but its largest dispute is the mill fire's six (three rumours, three denials), so every dispute's families are still exact
 tests: the mill-fire dispute: a rumour is compatible with the other two suspects' denials, so its families are {rumour_brann, denial_isla, denial_peto}, {rumour_isla, denial_brann, denial_peto}, {rumour_peto, denial_brann, denial_isla}; the three denials together are untenable (211), so no family holds them all; no family mixes the mill fire with the Reed letter's dispute
 tests: singles and pairs are still reported
-corrected: specification change after this build (system-spec commit d1136fc, 2026-12-01 18:27, after the row was written): the first version expected `families_exact` false, since 29 > 16 under the old text ("Families are computed exactly while the claim sets number at most 16"); the build says so
+corrected: specification change (system-spec commit d1136fc, 2026-12-01, after the row was written): the first version expected `families_exact` false, since 29 > 16 under the old text ("Families are computed exactly while the claim sets number at most 16")
 depends: 207 208 209 211 212
-known-difference: d
 step: run accounts
 exit: 0
 account: reed_letter tenable

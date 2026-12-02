@@ -4,7 +4,7 @@ role: contributors
 category: concurrency
 tests: a pair whose conflict exists only in the branch. Trunk: Hester holds the clapper from ?t_orla_gives <= 329 (stored 318), so lending it in 322 is fine. Unburnt: Hester gets it from Anselm at ?d_anselm_unburnt in [318, 326] (stored 322), so lending in 322 needs ?d <= 322. The branch-only contribution puts Anselm alive in 324, so ?d >= 324 (reachable alone by a new witness)
 tests: together no completion of ?d_anselm_unburnt exists; the trunk stays consistent in both orders; the second is rejected with a violation in `unburnt` (which one depends on the witness the search ends on)
-tests: (added) either violation is witness_dependent under kernel 1.2 section 3.4: dead_actor through died(anselm_crane,?d_anselm_unburnt), custody_gap through the absent holder(...), a derived pattern over custody facts that carry unknowns; the earlier build reported custody_gap with wd=false (69ba)
+tests: (added) either violation is witness_dependent under kernel 1.2 section 3.4: dead_actor through died(anselm_crane,?d_anselm_unburnt), custody_gap through the absent holder(...), a derived pattern over custody facts that carry unknowns
 a: a.lore --as agent:mira
 b: b.lore --as agent:tobi
 order: ab
