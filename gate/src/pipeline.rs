@@ -686,11 +686,11 @@ fn rejected(head: u32) -> Outcome {
 /// searched for, and what the current rules would decide differently is listed (`Outcome::replay_diff`).
 pub fn run(world: &World, input: Input) -> Outcome {
     let mut out = rejected(world.canon.head());
-    let Some(mut ap) = apply(world, &input, &mut out) else { return out };
-    let Some((evals, ended)) = revise(&mut ap, &input, &mut out) else { return out };
-    let Some(ck) = final_check(&ap, &evals, ended, &input, &mut out) else { return out };
+    let Some(mut ap) = just::timed("apply", || apply(world, &input, &mut out)) else { return out };
+    let Some((evals, ended)) = just::timed("views", || revise(&mut ap, &input, &mut out)) else { return out };
+    let Some(ck) = just::timed("final check", || final_check(&ap, &evals, ended, &input, &mut out)) else { return out };
     let Some(st) = just::timed("statuses", || crate::statuses::derive(world, &mut ap, &ck, &input, &mut out)) else { return out };
-    decide(world, ap, ck, st, &input, out)
+    just::timed("decide", || decide(world, ap, ck, st, &input, out))
 }
 
 /// A contribution applied to a copy of the canon, with what the later stages read.
@@ -988,16 +988,18 @@ fn final_check<'v>(
     };
     let searched: Result<Vec<Searched>, String> = match given {
         None => search_all(cand, evals, me, input.contrib),
-        Some(ws) => evals
-            .iter()
-            .zip(ws)
-            .map(|(ev, (witness, cycle))| {
-                let u = just::check_hard(&ev.view, &witness, &hard)
+        // Each continuity's given witness is checked on its own, so the checks run side by side.
+        Some(ws) => {
+            let pairs: Vec<(&ContEval, Ended)> = evals.iter().zip(ws).collect();
+            just::par_map(&pairs, |(ev, (witness, cycle))| {
+                let u = just::check_hard(&ev.view, witness, &hard)
                     .map_err(|e| format!("in {}: {}", ev.name, view_message(cand, &ev.built, &ev.view, &e, me)))?;
                 let found = cycle.is_none() && !u.violations.iter().any(hard);
-                Ok(Searched { witness, found, definite: false, cycle, u })
+                Ok(Searched { witness: witness.clone(), found, definite: false, cycle: cycle.clone(), u })
             })
-            .collect(),
+            .into_iter()
+            .collect()
+        }
     };
     let searched = match searched {
         Ok(s) => s,

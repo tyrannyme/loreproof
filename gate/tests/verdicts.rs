@@ -37,8 +37,8 @@
 //! combinations, cases of `or` lines, hypotheses judged, family sizes, witnesses tried) is tiny, so that the fallbacks
 //! are checked on small worlds.
 //!
-//! `LP_VERDICTS=N,SEED` runs N worlds from another seed (the default is a quick run). A counterexample is shrunk to a
-//! small world and written under `runs/gate-tests/verdicts-cex/`.
+//! `LP_VERDICTS=N,SEED` runs N worlds from another seed (the default, 1,000 worlds, takes about a minute; the large run
+//! is `LP_VERDICTS=20000`). A counterexample is shrunk to a small world and written under `runs/gate-tests/verdicts-cex/`.
 mod common;
 use common::*;
 use loreproof_kernel::View;
@@ -2265,7 +2265,7 @@ fn shrink(world: &World, prop: usize, dir: &Path) -> (World, String) {
 fn every_verdict_with_an_assurance_word_holds_by_brute_force() {
     let env = std::env::var("LP_VERDICTS").unwrap_or_default();
     let mut it = env.split(',').map(|x| x.trim().parse::<u64>().ok());
-    let (count, seed) = (it.next().flatten().unwrap_or(5000), it.next().flatten().unwrap_or(0x7e5d_0807));
+    let (count, seed) = (it.next().flatten().unwrap_or(1000), it.next().flatten().unwrap_or(0x7e5d_0807));
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(1, 12) as u64;
     let tally = Mutex::new(Tally::default());
     std::thread::scope(|sc| {
@@ -3141,10 +3141,19 @@ fn shrunk_counterexamples_stay_fixed() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// Found by the large run (20,000 worlds) and not fixed: the bounded witness search of a submission, which starts from the
-/// stored witness (spec 5.6, step 1), does not always repair another entry's expectation that only its own unknowns
-/// decide (soft, spec 8), so whether that entry becomes `stale` can follow the stored witness. This is the acceptance
-/// path's search, not a report computed under the stored witness; kept, ignored, until the search is improved.
+/// Found twice by the large run (20,000 worlds); not fixed, a limit of this version (system spec 15), kept ignored.
+///
+/// What is guaranteed: after a submission, an earlier entry's expectation that holds for every completion, or for none
+/// (by the bounds, or by a certificate the kernel accepts), gives that entry the same status whichever witness was
+/// stored. What is not: any other expectation is judged under the witness the submission's search ends on, and that
+/// search starts from the stored witness (spec 5.6, step 1). One that hangs only on its owner's unknowns holds when that
+/// witness satisfies it; one that may hang on someone else's is tested by demonstration with the owner's unknowns kept
+/// at that witness's values (spec 8). Here the genesis expects `not d2(7)`, and the candidate adds `mark(?x)`: the
+/// expectation holds for every value of the candidate's `?x` exactly when the genesis's own `?e` and `?v` are `a` and
+/// 7, so a store whose witness has those values keeps entry 1 `active`, and one whose witness does not makes it `stale`.
+/// Deciding it without any witness needs two things the gate does not do: asking whether some values of the owner's
+/// unknowns make the expectation hold for every value of everyone else's, and a search whose outcome does not depend on
+/// where it starts (an acceptance search from nothing, against the cost bound of spec 5.6).
 #[test]
 #[ignore]
 fn known_stale_status_through_the_search_from_the_stored_witness() {
