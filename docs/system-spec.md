@@ -142,7 +142,7 @@ Titles, summaries, constraint messages, `@by` notes, comments and the texts of t
 
 ### 3.4 Artifact paths
 
-An artifact path names the same file on every platform, and is never a name that a program gives a meaning of its own (`.gitattributes`, `.git/config`), so its alphabet is small. It is relative, with `/` between its components. Each component consists only of ASCII letters, digits, `-`, `_` and `.`, is not empty, and neither begins nor ends with `.` (so none is `.` or `..`); and up to its first dot it is not, in any case, a device name of Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`). Two artifact paths of one world that differ only by case are rejected, and a path listed twice in one contribution is malformed. A symbolic link is never followed when an artifact is read or written, and only a regular file is an artifact.
+An artifact path names the same file on every platform, and is never a name that a program gives a meaning of its own (`.gitattributes`, `.git/config`), so its alphabet is small. It is relative, with `/` between its components. Each component consists only of ASCII letters, digits, `-`, `_` and `.`, is not empty, neither begins nor ends with `.` (so none is `.` or `..`), and does not begin with `-`; and up to its first dot it is not, in any case, a device name of Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`). Two artifact paths of one world that differ only by case are rejected, and a path listed twice in one contribution is malformed. A symbolic link is never followed when an artifact is read or written, and only a regular file is an artifact.
 
 ## 4. Continuities and views
 

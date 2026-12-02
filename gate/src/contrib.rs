@@ -522,6 +522,8 @@ fn artifact_path(line: usize, path: &str) -> Result<(), Malformed> {
             "" => Some("has an empty component"),
             "." | ".." => Some("has a . or .. component"),
             p if p.starts_with('.') || p.ends_with('.') => Some("has a component that begins or ends with a dot"),
+            // A name that begins with a hyphen reads as an option to a program given the file names.
+            p if p.starts_with('-') => Some("has a component that begins with a hyphen"),
             p if device(p) => Some("has a component that is a device name on Windows"),
             _ => None,
         })
