@@ -201,5 +201,15 @@ pub fn reseal(w: &str) {
         let st: Value = serde_json::from_str(&text).unwrap();
         let old = st["chain_sha256"].as_str().unwrap().to_string();
         std::fs::write(&sp, text.replace(&old, &prev)).unwrap();
+        reseal_state(w);
     }
+}
+
+/// Recomputes the digest that `state.json` holds over the rest of itself (spec 2), as whoever wrote it would have.
+pub fn reseal_state(w: &str) {
+    let sp = format!("{w}/state.json");
+    let text = std::fs::read_to_string(&sp).unwrap();
+    let mut st: Value = serde_json::from_str(&text).unwrap();
+    let Some(old) = st.as_object_mut().unwrap().remove("state_sha256") else { return };
+    std::fs::write(&sp, text.replace(old.as_str().unwrap(), &sha(st.to_string().as_bytes()))).unwrap();
 }

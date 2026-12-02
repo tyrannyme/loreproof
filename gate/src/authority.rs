@@ -4,7 +4,7 @@
 use crate::canon::{Canon, Effect, Index, Route, Status};
 use crate::contrib::Src;
 use crate::open::{Marking, Settle};
-use crate::text::Text;
+use crate::text::{quoted, Text};
 use loreproof_kernel::syntax::{Dom, Kind, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,6 +64,36 @@ pub fn party(id: &str) -> &str {
 /// `steward:owner` and `reviewer:owner` are rejected.
 pub fn reserved(id: &str) -> bool {
     id != "owner" && party(id) == "owner"
+}
+
+/// Whether `id` is an identity (spec 7.1), as `--as` takes it and as records hold it: `owner`, `agent:NAME`,
+/// `steward:NAME` and, where a `reviewer` may act, `reviewer:NAME`.
+pub fn is_identity(id: &str, reviewer: bool) -> bool {
+    let ok_name = |n: &str| !n.is_empty() && n.chars().all(|c| c.is_ascii_alphanumeric() || "_.-".contains(c));
+    let role = |r: &str| id.strip_prefix(r).is_some_and(ok_name);
+    !reserved(id) && (id == "owner" || role("agent:") || role("steward:") || (reviewer && role("reviewer:")))
+}
+
+/// Why a recorded approval is not one that `review` records for this author's contribution, if it is not.
+pub fn approver_problem(by: &str, author: &str) -> Option<String> {
+    if !is_identity(by, false) || by.starts_with("agent:") {
+        Some(format!("the approval by {} is not by a steward or the owner (spec 7.1)", quoted(by)))
+    } else if by != "owner" && party(by) == party(author) {
+        Some(format!("the approval by {} is by the same party as the author {}", quoted(by), quoted(author)))
+    } else {
+        None
+    }
+}
+
+/// Why a recorded reviewer is not one that `attest` records for an entry by this author, if it is not.
+pub fn reviewer_problem(who: &str, author: &str) -> Option<String> {
+    if !is_identity(who, true) || who.starts_with("agent:") {
+        Some(format!("the attestation by {} is not by a reviewer, a steward or the owner (spec 7.1)", quoted(who)))
+    } else if party(who) == party(author) {
+        Some(format!("the attestation by {} is by the same party as the author {}", quoted(who), quoted(author)))
+    } else {
+        None
+    }
 }
 
 /// Whether the approvals given are enough for the class (spec 7.2). The owner's authority covers every class.

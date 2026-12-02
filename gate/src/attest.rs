@@ -109,13 +109,13 @@ pub fn attest(
             st.load_texts(&mut w)?;
         }
         let w = crate::pipeline::restatus(&w, false)?;
-        state = Store::state_file(&w, &state.chain_sha256, state.attestations);
+        state = Store::state_file(&w, &state.chain_sha256, &[]).bound_to(state.attestations, &state.attestations_sha256);
         if changed {
             s += &format!("entry {n} is now {}\n", w.canon.status(n).word());
         }
     }
-    state.attestations += 1;
-    st.append_attestation(rec.clone())?;
+    let (n, sha) = st.append_attestation(rec.clone())?;
+    let state = state.bound_to(n, &sha);
     if let Err(e) = store::write_atomic(&st.dir.join("state.json"), store::state_json(&state).as_bytes()) {
         s += &format!("note: the attestation is recorded; state.json could not be written ({e}): {}\n", store::AFTER);
     }

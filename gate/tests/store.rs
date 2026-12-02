@@ -92,7 +92,7 @@ fn nothing_written_in_a_record_reduces_what_replay_checks() {
     let (s, w) = approved("store_b1_format");
     code(&fact(&s, &w, "q(corin)."), 0);
     edit(&verdict(&w, 2), |v| v["format"] = json!(1));
-    assert!(code(&lp(&["replay", &w]), 1).contains("format 1 and of a later format"));
+    assert!(code(&lp(&["replay", &w]), 2).contains("format 1 and of a later format"));
 }
 
 #[test]
@@ -100,6 +100,7 @@ fn the_state_is_compared_whatever_version_it_names() {
     let (_, w) = approved("store_state_version");
     let sp = format!("{w}/state.json");
     edit(&sp, |st| st["gate"] = json!("loreproof 0.0.1"));
+    reseal_state(&w);
     assert!(code(&lp(&["replay", &w]), 0).contains("written by another gate version"));
     edit(&sp, |st| st["entries"][1]["status"] = json!("quarantined"));
     code(&lp(&["replay", &w]), 1);
@@ -444,7 +445,7 @@ fn an_attestation_log_that_cannot_be_read_is_not_empty() {
     let bad = [good.clone(), b"\xff\n".to_vec()].concat();
     fs::write(&log, &bad).unwrap();
     assert!(code(&attest("reviewer:eve"), 2).contains("attest.log"));
-    code(&lp(&["replay", &w]), 1);
+    code(&lp(&["replay", &w]), 2);
     assert_eq!(fs::read(&log).unwrap(), bad);
     // Records that the state knows of and the log no longer has are missing, not absent.
     fs::remove_file(&log).unwrap();
@@ -495,4 +496,322 @@ fn init_keeps_git_from_converting_line_endings() {
     fs::remove_file(&ga).unwrap();
     assert!(code(&lp(&["replay", &w]), 0).contains("byte for byte"));
     code(&fact(&s, &w, "q(corin)."), 0);
+}
+
+/// Coombe with a telling rule, entry 2 by bob with an artifact, and one attestation of it.
+fn told(name: &str, verdict: &str, who: &str) -> (std::path::PathBuf, String) {
+    let (s, w) = tiny(name, &format!("{COOMBE}\n@telling hush\ntext: nobody is named\n"));
+    let d = s.join("tale");
+    fs::create_dir_all(d.join("artifacts")).unwrap();
+    fs::write(d.join("artifacts/tale.md"), "A quiet tale.\n").unwrap();
+    let t = contribution(&d, "tale", "agent:bob", "@in trunk\nq(alda).\n\n@artifact tale.md stance narration\n");
+    code(&submit(&w, &t, "agent:bob"), 0);
+    let f = s.join("told.txt");
+    fs::write(&f, format!("hush: {verdict}\n")).unwrap();
+    code(&lp(&["attest", &w, "2", "--artifact", "tale.md", "--telling", f.to_str().unwrap(), "--as", who]), 0);
+    (s, w)
+}
+
+/// Recomputes the hashes of a one-record attestation log.
+fn reseal_attestation(w: &str, f: impl FnOnce(&mut Value)) {
+    let p = format!("{w}/attest.log");
+    let mut a = read(&p);
+    f(&mut a["record"]);
+    a["sha256"] = json!(sha(format!("{}\n{}", "0".repeat(64), a["record"]).as_bytes()));
+    fs::write(p, format!("{a}\n")).unwrap();
+}
+
+#[test]
+fn the_cache_is_used_only_when_it_is_bound_to_the_log_and_to_itself() {
+    // A status edited in place: not used by a read, and rebuilt before a change is decided.
+    let (s, w) = approved("store_cache_edited");
+    let sp = format!("{w}/state.json");
+    edit(&sp, |st| st["entries"][1]["status"] = json!("quarantined"));
+    assert!(code(&lp(&["status", &w]), 0).contains("2 active"));
+    assert!(code(&fact(&s, &w, "badge(corin)."), 0).contains("state.json was edited"));
+    assert!(code(&lp(&["replay", &w]), 0).contains("byte for byte"));
+    // Where replay does not reproduce the log, the command is refused and nothing is written.
+    let (s, w) = approved("store_cache_refused");
+    edit(&verdict(&w, 2), |v| v["title"] = json!("edited"));
+    edit(&format!("{w}/state.json"), |st| st["entries"][1]["status"] = json!("quarantined"));
+    for o in [fact(&s, &w, "q(corin)."), lp(&["status", &w]), lp(&["query", &w, "q(X)"])] {
+        assert!(code(&o, 2).contains("does not reproduce the log"));
+    }
+    assert!(!Path::new(&verdict(&w, 3)).exists());
+    // The state of another copy: the same head, chain and number of attestations, and another attestation.
+    let (s, w) = told("store_cache_attest", "broken \"A quiet tale.\"", "reviewer:ivo");
+    let (_, other) = told("store_cache_attest_other", "upheld", "reviewer:eve");
+    fs::copy(format!("{other}/state.json"), format!("{w}/state.json")).unwrap();
+    assert!(code(&lp(&["status", &w]), 0).contains("entry 2 stale"));
+    assert!(code(&fact(&s, &w, "q(corin)."), 0).contains("another attestation chain"));
+    assert_eq!(status_of(&w, 2), "stale");
+    assert!(code(&lp(&["replay", &w]), 0).contains("byte for byte"));
+    // A state written before it recorded these is rebuilt.
+    let (s, w) = approved("store_cache_old");
+    let sp = format!("{w}/state.json");
+    edit(&sp, |st| {
+        st.as_object_mut().unwrap().remove("state_sha256");
+        st.as_object_mut().unwrap().remove("attestations_sha256");
+    });
+    code(&lp(&["status", &w]), 0);
+    assert!(code(&lp(&["replay", &w]), 0).contains("state.json reproduced"));
+    assert!(code(&fact(&s, &w, "q(corin)."), 0).contains("rebuilt from the log"));
+    assert!(code(&lp(&["replay", &w]), 0).contains("byte for byte"));
+}
+
+#[test]
+fn no_record_claims_more_work_than_there_is() {
+    for (k, x) in [("max_work", json!(u64::MAX)), ("max_work", json!(2_000_000_001u64)), ("search_budget", json!(u64::MAX))] {
+        let (s, w) = approved("store_numbers");
+        edit(&verdict(&w, 2), |v| v[k] = x.clone());
+        reseal(&w);
+        for args in [vec!["replay", &w], vec!["replay", &w, "--write"]] {
+            let t = code(&lp(&args), 2);
+            assert!(t.contains("entry 2: verdict.json is malformed") && t.contains("above the largest"), "{t}");
+        }
+        code(&fact(&s, &w, "q(corin)."), 2);
+    }
+    // No command writes a record that replay would refuse.
+    let (s, w) = approved("store_numbers");
+    let c = contribution(&s, "c", "agent:ann", "@in trunk\nq(corin).\n");
+    assert!(code(&lp(&["submit", &w, &c, "--as", "agent:ann", "--search-budget", "65537"]), 2).contains("at most 65536"));
+    // Numbers of entries: an attestation of entry 0 or of one that does not exist, a state that lists others.
+    for n in [json!(0), json!(99), json!(4_294_967_298u64), json!("2"), json!(null)] {
+        let (_, w) = told("store_numbers_told", "upheld", "reviewer:ivo");
+        reseal_attestation(&w, |r| r["entry"] = n.clone());
+        code(&lp(&["replay", &w]), 2);
+        code(&lp(&["telling", &w]), 2);
+    }
+    let (_, w) = approved("store_numbers_state");
+    edit(&format!("{w}/state.json"), |st| {
+        let extra = st["entries"][0].clone();
+        st["entries"].as_array_mut().unwrap().push(extra);
+        st["entries"][2]["entry"] = json!(0);
+    });
+    reseal_state(&w);
+    code(&lp(&["status", &w]), 2);
+    edit(&format!("{w}/state.json"), |st| st["chain_sha256"] = json!("é"));
+    code(&lp(&["status", &w]), 2);
+}
+
+#[test]
+fn nothing_a_record_holds_is_printed_raw() {
+    const EVIL: &str = "x\u{1b}[2J\nentry 9: forged";
+    let raw = |o: &Out| {
+        let t = format!("{}{}", o.stdout, o.stderr);
+        assert!(!t.contains('\u{1b}') && !t.lines().any(|l| l.starts_with("entry 9: forged")), "{t}");
+        t
+    };
+    for k in ["gate", "kernel", "submitted", "title", "upgraded"] {
+        let (s, w) = approved("store_raw");
+        edit(&verdict(&w, 2), |v| v[k] = json!(EVIL));
+        reseal(&w);
+        for o in [lp(&["replay", &w]), fact(&s, &w, "q(corin)."), lp(&["status", &w])] {
+            raw(&o);
+        }
+        assert!(raw(&lp(&["replay", &w])).contains("entry 2: verdict.json is malformed"), "{k}");
+    }
+    // Plain ASCII, and no control character, but not a version or a date.
+    for (k, x) in [("gate", "loreproof 0.9.0\u{202e}"), ("gate", "é"), ("submitted", "yesterday")] {
+        let (_, w) = approved("store_raw");
+        edit(&verdict(&w, 2), |v| v[k] = json!(x));
+        reseal(&w);
+        code(&lp(&["replay", &w]), 2);
+    }
+    let long = "x".repeat(65);
+    type Edit = fn(&mut Value, &str);
+    let edits: [Edit; 7] = [
+        |st, x| st["entries"][1]["author"] = json!(format!("agent:{x}")),
+        |st, x| st["gate"] = json!(x),
+        |st, x| st["kernel"] = json!(x),
+        |st, x| st["entries"][1]["date"] = json!(x),
+        |st, x| st["entries"][1]["status"] = json!(x),
+        |st, x| st["continuities"][0]["name"] = json!(x),
+        |st, x| st["derived"] = json!(x),
+    ];
+    for (i, e) in edits.iter().enumerate() {
+        let (s, w) = approved("store_raw");
+        edit(&format!("{w}/state.json"), |st| {
+            st["entries"][1]["status"] = json!("stale");
+            e(st, if i == 1 { &long } else { EVIL });
+        });
+        reseal_state(&w);
+        for o in [
+            lp(&["status", &w]),
+            lp(&["explain", &w, "badge(alda)"]),
+            lp(&["history", &w, "alda"]),
+            lp(&["replay", &w]),
+            fact(&s, &w, "q(corin)."),
+        ] {
+            raw(&o);
+        }
+        assert!(code(&lp(&["replay", &w]), 0).contains("byte for byte"));
+    }
+    // An attestation's reviewer, artifact and verdict, and a pending record.
+    for k in ["reviewer", "artifact"] {
+        let (s, w) = told("store_raw_told", "upheld", "reviewer:ivo");
+        reseal_attestation(&w, |r| r[k] = json!(EVIL));
+        for o in [lp(&["telling", &w]), lp(&["status", &w]), lp(&["replay", &w]), fact(&s, &w, "q(corin).")] {
+            assert!(o.code != 0, "{}", o.stdout);
+            raw(&o);
+        }
+    }
+    let (s, w) = approved("store_raw_pending");
+    code(&submit(&w, &contribution(&s, "c", "agent:ann", "@in trunk\npred mark(person).\n"), "agent:ann"), 3);
+    let mp = format!("{w}/pending/p2/meta.json");
+    let good = fs::read(&mp).unwrap();
+    for (k, x) in [("author", "agent:"), ("author", EVIL), ("state", EVIL), ("title", EVIL), ("author", "agent:bob")] {
+        edit(&mp, |m| m[k] = json!(x));
+        let mut all = vec![lp(&["review-packet", &w, "p2"]), lp(&["review", &w, "p2", "--as", "owner", "approve"])];
+        if x != "agent:bob" {
+            all.push(lp(&["pending", &w]));
+        }
+        for o in all {
+            assert_eq!(o.code, 2, "{k} {x}: {}", o.stdout);
+            raw(&o);
+        }
+        fs::write(&mp, &good).unwrap();
+    }
+    assert!(!Path::new(&verdict(&w, 3)).exists());
+}
+
+#[test]
+fn replay_accepts_only_identities_that_could_have_acted() {
+    let cases: [(&str, &str, &str); 8] = [
+        ("agent:zoe", "steward:sue", "is not the contribution's author"),
+        ("owner", "steward:sue", "is not the contribution's author"),
+        ("agent:owner", "steward:sue", "is not an identity"),
+        ("agent:ann\nentry 9: forged", "steward:sue", "is not an identity"),
+        ("agent:ann", "steward:owner", "is not by a steward or the owner"),
+        ("agent:ann", "steward:", "is not by a steward or the owner"),
+        ("agent:ann", "agent:sue", "is not by a steward or the owner"),
+        ("agent:ann", "steward:ann", "is by the same party"),
+    ];
+    for (author, by, why) in cases {
+        let (s, w) = approved("store_identities");
+        edit(&verdict(&w, 2), |v| {
+            v["author"] = json!(author);
+            v["approvals"][0]["by"] = json!(by);
+        });
+        reseal(&w);
+        for args in [vec!["replay", &w], vec!["replay", &w, "--write"]] {
+            let t = code(&lp(&args), 1);
+            assert!(t.contains("entry 2") && t.contains("differs") && t.contains(why), "{author} {by}: {t}");
+            assert!(!t.lines().any(|l| l.starts_with("entry 9")), "{t}");
+        }
+        assert_eq!(fs::read_dir(format!("{w}/log")).unwrap().count(), 2);
+        // Nor is anything built upon it.
+        if why != "is not the contribution's author" {
+            code(&fact(&s, &w, "q(corin)."), 2);
+        }
+    }
+    // An approval beyond what its class needs is no exception.
+    let (_, w) = approved("store_identities");
+    edit(&verdict(&w, 2), |v| {
+        v["approvals"].as_array_mut().unwrap().push(json!({"by": "steward:ann", "assurance": "attested", "note": ""}))
+    });
+    reseal(&w);
+    assert!(code(&lp(&["replay", &w]), 1).contains("same party"));
+    // Reviewers.
+    for who in ["agent:ivo", "reviewer:owner", "reviewer:", "reviewer:bob", "x\ny"] {
+        let (s, w) = told("store_reviewers", "upheld", "reviewer:ivo");
+        reseal_attestation(&w, |r| r["reviewer"] = json!(who));
+        let t = code(&lp(&["replay", &w]), 1);
+        assert!(t.contains("entry 2 (accepted by") && t.contains("the attestation by"), "{who}: {t}");
+        code(&fact(&s, &w, "q(corin)."), 2);
+    }
+}
+
+#[test]
+fn a_pending_id_that_no_next_one_follows_is_refused() {
+    let (s, w) = approved("store_last_id");
+    let c = contribution(&s, "c", "agent:ann", "@in trunk\npred mark(person).\n");
+    let last = format!("{w}/pending/p4294967295");
+    copy_dir(Path::new(&format!("{w}/pending/p1")), Path::new(&last));
+    edit(&format!("{last}/meta.json"), |m| m["id"] = json!("p4294967295"));
+    assert!(code(&submit(&w, &c, "agent:ann"), 2).contains("exhausted"));
+    assert!(!Path::new(&format!("{w}/pending/p0")).exists());
+    fs::rename(&last, format!("{w}/pending/p4294967296")).unwrap();
+    assert!(code(&submit(&w, &c, "agent:ann"), 2).contains("malformed"));
+    assert_eq!(fs::read_dir(format!("{w}/pending")).unwrap().count(), 2);
+}
+
+/// A file with several names, and one that blocks whoever opens it, are made here only on Unix: the standard library
+/// shows the number of names of a file only there.
+#[cfg(unix)]
+#[test]
+fn the_gate_opens_only_regular_files_of_a_world() {
+    let (s, w) = approved("store_hard_link");
+    let victim = s.join("victim");
+    fs::write(&victim, "keep\n").unwrap();
+    fs::remove_file(format!("{w}/.lock")).unwrap();
+    fs::hard_link(&victim, format!("{w}/.lock")).unwrap();
+    for o in [fact(&s, &w, "q(corin)."), lp(&["replay", &w, "--write"])] {
+        assert!(code(&o, 2).contains(".lock is not a regular file with a single name"));
+    }
+    assert_eq!(fs::read_to_string(&victim).unwrap(), "keep\n");
+    let names = [
+        "state.json",
+        "attest.log",
+        ".lock",
+        "log/000001/verdict.json",
+        "log/000001/contribution.lore",
+        "log/000001/artifacts/x",
+        "pending/p1/meta.json",
+        "pending/p1/contribution.lore",
+    ];
+    for name in names {
+        let (s, w) = approved("store_pipe");
+        let p = format!("{w}/{name}");
+        fs::create_dir_all(Path::new(&p).parent().unwrap()).unwrap();
+        let _ = fs::remove_file(&p);
+        assert!(std::process::Command::new("mkfifo").arg(&p).status().unwrap().success());
+        let c = contribution(&s, "c", "agent:ann", "@in trunk\nq(corin).\n");
+        for args in [
+            vec!["status", &w],
+            vec!["query", &w, "q(X)"],
+            vec!["check", &w, &c],
+            vec!["submit", &w, &c, "--as", "agent:ann"],
+            vec!["review", &w, "p1", "--as", "owner", "reject"],
+            vec!["replay", &w],
+            vec!["replay", &w, "--write"],
+        ] {
+            let t = code(&lp(&args), 2);
+            assert!(t.contains(name) && t.contains("is not a regular file"), "{name} {args:?}: {t}");
+        }
+    }
+}
+
+#[test]
+fn every_entrys_format_is_checked_and_a_refused_world_exits_2() {
+    let (s, w) = approved("store_middle_format");
+    code(&fact(&s, &w, "q(corin)."), 0);
+    edit(&verdict(&w, 2), |v| v["format"] = json!(3));
+    reseal(&w);
+    let c = contribution(&s, "c", "agent:ann", "@in trunk\nr(vell).\n");
+    for args in [
+        vec!["status", &w],
+        vec!["query", &w, "q(X)"],
+        vec!["pending", &w],
+        vec!["check", &w, &c],
+        vec!["submit", &w, &c, "--as", "agent:ann"],
+        vec!["review", &w, "p1", "--as", "owner", "reject"],
+        vec!["attest", &w, "1", "--artifact", "x", "--claims", &c, "--as", "reviewer:ivo"],
+        vec!["replay", &w],
+        vec!["replay", &w, "--write"],
+        vec!["replay", &w, "--write", "--upgrade"],
+    ] {
+        assert!(code(&lp(&args), 2).contains("entry 2 is in log format 3"), "{args:?}");
+    }
+    assert!(!Path::new(&verdict(&w, 4)).exists());
+    let (s, w) = approved("store_refused_link");
+    if link(&s, &Path::new(&w).join("log/000001/z")) {
+        for args in [vec!["replay", &w], vec!["replay", &w, "--write"]] {
+            assert!(code(&lp(&args), 2).contains("is a symbolic link"));
+        }
+    }
+    // A difference is 1: a broken chain is one.
+    let (_, w) = approved("store_broken_chain");
+    edit(&verdict(&w, 2), |v| v["approvals"][0]["by"] = json!("steward:eve"));
+    assert!(code(&lp(&["replay", &w]), 1).contains("hash chain is broken"));
 }
