@@ -4,21 +4,26 @@
     gen_world.py OUT_DIR [--persons P] [--seed S] [--unknowns U] [--befores B] [--learn L]
                  [--ent-unknowns E] [--sealed-cands K] [--closures Z] [--claim-sets N] [--claim-facts C]
                  [--conts N] [--expects X] [--proofs Y] [--seq K]
+                 [--choices N --choice-mode one|wide [--unreachable-half 1]] [--dispute N]
+                 [--strands K [--merged 1]]
     gen_world.py OUT_DIR --chain N          the ancestry-chain worst case
     gen_world.py OUT_DIR --rulers N         the many-rulers-of-one-place worst case
 
-The base world is the synthetic benchmark world (synthetic/gen.py, about 10 base facts per person) with the ten
+The base world is the synthetic benchmark world (synthetic/gen.py, about 15 base facts per person) with the ten
 constraints of kernel/bench/tsv_to_lore.py, extended so that the gate's own machinery is exercised: numeric unknowns
 with `before` facts (some of which the witness search must repair), entity-valued unknowns (one sealed), closures,
-claim sets, extra continuities (one with an exclusion), expectations and stored proofs.
+claim sets, extra continuities (one with an exclusion), expectations and stored proofs; optionally choices (N
+combinations, touching one predicate or the one most rules depend on, with or without an `unreachable` statement
+that rules out half), a dispute of N claim sets each clashing with the next, and K strands with a merged continuity.
 
-Writes OUT_DIR/genesis.lore, OUT_DIR/seq/ok_K.lore (K small valid contributions, about 20 statements each,
-independent of each other), OUT_DIR/bad.lore (one contradiction and one missing), OUT_DIR/wide.lore (a constraint
-with a five-way cross product), OUT_DIR/view.lore and OUT_DIR/witness.txt (the trunk view and a valid witness for
-`lpk check`, without the gate's prelude, claim sets and expectation constraints), and OUT_DIR/meta.json (query
-targets and counts).
+Writes OUT_DIR/genesis.lore, OUT_DIR/seq/ok_K.lore (K small valid contributions of 16 statements, all class A,
+independent of each other), OUT_DIR/bad.lore (class A, with one contradiction and two missing), OUT_DIR/wide.lore (a
+constraint with a five-way cross product), OUT_DIR/view.lore and OUT_DIR/witness.txt (the trunk view and a valid
+witness for `lpk check`, without the gate's prelude, claim sets and expectation constraints), OUT_DIR/view-bad.lore
+(the same view with the invalid contribution's statements), and OUT_DIR/meta.json (query targets and counts).
 """
 import argparse
+import bisect
 import json
 import os
 import random
@@ -131,8 +136,11 @@ def synthetic(a):
             sealed = (u, f"e{e}", cands)
 
     # Closures: the memberships of some base persons are completely listed.
-    for i in rng.sample(range(len(name)), min(a.closures, len(name))):
+    closed = set(rng.sample(range(len(name)), min(a.closures, len(name))))
+    for i in sorted(closed):
         trunk.append(f"closed member({name[i]}, _, _, _).")
+    # Living persons born early enough to reign from year 200, whose memberships are not closed.
+    rulers_pool = [i for i in range(len(name)) if died[i] is None and births[i] <= 150 and i not in closed]
 
     # Claim sets: set 0 is accurate (entailed facts only), set 1 mistaken (one refuted fact), the rest unsettled.
     # Content is half entailed (copies of base `born` facts, found in the model) and half hypothetical (`told` facts
@@ -161,6 +169,36 @@ def synthetic(a):
         claims.append((f"cs{s}", standing, body))
         trunk.append(fact("holds_belief", name[holders[s]], f"cs{s}", 300))
 
+    # A dispute: claim sets that each give a different ruler of a new place plq, for overlapping spans, so that each
+    # set clashes with the next (two_rulers) and the sets form one dispute.
+    if a.dispute:
+        trunk += ["entity plq : place.", fact("place", "plq")]
+        for i, pi in enumerate(rng.sample(rulers_pool, a.dispute)):
+            f_, t_ = 200 + 10 * i, 215 + 10 * i
+            claims.append((f"cd{i}", "unsettled", [fact("reign", name[pi], "plq", f_, t_), fact("member", name[pi], ctx["facs"][0], f_, t_)]))
+
+    # Choices: `choices` combinations (1, 10, 100, 1000...), as choices of 10 values each (one of one value for 1).
+    # Mode `one`: each choice is the year of a fact of a new predicate `visit`, which one new constraint reads.
+    # Mode `wide`: each choice is the year of a new event that a living person attended; `event` is read by `learns`
+    # (and so `knew`) and by three constraints. `unreachable_half` rules out the upper half of the first choice.
+    xvocab = ""
+    if a.choices:
+        nc, size = (1, 1) if a.choices == 1 else (len(str(a.choices)) - 1, 10)
+        assert size ** nc == a.choices, "choices must be 1 or a power of 10"
+        xs = rng.sample(rulers_pool, nc)
+        if a.choice_mode == "one":
+            xvocab = "pred visit(person, time).\nconstraint visit_before_birth(P, Y, B) :- visit(P, Y), born(P, B), Y < B.\n"
+        for j in range(nc):
+            c = f"?c{j}"
+            trunk.append(f"choice {c} : time in [300, {300 + size - 1}].")
+            if a.choice_mode == "one":
+                trunk.append(fact("visit", name[xs[j]], c))
+            else:
+                trunk += [f"entity ech{j} : event.", fact("event", f"ech{j}", "feast", "pl0", c), fact("attended", name[xs[j]], f"ech{j}")]
+        if a.unreachable_half and size > 1:
+            pat = fact("visit", name[xs[0]], "Y")[:-1] if a.choice_mode == "one" else "event(ech0, feast, pl0, Y)"
+            trunk.append(f"unreachable late_first(Y) :- {pat}, Y > 304.")
+
     # Expectations: base facts, derived ancestor facts, and absences. Stored proofs: ancestor via one parent link.
     par = facts["parent"]
     expects = []
@@ -186,7 +224,7 @@ def synthetic(a):
     # Assemble the genesis.
     ents = entities_of(facts)
     g = header("Synthetic benchmark world")
-    g += "@in trunk\n" + vocab()
+    g += "@in trunk\n" + vocab() + xvocab
     g += "".join(f"entity {e} : {s}.\n" for e, s in sorted(ents.items()))
     base_lines = [fact(p, *r) for p, rows in facts.items() for r in rows]
     g += "\n".join(base_lines) + "\n" + "\n".join(trunk) + "\n"
@@ -198,6 +236,16 @@ def synthetic(a):
         g += f"\n@continuity {cn} from trunk\n\n@in {cn}\nentity eb{b} : event.\n{fact('event', f'eb{b}', 'feast', 'pl0', y)}\n{fact('attended', p, f'eb{b}')}\n"
         if b == 1 and facts.get("claims_knows"):
             g += "@exclude\n" + fact("claims_knows", *facts["claims_knows"][0]) + "\n"
+    # Strands: continuities that each give a different ruler of a new place plm over the same span, so no two can
+    # share a view; with `merged`, a merged continuity `after` over all of them carries the first strand's two facts.
+    if a.strands:
+        sr = rng.sample(rulers_pool, a.strands)
+        sfacts = [[fact("reign", name[i], "plm", 200, 220), fact("member", name[i], ctx["facs"][0], 200, 220)] for i in sr]
+        g += "\n@in trunk\nentity plm : place.\nplace(plm).\n"
+        for j in range(a.strands):
+            g += f"\n@continuity m{j} from trunk\n\n@in m{j}\n" + "\n".join(sfacts[j]) + "\n"
+        if a.merged:
+            g += f"\n@continuity after from trunk merges {', '.join(f'm{j}' for j in range(a.strands))}\n\n@in after\n@carry m0\n" + "\n".join(sfacts[0]) + "\n"
     for cs, standing, body in claims:
         g += f"\n@claims {cs} in trunk standing {standing}\n" + "\n".join(body) + "\n"
     if expects:
@@ -207,7 +255,7 @@ def synthetic(a):
     write(os.path.join(a.out, "genesis.lore"), g)
 
     # The view for lpk: vocabulary, prelude declarations, claim-set entities, base data, trunk extras.
-    v = "sort claimset.\npred claimset(claimset).\n" + vocab()
+    v = "sort claimset.\npred claimset(claimset).\n" + vocab() + xvocab
     v += "".join(f"entity {cs} : claimset.\nclaimset({cs}).\n" for cs, _, _ in claims)
     v += "".join(f"entity {e} : {s}.\n" for e, s in sorted(ents.items()))
     v += "\n".join(base_lines) + "\n" + "\n".join(trunk) + "\n"
@@ -218,7 +266,10 @@ def synthetic(a):
     sealed_e = sealed[1] if sealed else None
     for k in range(a.seq):
         write(os.path.join(a.out, "seq", f"ok_{k}.lore"), small(ctx, k, a.seed, sealed_e, bad=False))
-    write(os.path.join(a.out, "bad.lore"), small(ctx, 0, a.seed, sealed_e, bad=True))
+    bad = small(ctx, 0, a.seed, sealed_e, bad=True)
+    write(os.path.join(a.out, "bad.lore"), bad)
+    # The same view with the invalid contribution's statements added, for `lpx check` on a view with violations.
+    write(os.path.join(a.out, "view-bad.lore"), v + bad.split("@in trunk\n", 1)[1])
     write(os.path.join(a.out, "wide.lore"), header("A wide constraint", "agent:bench", 1, "A five-way cross product.")
           + "@in trunk\nconstraint wide_c(A, B, C, D, E) :- person(A), person(B), person(C), person(D), person(E), A < B, B < C, C < D, D < E.\n")
 
@@ -238,6 +289,10 @@ def synthetic(a):
         "explain": f"knew({ck[0]}, {ck[1]}, {ck[2]})" if ck else None,
         "brief": busiest,
         "prove": f"ancestor({grand[0]}, {grand[1]})" if grand else None,
+        "choices": a.choices, "choice_mode": a.choice_mode, "unreachable_half": a.unreachable_half,
+        "query_choice": ("visit(P, Y)" if a.choice_mode == "one" else "attended(P, E), event(E, K, pl0, Y), Y > 299") if a.choices else None,
+        "dispute": a.dispute, "strands": a.strands, "merged": a.merged,
+        "strands_query": "reign(P, plm, F, T)" if a.merged else None,
     }
     write(os.path.join(a.out, "meta.json"), json.dumps(meta, indent=1) + "\n")
     print(json.dumps(meta))
@@ -248,41 +303,42 @@ def ev_att_names(ctx, e):
 
 
 def small(ctx, k, seed, sealed_e, bad):
-    """About 20 statements: three new persons, lineage, membership, attendance, a telling chain and a claim of
-    knowledge it justifies. `bad` moves the claim a year early (a missing) and adds an overlapping reign (a
-    contradiction)."""
+    """16 statements, all class A: three new persons and their lineage, three attendances (one at the event where a
+    secret originates) and a claim of knowledge that the attendance justifies. `bad` moves the claim a year early (a
+    `missing`) and adds an overlapping reign with no membership (a `contradiction` and a second `missing`); it stays
+    class A, so it is rejected for its violations alone.
+
+    No `member` or `told` fact: both are free exemptions in this rule set (only `not affiliated` and `not knew` reach
+    them), which the gate classes B, so a contribution with one would be parked for review instead of applied."""
     rng = random.Random(seed * 1000003 + k)
-    births, name, ev_year, ev_att = ctx["births"], ctx["name"], ctx["ev_year"], ctx["ev_att"]
-    P = len(name)
+    births, name, ev_year = ctx["births"], ctx["name"], ctx["ev_year"]
     while True:
-        pi = rng.randrange(P)
-        if births[pi] > 200:
+        s = rng.randrange(ctx["NS"])
+        e0 = ctx["origin"][s]
+        Y = ev_year[e0]
+        hi = bisect.bisect_right(births, min(200, Y - 25))
+        if hi == 0 or f"e{e0}" == sealed_e:
             continue
+        pi = rng.randrange(hi)
         bq = births[pi] + 25
-        cands = [e for e in range(len(ev_year)) if bq <= ev_year[e] and f"e{e}" != sealed_e]
+        cands = [e for e in range(len(ev_year)) if bq <= ev_year[e] and e != e0 and f"e{e}" != sealed_e]
         if len(cands) >= 2:
             break
     e1, e2 = rng.sample(cands, 2)
-    s = rng.randrange(ctx["NS"])
-    e0 = ctx["origin"][s]
-    a_ = name[ev_att[e0][0]]
-    Y = ev_year[e0]
     qa, qb, qc = f"q{k}a", f"q{k}b", f"q{k}c"
     lines = [f"entity {q} : person." for q in (qa, qb, qc)]
     lines += [fact("person", qa), fact("born", qa, bq), fact("parent", name[pi], qa),
               fact("person", qb), fact("born", qb, bq + 25), fact("parent", qa, qb),
               fact("person", qc), fact("born", qc, bq + 30), fact("parent", qa, qc),
-              fact("member", qa, ctx["facs"][0], bq + 16, bq + 40),
-              fact("attended", qa, f"e{e1}"), fact("attended", qa, f"e{e2}"),
-              fact("told", a_, qa, f"s{s}", Y + 1), fact("told", qa, qb, f"s{s}", Y + 2),
-              fact("claims_knows", qb, f"s{s}", Y + 1 if bad else Y + 2)]
+              fact("attended", qa, f"e{e0}"), fact("attended", qa, f"e{e1}"), fact("attended", qa, f"e{e2}"),
+              fact("claims_knows", qa, f"s{s}", Y - 1 if bad else Y + 1)]
     if bad:
         big = [r for r in ctx["reigns"] if r[3] - r[2] >= 4]
         p1, pl, F1, T1 = rng.choice(big)
         lines += [f"entity q{k}r : person.", fact("person", f"q{k}r"), fact("born", f"q{k}r", F1 + 1 - 20),
-                  fact("member", f"q{k}r", ctx["facs"][0], F1, T1), fact("reign", f"q{k}r", pl, F1 + 1, T1 - 1)]
+                  fact("reign", f"q{k}r", pl, F1 + 1, T1 - 1)]
     title = f"Small contribution {k}" + (" (invalid)" if bad else "")
-    return header(title, "agent:bench", 1, "Three new persons, a telling chain and a claim of knowledge.") + "@in trunk\n" + "\n".join(lines) + "\n"
+    return header(title, "agent:bench", 1, "Three new persons, their attendances and a claim of knowledge.") + "@in trunk\n" + "\n".join(lines) + "\n"
 
 
 def chain(a):
@@ -312,10 +368,12 @@ def rulers(a):
     write(os.path.join(a.out, "view.lore"), "sort claimset.\npred claimset(claimset).\n" + vocab() + "\n".join(lines) + "\n")
     write(os.path.join(a.out, "witness.txt"), "")
     t = 10 * n + 10
-    small = header("One more ruler", "agent:bench", 1, "The next ruler.") + f"@in trunk\nentity q0 : person.\nperson(q0).\nreign(q0, pl0, {t}, {t + 5}).\nmember(q0, f0, {t}, {t + 5}).\n"
+    small = header("One more ruler", "owner", 1, "The next ruler.") + f"@in trunk\nentity q0 : person.\nperson(q0).\nreign(q0, pl0, {t}, {t + 5}).\nmember(q0, f0, {t}, {t + 5}).\n"
     write(os.path.join(a.out, "seq", "ok_0.lore"), small)
+    # The new ruler needs a membership, and `member` is a free exemption here (class B), so the contribution is the
+    # owner's: the owner's own submission is its own approval and is applied at once.
     meta = {"rulers": n, "statements": len(lines), "query": "reign(P, pl0, 100, T)", "explain": "affiliated(r0, 0)",
-            "brief": "r0", "prove": "affiliated(r0, 0)"}
+            "brief": "r0", "prove": "affiliated(r0, 0)", "submit_as": "owner"}
     write(os.path.join(a.out, "meta.json"), json.dumps(meta, indent=1) + "\n")
     print(json.dumps(meta))
 
@@ -337,6 +395,12 @@ def main():
     ap.add_argument("--expects", type=int, default=10)
     ap.add_argument("--proofs", type=int, default=10)
     ap.add_argument("--seq", type=int, default=3)
+    ap.add_argument("--choices", type=int, default=0)
+    ap.add_argument("--choice-mode", choices=("one", "wide"), default="one")
+    ap.add_argument("--unreachable-half", type=int, default=0)
+    ap.add_argument("--dispute", type=int, default=0)
+    ap.add_argument("--strands", type=int, default=0)
+    ap.add_argument("--merged", type=int, default=0)
     ap.add_argument("--chain", type=int)
     ap.add_argument("--rulers", type=int)
     a = ap.parse_args()

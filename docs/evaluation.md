@@ -14,7 +14,7 @@ The system was exercised three times, and each exercise changed it: a live trial
 | Demonstration world | `worlds/ondermere/` | 121 entities, 582 base facts, 50 rules and constraints, 19 unknowns, 5 claim sets, 2 continuities at the first milestone | Written by an agent from the two specifications. |
 | Scenario suite | `eval/scenarios/` | Three sequences, 218 rows: 82 scenarios (85 rows) on the demonstration world, 79 on a fresh copy of it, and 54 on a world written for the third sequence | Expected verdicts derived from the specification by an agent barred from reading the implementation. |
 | Trial record | `eval/trial/` | | The full record of the live trial, which `loreproof replay` re-verifies. |
-| Benchmark | `eval/bench/` | | The gate's scaling measurements of the first milestone. |
+| Benchmark | `eval/bench/` | | The gate's scaling measurements, last taken on gate 0.9.0 (section 5). |
 | Specifications | `docs/kernel-spec.md` (1.5), `docs/system-spec.md` (2.0) | | The contracts. Both record what changed and why. |
 
 ## 2. What is and is not guaranteed
@@ -159,58 +159,112 @@ The evidence for these additions is in section 3. The third scenario sequence, 5
 
 ## 5. Performance and scaling
 
+The figures in this section are for gate 0.9.0 and kernel specification 2.0, measured once, by the benchmark, on
+2 December 2026 (each measurement three runs; the spread is in [`eval/bench/RESULTS.md`](../eval/bench/RESULTS.md), and
+was under 5% almost everywhere). Figures from an earlier build are labelled as such and kept only where the change is
+the point.
+
 ### 5.1 The kernel
 
-Kernel alone, one synthetic rule set of ten constraints (measured twice, three runs each):
+Kernel alone (`lpk check`), the synthetic world with ten constraints (measured once):
 
-| Statements | Time | Memory |
+| World | Time | Memory |
 |---|---|---|
-| 18 thousand | 0.02 s | 12 MB |
-| 182 thousand | 0.22 to 0.24 s | 103 MB |
-| 1.82 million | 2.8 s | 1.0 GB |
-| 15 thousand, a 5,000-step ancestry chain (12.5 million derived facts) | 2.3 s | 825 MB |
-| 80 thousand, 20,000 rulers of one place (a non-equality self-join) | 4.5 s | 45 MB |
+| 15 thousand base facts | 0.023 s | 13 MB |
+| 150 thousand base facts | 0.20 s | 104 MB |
+| 1.5 million base facts | 2.6 s | 1.0 GB |
+| A 5,000-step ancestry chain (12.5 million derived facts) | 1.9 s | 631 MB |
+| 20,000 rulers of one place (a non-equality self-join) | 6.2 s | 44 MB |
 
-Cost follows the shape of the rules, not the number of facts: a transitive closure costs its output, and a self-join on an inequality is quadratic in its largest group. Rules are written by contributors, so the kernel has a work budget and reports `resource` instead of a verdict when it is exceeded.
+Cost follows the shape of the rules, not the number of facts: a transitive closure costs its output, and a self-join
+on an inequality is quadratic in its largest group (4.0 times the time per doubling of the rulers, 25 s at 40,000).
+Against the earlier build of the kernel (the first milestone's, specification 1.2), the chain got faster (it took
+2.3 s and 825 MB) and the rulers slower (4.5 s). Rules are written by contributors, so the kernel
+has a work budget and reports `resource` instead of a verdict when it is exceeded; the gate now uses the kernel's own
+budget, and a contribution with a deliberately wide constraint (a five-way product of persons) is refused after
+33–34 s, whatever the world's size.
+
+The explainer (`lpx`) costs nothing measurable on a consistent view and about 7 µs per violation otherwise: 0.17 s
+against 0.09 s for 12,000 violations at 15 thousand facts, printing 7.3 MB of JSON.
 
 ### 5.2 The gate
 
-The benchmark found the gate, not the kernel, to be the limit. Its full results are in [`eval/bench/RESULTS.md`](../eval/bench/RESULTS.md), from the first milestone's build.
+The gate, not the kernel, is the limit, and since the earlier build it has become slower and much larger, while the
+costs that multiplied with unknowns, claim sets and the log came down.
 
-Gate (measured once, by the benchmark, before the first milestone's last fix round):
+Gate (measured once):
 
-| Base facts | `submit`, valid | Rejection | `query` | Memory |
+| Base facts | `submit`, valid | Rejection | `query` | Memory of `submit` |
 |---|---|---|---|---|
-| 15 thousand | 0.29 s | 0.095 s | 0.064 s | 72 MB |
-| 150 thousand | 3.2 s | 1.0 s | 0.61 s | 670 MB |
-| 1.5 million | 42 s | 12.2 s | 7.9 s | 6.3 GB |
+| 15 thousand | 0.40 s | 0.15 s | 0.10 s | 225 MB |
+| 150 thousand | 4.65 s | 1.60 s | 1.18 s | 2.2 GB |
+| 1.5 million | cannot be loaded: `init` runs out of memory at a 12 GB cap after 48 s | – | – | over 11 GB |
 
-The last fix round (measured once, and not at 1.5 million facts):
+- A valid `submit` takes 18 to 24 times as long as one kernel check of the same view, and makes 30 kernel checks, 27 of them for claim-set
+  hypotheses. A rejection stops after 4. With no unknowns, claim sets, expectations or proofs, the gate makes one
+  check and costs 6 times the kernel.
+- Memory is 14 KB per base fact, against 0.7 KB for the kernel. The gate's worker threads account for about a third
+  of it (held to one core, a `submit` at 150 thousand facts needs 1.35 GB and 7.3 s); the rest is the gate's own. At
+  about 800 thousand facts a `submit` would need 12 GB (extrapolated). The earlier build needed 6.3 GB at 1.5 million
+  facts, and 670 MB at 150 thousand; this build needs three times as much.
+- The 3.2 s and 4.13 s given before for a `submit` at about 150 thousand facts, from two runs of two older builds, are
+  both replaced by 4.65 s (4.59–4.69 s over three runs). The 2.03 s measured once after the first milestone's last
+  fix round is not reached by this build.
 
-| Measure | Before | After |
+Against the earlier build (measured once now; the earlier figures measured once by the benchmark of the first
+milestone, or once after its last fix round):
+
+| Measure | Earlier build | This build |
 |---|---|---|
-| `submit` at 150 thousand facts | 4.13 s | 2.03 s |
-| `submit` with 1,000 claim-set facts | 16.9 s | 2.6 s |
-| `replay` of 1,001 entries | 575 s | 53 s |
-| A command on a world with 2,000 numeric unknowns | 229 s | 1.14 s |
-| 3,000 numeric unknowns | timed out at 600 s | 2.17 s |
+| `submit` at 150 thousand facts | 3.16 s; 2.03 s after the last fix round | 4.65 s |
+| `submit` with 1,000 claim-set facts (15 thousand facts) | 16.5 s; 2.6 s after the last fix round | 5.2 s |
+| A world with 3,000 numeric unknowns | timed out at 600 s; a command took 2.17 s after the last fix round | `submit` 1.47 s; `init` and `replay` 14 s |
+| `submit` with 10,000 expectations | 7.08 s | 12.6 s |
+| `replay` of 1,001 entries (15 thousand facts) | 422 s; 53 s after the last fix round | 306 s |
+| Throughput at 15 thousand facts | 3.3 submissions per second | 2.9 per second |
 
-- Memory at 1.5 million facts was 6.3 GB per submission before the last round, and was not measured after it.
-- One writer at a time. Measured throughput is 15 to 17 submissions per second on a small world and 3.3 per second at 15 thousand facts; at 150 thousand facts, 89 of 128 simultaneous submissions timed out waiting for the lock (before the wait became configurable).
+- **Log length.** A `submit` grows linearly with the log, about 0.32 ms per existing entry (0.37 s at the first
+  entries, 0.66 s after 900, at 15 thousand facts). That is the world growing, not the log: 1,000 entries of 16
+  statements double the world, a `submit` makes the same 30 kernel checks after 1,001 entries as after one, and each
+  takes twice as long.
+- **Replay.** `replay` derives every entry's consequences again, as the specification now requires, instead of copying
+  the recorded statuses: about 19 kernel checks per entry, so it costs about as much per entry as a `submit` and grows a
+  little faster than linearly (2.7 s for 11 entries, 22.5 s for 101, 306 s for 1,001 at 15 thousand facts; 357 s for
+  129 entries at 150 thousand). The build after the last fix round replayed 1,001 entries in 53 s by computing
+  statuses once at the end; deriving them per entry costs six times that. An old-format world upgraded with
+  `replay --write --upgrade` (66 s for 101 entries, once) replays exactly as fast as a native one.
+- **Multipliers.** At 15 thousand facts, each claim-set fact costs about 5 ms, each expectation about 1.2 ms (2.4 ms in
+  `replay`), each continuity about 0.04 s and 90 MB, each sealed candidate 0.4 ms, each stored proof 0.01 ms. 70
+  unknowns that the search must repair are accepted; the earlier build stopped after 63 repairs and rejected them.
+- **One writer at a time.** Throughput is one submission at a time: 2.8 to 3.0 per second at 15 thousand facts and
+  0.25 per second at 150 thousand, whatever the number of waiters. At 150 thousand facts, of 128 simultaneous
+  submissions with the default 120 s lock wait, 31 were accepted and 97 failed waiting for the lock (the earlier build:
+  39 and 89); with 32 waiters one failed. With `--lock-wait 540` all 128 were accepted, in 520 s. Nothing was lost and
+  every log replayed.
 - Every command re-evaluates every continuity in full. There is no incremental evaluation.
-- In the trial, on a world of under a thousand statements: 28 submissions averaged 0.10 s and 133 dry runs 0.08 s (measured twice; the second time from the invocation log).
+- **Worst cases.** On the 5,000-step chain a `submit` costs one kernel check (2.0 s), but `query`, `explain` and `prove`
+  take 28 to 36 s and 6.3 GB, and `brief` runs out of memory at 12 GB (the earlier build: 9.5 s and 2.6 GB). `prove`
+  now finds the 4,999-step certificate. The 20,000-rulers world, which the earlier build's smaller budget rejected, is
+  accepted: `init` 12.6 s, `submit` 6.7 s.
+- In the trial, on a world of under a thousand statements and with the trial's build: 28 submissions averaged 0.10 s
+  and 133 dry runs 0.08 s (measured twice; the second time from the invocation log).
 
 ### 5.3 Choices
 
-Every check multiplies by the number of reachable combinations, unless the choices touch little of the world. Kernel alone, about a thousand statements (measured once):
+Every check multiplies by the number of combinations, unless the choices touch little of the world.
+Through the gate, at 15 thousand facts, with the choices as the years of new facts (measured once):
 
-| Combinations | Choices touch little | Choices touch nearly everything |
-|---|---|---|
-| 10 | 25 ms | 212 ms |
-| 100 | 25 ms | 2.1 s |
-| 1,000 | 26 ms | 19.2 s |
+| Combinations | `submit`, choices touch one predicate | `submit`, choices touch the predicate most rules depend on | `query`, one predicate / most rules | Kernel alone, most rules |
+|---|---|---|---|---|
+| 10 | 0.40 s | 0.45 s | 0.18 s / 0.22 s | 0.028 s |
+| 100 | 0.40 s | 0.77 s | 0.63 s / 0.97 s | 0.077 s |
+| 1,000 | 0.42 s | 4.15 s | 5.1 s / 8.4 s | 0.59 s |
 
-Through the gate, on the demonstration world, a dry run with 1,000 combinations takes 0.11 s when the choices touch one predicate and 9.4 s when they touch the predicate most rules depend on; exact read commands then take about 7 ms per combination.
+When the choices touch one predicate, what no choice can affect is evaluated once and checking does not depend on the
+number of combinations. When they touch the predicate most rules depend on, the kernel costs about 0.6 ms and the
+gate about 3.7 ms per combination. Exact read commands enumerate the combinations either way, 5 to 8 ms each. An
+`unreachable` statement that rules out half the combinations does not make checking cheaper (4.36 s against 4.15 s at
+1,000): an assignment is known to be unreachable only once it has been evaluated.
 
 ## 6. Authoring cost
 
@@ -227,9 +281,10 @@ Defects:
 - **Attestation cannot take ranges or negative statements**, which is most of what it could not express.
 - **The witness-dependence flag over-reports.** It is sound in the direction that matters, but it calls many results unresolved that no dating could change, and claim-set facts are reported `open` more often than necessary.
 - **Fewer definite verdicts where reachability depends on what is unknown**: the cost of the conservative fixes of 3.2.
-- **Replay is weaker than it was.** Since the first milestone's last fix round it re-runs each entry's kernel check and the chain, but recomputes expectations, claim statuses and stale markings once at the end, not per entry.
+- **Replay is slow.** It now derives every entry's consequences again (class, witness, statuses of claims and expectations, the revision loop) instead of copying what the verdicts recorded, which is what the audit needs, at about 19 kernel checks per entry: 306 s for 1,001 entries at 15 thousand facts, six times the 53 s of the build that computed statuses once at the end, and 357 s for 129 entries at 150 thousand facts (measured once, 5.2).
 - **The kernel is about a third larger than its 1,800-line target**, after the audit fixes.
-- **Rejecting a contribution with a deliberately wide rule takes 24 s** since the gate adopted the kernel's default work budget.
+- **Rejecting a contribution with a deliberately wide rule takes 33 to 34 s** (measured once), whatever the world's size, since the gate adopted the kernel's default work budget, and the world stays locked meanwhile.
+- **The gate needs 14 KB of memory per base fact** (measured once), twenty times the kernel: a world of 1.5 million facts cannot be loaded under 12 GB, and on a 5,000-step ancestry chain `query` needs 6.3 GB and `brief` more than 12 GB (5.2).
 
 Limits of the features:
 - One writer at a time, and every command re-evaluates every continuity in full (5.2).
@@ -243,7 +298,7 @@ Limits of the features:
 
 Limits of the evidence:
 - Both kernel implementations come from one specification, and the fuzzer's views are small (3.1).
-- The gate's performance figures after the last fix round were measured once, and the benchmark has not been re-run since the first milestone, so its figures do not include the cost of choices (5.3).
+- The performance figures of section 5 were measured once, by one run of the benchmark on one machine that was also running other work; the spread of its three runs per measurement is in `eval/bench/RESULTS.md`.
 - Two testers in the trial were cut short, and the owner's approval there was simulated (4.1).
 
 ## 8. History: what was found and fixed
