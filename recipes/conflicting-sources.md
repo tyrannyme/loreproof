@@ -70,12 +70,12 @@ alone:
   parish_roll: tenable
   cass_letter: tenable
   combe_song: untenable (proved under the hypothesis)
-    contradiction: unborn_actor(tam_rook,100): tam_rook is recorded doing something in year 100, before they were born. [proved, under the hypothesis]
+    contradiction: unborn_actor(tam_rook,100): message (entry 1 line 35): "tam_rook is recorded doing something in year 100, before they were born." [proved, under the hypothesis]
     line combe_song line 16: attended(tam_rook,ev_swarming)
 ...
 pairs that cannot be true together (1):
   parish_roll + cass_letter: untenable (proved under the hypothesis)
-    contradiction: dead_actor(ivo_teague,109): ivo_teague is recorded doing something in year 109, after they died. [proved, under the hypothesis]
+    contradiction: dead_actor(ivo_teague,109): message (entry 1 line 38): "ivo_teague is recorded doing something in year 109, after they died." [proved, under the hypothesis]
 ...
 disputes: claim sets grouped by the clashes that connect them (1):
   dispute 1: parish_roll, cass_letter
@@ -165,7 +165,7 @@ loreproof accounts thornwick
 ACCEPTED "A person dies once" as entry 5 (class C)
 ...
   parish_roll: untenable (proved under the hypothesis)
-    contradiction: died_twice(ivo_teague,101,?d_ivo): ivo_teague is recorded as dying in two different years, 101 and ?d_ivo. [proved, under the hypothesis]
+    contradiction: died_twice(ivo_teague,101,?d_ivo): message (entry 5 line 9): "ivo_teague is recorded as dying in two different years, 101 and ?d_ivo." [proved, under the hypothesis]
 ...
   cass_letter: tenable
 ...

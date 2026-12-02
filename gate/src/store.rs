@@ -62,9 +62,36 @@ pub fn today() -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
-/// The texts of a contribution's artifacts (path, text) from their bytes.
-pub fn texts_of(artifacts: &[(ArtifactRec, Vec<u8>)]) -> Vec<(String, String)> {
-    artifacts.iter().map(|(a, b)| (a.path.clone(), String::from_utf8_lossy(b).into_owned())).collect()
+/// An artifact's path and its text; no text when it is not UTF-8 text (a NUL is in no text, and in most UTF-16).
+pub type ArtifactText = (String, Option<String>);
+
+fn text_of(path: &str, bytes: &[u8]) -> ArtifactText {
+    (path.to_string(), std::str::from_utf8(bytes).ok().filter(|t| !t.contains('\0')).map(str::to_string))
+}
+
+/// The texts of a contribution's artifacts from their bytes.
+pub fn texts_of(artifacts: &[(ArtifactRec, Vec<u8>)]) -> Vec<ArtifactText> {
+    artifacts.iter().map(|(a, b)| text_of(&a.path, b)).collect()
+}
+
+/// Reads the artifact `path` under `base` (an `artifacts` directory), never following a symbolic link (spec 3.4).
+pub fn read_artifact(base: &Path, path: &str) -> Result<Vec<u8>, String> {
+    let mut p = base.to_path_buf();
+    let mut parts = path.split('/');
+    let kind = loop {
+        let kind = fs::symlink_metadata(&p).map_err(io(&p))?.file_type();
+        if kind.is_symlink() {
+            return Err(format!("{} is a symbolic link, which is not followed", p.display()));
+        }
+        match parts.next() {
+            Some(x) => p.push(x),
+            None => break kind,
+        }
+    };
+    if !kind.is_file() {
+        return Err(format!("{} is not a regular file", p.display()));
+    }
+    fs::read(&p).map_err(io(&p))
 }
 
 /// `state.json`.
@@ -145,6 +172,9 @@ pub fn tellings_of(records: &[Value]) -> Vec<TellingVerdict> {
     out
 }
 
+/// How the message of a lock that was not released in time begins (its exit status is its own, spec 14).
+pub const LOCKED: &str = "the world is locked by another command";
+
 pub struct Store {
     pub dir: PathBuf,
 }
@@ -194,7 +224,8 @@ fn write_artifacts(d: &Path, artifacts: &[(ArtifactRec, Vec<u8>)]) -> Result<(),
     for (a, b) in artifacts {
         let p = d.join("artifacts").join(&a.path);
         fs::create_dir_all(p.parent().unwrap_or(d)).map_err(io(&p))?;
-        fs::write(&p, b).map_err(io(&p))?;
+        // A new file in the directory being built: an existing one, or a link, is never written through.
+        fs::File::create_new(&p).and_then(|mut f| f.write_all(b)).map_err(io(&p))?;
     }
     Ok(())
 }
@@ -217,8 +248,7 @@ fn artifacts_in(c: &Contribution, base: &Path) -> Result<Vec<(ArtifactRec, Vec<u
     let mut out = vec![];
     for s in &c.sections {
         if let Section::Artifact { path, stance, line } = s {
-            let p = base.join(path);
-            let bytes = fs::read(&p).map_err(|e| format!("line {line}: artifact {}: {e}", p.display()))?;
+            let bytes = read_artifact(base, path).map_err(|e| format!("line {line}: artifact {e}"))?;
             let stance = match stance {
                 Stance::Narration => "narration".to_string(),
                 Stance::InWorld(s) => format!("in-world {s}"),
@@ -405,7 +435,7 @@ impl Store {
                 Err(fs::TryLockError::WouldBlock) => {
                     let holder = fs::read_to_string(&p).unwrap_or_default();
                     return Err(format!(
-                        "the world is locked by another command ({}) and was not released within {} s (--lock-wait SECONDS waits longer)",
+                        "{LOCKED} ({}) and was not released within {} s (--lock-wait SECONDS waits longer)",
                         holder.trim(),
                         wait.as_secs()
                     ));
@@ -532,8 +562,7 @@ impl Store {
             let mut texts = vec![];
             for s in &e.contrib.sections {
                 if let Section::Artifact { path, .. } = s {
-                    let p = self.entry_dir(e.n).join("artifacts").join(path);
-                    texts.push((path.clone(), String::from_utf8_lossy(&fs::read(&p).map_err(io(&p))?).into_owned()));
+                    texts.push(text_of(path, &read_artifact(&self.entry_dir(e.n).join("artifacts"), path)?));
                 }
             }
             if !texts.is_empty() {

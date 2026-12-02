@@ -4,6 +4,8 @@
 //! reviewer's verdict on each rule for one artifact.
 use crate::canon::{Canon, Telling, TellingVerdict};
 use crate::pipeline::World;
+use crate::store::ArtifactText;
+use crate::text::quoted;
 use serde_json::{json, Value};
 
 /// The words of a text (spec 11.1): maximal runs of letters and digits, lowercased, each with the line it starts on.
@@ -39,9 +41,9 @@ pub fn contains_phrase(text: &str, phrase: &str) -> bool {
 
 /// Every occurrence of a forbidden phrase of one of the rules in the given artifacts: (artifact path, line number where it
 /// starts, rule, phrase, the lines it spans).
-pub fn hits(rules: &[&Telling], texts: &[(String, String)]) -> Vec<(String, usize, String, String, String)> {
+pub fn hits(rules: &[&Telling], texts: &[ArtifactText]) -> Vec<(String, usize, String, String, String)> {
     let mut out = vec![];
-    for (path, text) in texts {
+    for (path, text) in texts.iter().filter_map(|(p, t)| Some((p, t.as_ref()?))) {
         let ws = words(text);
         let lines: Vec<&str> = text.lines().collect();
         for t in rules {
@@ -56,6 +58,27 @@ pub fn hits(rules: &[&Telling], texts: &[(String, String)]) -> Vec<(String, usiz
     out.sort();
     out.dedup();
     out
+}
+
+/// What a phrase comparison does not see (spec 11.1), said where its result is.
+pub const LIMIT: &str = "a forbidden phrase is compared with the artifact's text as both are encoded: the same word in another Unicode normal form, with look-alike letters, or with invisible characters inside it is not found";
+
+/// Why the mechanical layer cannot check some of the given artifacts (spec 11.1): they are not UTF-8 text, and some rule
+/// has phrases to look for. What could not be read is never called checked.
+pub fn unread(rules: &[&Telling], texts: &[ArtifactText]) -> Vec<String> {
+    let names: Vec<&str> = rules.iter().filter(|t| !t.forbid.is_empty()).map(|t| t.name.as_str()).collect();
+    if names.is_empty() {
+        return vec![];
+    }
+    let unread = texts.iter().filter(|(_, t)| t.is_none());
+    unread
+        .map(|(p, _)| {
+            format!(
+                "artifact {p} is not UTF-8 text, so the forbidden phrases of {} cannot be looked for in it: save it as UTF-8",
+                names.join(", ")
+            )
+        })
+        .collect()
 }
 
 /// Whether a reviewer may overrule a `broken` verdict (spec 11.2): a steward or the owner.
@@ -91,15 +114,19 @@ pub fn stale_reasons(canon: &Canon, me: u32) -> Vec<(u32, String)> {
         if !canon.status(o).in_view() {
             continue;
         }
+        out.extend(unread(&rules, texts).into_iter().map(|m| (o, m)));
         for (path, line, rule, phrase, text) in hits(&rules, texts) {
-            out.push((o, format!("telling rule {rule}: artifact {path} line {line} contains \"{phrase}\" (checked): \"{text}\"")));
+            out.push((
+                o,
+                format!("telling rule {rule}: artifact {path} line {line} contains {} (checked): {}", quoted(&phrase), quoted(&text)),
+            ));
         }
     }
     for v in latest_verdicts(canon) {
         if v.verdict == "broken" && v.entry < me && canon.status(v.entry).in_view() && rules.iter().any(|t| t.name == v.rule) {
             out.push((
                 v.entry,
-                format!("telling rule {}: artifact {} attested broken by {}: \"{}\"", v.rule, v.artifact, v.reviewer, v.quote),
+                format!("telling rule {}: artifact {} attested broken by {}: {}", v.rule, v.artifact, v.reviewer, quoted(&v.quote)),
             ));
         }
     }
@@ -116,13 +143,13 @@ pub fn list(world: &World) -> (String, Value) {
     let mut out = vec![];
     for t in &rules {
         let by = canon.entry(t.owner);
-        s += &format!("{}: {}    [entry {} line {}, by {}]\n", t.name, t.text, t.owner, t.line, by.author);
+        s += &format!("{}: {}    [entry {} line {}, by {}]\n", t.name, quoted(&t.text), t.owner, t.line, by.author);
         for p in &t.forbid {
-            s += &format!("  forbids \"{p}\" in every artifact (checked mechanically at submission)\n");
+            s += &format!("  forbids {} in every artifact (checked mechanically at submission)\n", quoted(p));
         }
         let vs: Vec<&TellingVerdict> = latest_verdicts(canon).into_iter().filter(|v| v.rule == t.name).collect();
         for v in &vs {
-            let q = if v.quote.is_empty() { String::new() } else { format!(": \"{}\"", v.quote) };
+            let q = if v.quote.is_empty() { String::new() } else { format!(": {}", quoted(&v.quote)) };
             s += &format!("  entry {} {}: {} (attested by {}){q}\n", v.entry, v.artifact, v.verdict, v.reviewer);
         }
         out.push(json!({"rule": t.name, "text": t.text, "forbid": t.forbid, "entry": t.owner, "line": t.line, "verdicts": vs}));

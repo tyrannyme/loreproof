@@ -6,7 +6,7 @@ use crate::pipeline::{self, check_view, open_view, Input, World};
 use crate::prover::Certifier;
 use crate::report;
 use crate::store::Store;
-use crate::text::Text;
+use crate::text::{quoted, Text};
 use loreproof_kernel::syntax::{Lit, Stmt, Term};
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashSet};
@@ -16,19 +16,7 @@ fn similar(a: &str, b: &str) -> bool {
     if a.contains(b) || b.contains(a) || !words(a).is_disjoint(&words(b)) {
         return true;
     }
-    // Edit distance of at most 2.
-    let (x, y): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-    let mut d: Vec<usize> = (0..=y.len()).collect();
-    for i in 1..=x.len() {
-        let mut prev = d[0];
-        d[0] = i;
-        for j in 1..=y.len() {
-            let t = d[j];
-            d[j] = (d[j] + 1).min(d[j - 1] + 1).min(prev + usize::from(x[i - 1] != y[j - 1]));
-            prev = t;
-        }
-    }
-    d[y.len()] <= 2
+    crate::text::distance(a, b) <= 2
 }
 
 /// `review-packet ID`.
@@ -57,13 +45,44 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
         },
     );
     let mut s = format!(
-        "review packet {id}: \"{}\" by {} (state {}, submitted at head {}, current head {})\n",
-        meta.title,
+        "review packet {id}: {} by {} (state {}, submitted at head {}, current head {})\n",
+        quoted(&meta.title),
         meta.author,
         meta.state,
         meta.submitted_at_head,
         world.canon.head()
     );
+    // A reviewer approves the text a contribution adds as much as its statements (spec 7.6).
+    s += &format!("summary by {}: {}\n", meta.author, quoted(&c.summary));
+    let mut msgs_j = vec![];
+    let adopted = |e: u32| world.canon.proposals.iter().filter(move |p| p.owner == e && p.adopted.is_none()).map(|p| &p.src);
+    for sec in &c.sections {
+        let stmts: Vec<&contrib::Src> = match sec {
+            Section::In { stmts, .. } | Section::Proposed { stmts, .. } => stmts.iter().collect(),
+            Section::Adopts { entry, .. } => adopted(*entry).collect(),
+            _ => vec![],
+        };
+        let from = if let Section::Adopts { entry, .. } = sec { format!("entry {entry} ") } else { String::new() };
+        for x in &stmts {
+            if let (Stmt::Constraint(n, ..), Some(m)) = (&x.stmt, &x.msg) {
+                s += &format!("message of constraint {n} ({from}line {}): {}\n", x.line, quoted(m));
+                msgs_j.push(json!({"constraint": n, "line": x.line, "message": m}));
+            }
+        }
+        let mut notes: Vec<&contrib::Attr> = stmts.iter().filter_map(|x| x.by.as_ref()).collect();
+        if let Section::Claims { lines, .. } = sec {
+            notes.extend(lines.iter().filter_map(|l| l.by.as_ref()));
+        }
+        notes.dedup();
+        for a in notes.into_iter().filter(|a| !a.note.is_empty()) {
+            s += &format!("note of @by {} ({from}line {}): {}\n", a.name, a.line, quoted(&a.note));
+        }
+        if let Section::Telling { name, text, forbid, line } = sec {
+            let forbid: Vec<String> = forbid.iter().map(|p| quoted(p)).collect();
+            let forbids = if forbid.is_empty() { String::new() } else { format!("; forbids {}", forbid.join(", ")) };
+            s += &format!("telling rule {name} (line {line}): {}{forbids}\n", quoted(text));
+        }
+    }
     s += &format!("class {} now: {}\n", out.class.word(), out.class.needs());
     s += &format!("verification against the current head: {:?}\n", out.decision);
     for cls in [Class::C, Class::B, Class::A] {
@@ -153,6 +172,9 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
     }
     for q in &out.quarantined {
         s += &format!("would quarantine entry {} ({}): {}\n", q.entry, q.continuity, q.reason);
+        for l in out.leaving.iter().filter(|l| l.entry == q.entry) {
+            s += &format!("  would leave: {}    [in {}]\n", l.statement, l.continuity);
+        }
     }
     for st in &out.stale {
         s += &format!("would make entry {} stale ({}): {}\n", st.entry, st.continuity, st.reason);
@@ -168,7 +190,7 @@ pub fn packet(store: &Store, world: &World, id: &str) -> Result<(String, Value),
         s += &format!("note: {p}\n");
     }
     s += "a steward's approval is an attested judgement and is recorded as such\n";
-    let j = json!({"id": id, "meta": meta, "outcome": out, "new_predicates": preds_j, "new_constraints": cons_j, "closures": clos_j});
+    let j = json!({"id": id, "meta": meta, "summary": c.summary, "messages": msgs_j, "outcome": out, "new_predicates": preds_j, "new_constraints": cons_j, "closures": clos_j});
     Ok((s, j))
 }
 
@@ -212,7 +234,7 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
         return Err(format!("entry {n} does not exist"));
     }
     let status = world.canon.status(n);
-    let mut s = format!("repair plan for entry {n} \"{}\" ({})\n", world.canon.entry(n).contrib.title, status.word());
+    let mut s = format!("repair plan for entry {n} {} ({})\n", quoted(&world.canon.entry(n).contrib.title), status.word());
     let mut items = vec![];
     let mut shared = HashSet::new();
     match status {

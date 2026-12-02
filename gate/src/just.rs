@@ -92,8 +92,11 @@ pub type Assignment = Vec<(String, String)>;
 /// combinations it occurs under, a read with what holds under every reachable one. Above it, the kernel's
 /// `choice_dependent` flag decides, and the output says that it is approximate.
 pub fn exact() -> u64 {
-    settings::limit(4096, 4) as u64
+    settings::limit(COMBINATIONS as usize, 4) as u64
 }
+
+/// The value of `exact` outside tests, which class rules use (spec 7.2).
+pub const COMBINATIONS: u64 = 4096;
 
 /// How many choice combinations a view has: the product of its choices' domain sizes (1 without choices), saturating.
 pub fn combinations(view: &View) -> u64 {

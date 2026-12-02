@@ -233,7 +233,7 @@ pub struct Canon {
     pub proposals: Vec<Proposal>,
     pub tellings: Vec<Telling>,
     /// Artifact texts by entry (path, text), loaded when telling rules need them (spec 11.1).
-    pub texts: BTreeMap<u32, Vec<(String, String)>>,
+    pub texts: BTreeMap<u32, Vec<crate::store::ArtifactText>>,
     /// Reviewers' verdicts on telling rules, in the order they were recorded.
     pub verdicts: Vec<TellingVerdict>,
     /// Stored witness per continuity: unknown -> value text.
@@ -306,6 +306,10 @@ impl Built {
     /// Where statement `i` of the canon is: pseudo-file and line.
     pub fn position(&self, i: usize) -> Option<(String, usize)> {
         self.files.iter().find_map(|(f, (_, os))| os.iter().position(|o| *o == Origin::Stmt(i)).map(|p| (f.clone(), p + 1)))
+    }
+    /// The statements, in order (none once `view` has moved them into the kernel's view).
+    pub fn statements(&self) -> impl Iterator<Item = &Stmt> {
+        self.stmts.iter().map(|l| &l.stmt)
     }
     /// The kernel view of these statements; they are moved into it, so this is done once (the origins stay). When
     /// `same` makes aliases, the kernel reads every name as its representative (kernel spec 2.6), so facts are also
@@ -382,11 +386,49 @@ impl Built {
             }
         }
         let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+        let near = |w: &str, n: &str| {
+            let of = match w {
+                "sort" => &sorts,
+                "predicate" => &preds,
+                "entity" => &ents,
+                _ => &syms,
+            };
+            crate::text::did_you_mean(n, of.iter().copied())
+        };
         found
             .into_iter()
             .filter(|(_, w, n)| seen.insert((w.to_string(), n.clone())))
-            .map(|(at, w, n)| (at, format!("undeclared {w} {n}")))
+            .map(|(at, w, n)| (at, format!("undeclared {w} {n}{}", near(w, &n))))
             .collect()
+    }
+
+    /// The first entity of the statement at a position that is in a column of another sort, and the sort that column takes.
+    pub fn wrong_sort(&self, file: &str, line: usize) -> Option<String> {
+        let (mut sort_of, mut cols_of): (HashMap<&str, &str>, HashMap<&str, &Vec<String>>) = Default::default();
+        for l in &self.stmts {
+            match &l.stmt {
+                Stmt::Entity(e, s) => _ = sort_of.insert(e, s),
+                Stmt::Pred(p, cols, _) => _ = cols_of.insert(p, cols),
+                _ => {}
+            }
+        }
+        let l = self.stmts.iter().find(|l| l.at.line == line && &*l.at.file == file)?;
+        let mut atoms: Vec<&Atom> = vec![];
+        match &l.stmt {
+            Stmt::Fact(a) | Stmt::Closed(a) => atoms.push(a),
+            Stmt::Rule(h, _) => atoms.push(h),
+            _ => {}
+        }
+        if let Stmt::Rule(_, b) | Stmt::Constraint(_, _, b) | Stmt::Unreachable(_, _, b) = &l.stmt {
+            atoms.extend(b.iter().filter_map(|x| if let Lit::Pos(a) | Lit::Neg(a) = x { Some(a) } else { None }));
+        }
+        atoms.into_iter().find_map(|a| {
+            a.args.iter().zip(cols_of.get(a.pred.as_str())?.iter()).enumerate().find_map(|(k, (t, want))| {
+                let Term::Ent(e) = t else { return None };
+                let is = sort_of.get(e.as_str())?;
+                (is != want).then(|| format!("{}'s column {} takes a {want} and {e} is a {is}", a.pred, k + 1))
+            })
+        })
     }
 
     pub fn view(&mut self) -> Result<View, loreproof_kernel::Error> {

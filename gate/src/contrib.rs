@@ -2,7 +2,6 @@
 use crate::text::Text;
 use loreproof_kernel::syntax::{self, Atom, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fmt;
 
 /// A kernel statement with its canonical text and its line in the contribution file.
@@ -13,6 +12,8 @@ pub struct Src {
     pub line: usize,
     /// The `@by` attribution in force at this statement (spec 12), if any.
     pub by: Option<Attr>,
+    /// For a constraint, its `%!` message (spec 3.1): it belongs to this statement, never to a name.
+    pub msg: Option<String>,
 }
 
 /// An attribution, `@by NAME on DATE note` (spec 12): who decided the statements that follow it, and when.
@@ -187,8 +188,6 @@ pub struct Contribution {
     /// `date:` (`YYYY-MM-DD`), when the content was decided, if not when it was submitted (spec 12); empty if absent.
     pub date: String,
     pub sections: Vec<Section>,
-    /// `%!` messages by constraint name.
-    pub messages: BTreeMap<String, String>,
 }
 
 /// A malformed contribution: line (0 when none) and message.
@@ -249,7 +248,7 @@ fn kernel_err(e: loreproof_kernel::Error) -> Malformed {
 
 fn view_block(file: &str, first: usize, lines: &[&str]) -> Result<Vec<Src>, Malformed> {
     let stmts = syntax::parse_view(file, &padded(first, lines)).map_err(kernel_err)?;
-    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt, by: None }).collect())
+    Ok(stmts.into_iter().map(|l| Src { text: l.stmt.text(), line: l.at.line, stmt: l.stmt, by: None, msg: None }).collect())
 }
 
 /// Whether `s` is a date `YYYY-MM-DD`.
@@ -450,13 +449,103 @@ fn expect_block(file: &str, first: usize, lines: &[&str]) -> Result<Vec<Expect>,
     Ok(out)
 }
 
+/// The text of a contribution file (spec 3.3): UTF-8, with a byte-order mark at its start ignored, and no control
+/// characters but newline (or carriage return and newline) and tab.
+fn decode(bytes: &[u8]) -> Result<&str, Malformed> {
+    let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+    let utf8 = "contributions are UTF-8 text: save the file as UTF-8 (in Windows PowerShell 5.1, -Encoding utf8)";
+    if bytes.starts_with(b"\xff\xfe") || bytes.starts_with(b"\xfe\xff") {
+        return bad(0, format!("the file is UTF-16, not UTF-8; {utf8}"));
+    }
+    let line = |at: usize| 1 + bytes[..at].iter().filter(|b| **b == b'\n').count();
+    let text = std::str::from_utf8(bytes).map_err(|e| Malformed {
+        line: line(e.valid_up_to()),
+        msg: format!(
+            "the file is not UTF-8 (byte 0x{:02x} here); it was probably saved in a Windows code page; {utf8}",
+            bytes[e.valid_up_to()]
+        ),
+    })?;
+    for (i, c) in text.char_indices().filter(|(_, c)| crate::text::control(*c)) {
+        if c == '\r' && bytes.get(i + 1) == Some(&b'\n') {
+            continue;
+        }
+        let nul = if c == '\0' { " (a file saved as UTF-16 is full of them; contributions are UTF-8)" } else { "" };
+        return bad(line(i), format!("control character U+{:04X}{nul}: only newline and tab may appear in a contribution", c as u32));
+    }
+    Ok(text)
+}
+
+/// Attaches `%!` messages to the constraints directly after them (spec 3.1): a message belongs to a constraint parsed from
+/// this section, the first statement of the line after it, and to nothing else; a message before anything else is an
+/// error.
+fn attach_messages(first: usize, body: &[&str], stmts: &mut [Src]) -> Result<(), Malformed> {
+    let mut pending: Vec<&str> = vec![];
+    let mut at = 0;
+    for (i, l) in body.iter().enumerate() {
+        let t = l.trim();
+        if let Some(m) = t.strip_prefix("%!") {
+            at = first + i;
+            pending.push(m.trim());
+        } else if !t.is_empty() && !pending.is_empty() {
+            match stmts.iter_mut().find(|s| s.line == first + i) {
+                Some(s) if matches!(s.stmt, Stmt::Constraint(..)) => s.msg = Some(pending.join(" ")),
+                _ => break,
+            }
+            pending.clear();
+        }
+    }
+    if pending.is_empty() {
+        Ok(())
+    } else {
+        bad(at, "a %! message must be directly before the constraint of this contribution that it belongs to")
+    }
+}
+
+/// Checks an artifact path (spec 3.4): relative, inside `artifacts/`, and naming the same file on every platform, so the
+/// rules are the strictest platform's on all of them.
+fn artifact_path(line: usize, path: &str) -> Result<(), Malformed> {
+    let device = |p: &str| {
+        let stem = p.split('.').next().unwrap_or(p).trim_end().to_uppercase();
+        let numbered = |n: &str| {
+            stem.strip_prefix(n)
+                .is_some_and(|d| matches!(d, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "\u{b9}" | "\u{b2}" | "\u{b3}"))
+        };
+        matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$") || numbered("COM") || numbered("LPT")
+    };
+    let why = if path.starts_with('/') {
+        Some("is absolute")
+    } else if path.contains('\\') {
+        Some("contains a backslash")
+    } else if path.contains([':', '*', '?', '"', '<', '>', '|']) || path.chars().any(crate::text::control) {
+        Some("contains a character that file names on some platforms may not (: * ? \" < > | or a control character)")
+    } else {
+        path.split('/').find_map(|p| match p {
+            "" => Some("has an empty component"),
+            "." | ".." => Some("has a . or .. component"),
+            p if p.ends_with(['.', ' ']) => Some("has a component that ends in a dot or a space"),
+            p if device(p) => Some("has a component that is a device name on Windows"),
+            _ => None,
+        })
+    };
+    match why {
+        Some(w) => bad(
+            line,
+            format!(
+                "artifact path {} {w}: artifact paths are relative, stay inside artifacts/, use / and name the same file on every platform",
+                crate::text::quoted(path)
+            ),
+        ),
+        None => Ok(()),
+    }
+}
+
 fn term_text(t: &Term) -> String {
     t.text()
 }
 
 /// Parses a contribution file. `file` names it in kernel messages.
 pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
-    let text = std::str::from_utf8(bytes).map_err(|_| Malformed { line: 0, msg: "the file is not UTF-8".into() })?;
+    let text = decode(bytes)?;
     let lines: Vec<&str> = text.split('\n').map(|l| l.strip_suffix('\r').unwrap_or(l)).collect();
     // Directive positions.
     // `@by` lines belong to the section they are in (spec 3).
@@ -478,7 +567,6 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
         summary: String::new(),
         date: String::new(),
         sections: vec![],
-        messages: BTreeMap::new(),
     };
     let mut seen_keys = vec![];
     for (k, &d) in dirs.iter().enumerate() {
@@ -534,24 +622,8 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
             "@contribution" => return bad(line, "@contribution appears twice"),
             "@in" | "@proposed" if toks.len() == 2 => {
                 let cont = ident(line, toks[1], "continuity")?;
-                let stmts = attribute(view_block(file, line + 1, &by_lines)?);
-                // `%!` messages immediately before constraints.
-                let mut pending: Vec<&str> = vec![];
-                for l in &by_lines {
-                    let t = l.trim();
-                    if let Some(m) = t.strip_prefix("%!") {
-                        pending.push(m.trim());
-                    } else if let Some(rest) = t.strip_prefix("constraint") {
-                        if !pending.is_empty() {
-                            let name: String =
-                                rest.trim_start().chars().take_while(|ch| ch.is_ascii_alphanumeric() || *ch == '_').collect();
-                            c.messages.insert(name, pending.join(" "));
-                        }
-                        pending.clear();
-                    } else if !t.is_empty() {
-                        pending.clear();
-                    }
-                }
+                let mut stmts = attribute(view_block(file, line + 1, &by_lines)?);
+                attach_messages(line + 1, &by_lines, &mut stmts)?;
                 c.sections.push(if toks[0] == "@in" {
                     Section::In { cont, stmts, excludes: vec![], line }
                 } else {
@@ -684,8 +756,10 @@ pub fn parse(file: &str, bytes: &[u8]) -> Result<Contribution, Malformed> {
                     return bad(line, "@artifact takes no body");
                 }
                 let path = toks[1].to_string();
-                if path.starts_with('/') || path.split('/').any(|p| p == ".." || p.is_empty()) {
-                    return bad(line, "artifact paths are relative and stay inside artifacts/");
+                artifact_path(line, &path)?;
+                let same = |s: &Section| matches!(s, Section::Artifact { path: p, .. } if p.to_lowercase() == path.to_lowercase());
+                if c.sections.iter().any(same) {
+                    return bad(line, format!("artifact path {path} is listed twice, or differs from another only by case"));
                 }
                 let stance = match &toks[3..] {
                     ["narration"] => Stance::Narration,
@@ -760,8 +834,8 @@ mod tests {
                    @expect trunk\nq(a).\nnot r(_, ?u).\n@claims s in trunk standing mistaken\nentity z : thing.\np(z).\n";
         let c = parse("t", src.as_bytes()).unwrap();
         assert_eq!(c.base, 3);
-        assert_eq!(c.messages["c"], "{X} is bad.");
         let Section::In { stmts, .. } = &c.sections[0] else { panic!() };
+        assert_eq!(stmts[0].msg.as_deref(), Some("{X} is bad."));
         assert_eq!(stmts[1].text, "p(a).");
         assert_eq!(stmts[1].line, 9);
         let Section::Expect { items, .. } = &c.sections[1] else { panic!() };

@@ -1,11 +1,11 @@
 //! Authority (system spec 7): each contribution's class, computed from what it changes in the canon (its `Effect`)
 //! and the canon before it, with a reason per change. The author cannot declare it, and neither the order of statements
 //! nor the directives that made a change matter: the same effect gets the same class whatever its phrasing.
-use crate::canon::{Canon, Effect, Index, Route};
+use crate::canon::{Canon, Effect, Index, Route, Status};
 use crate::contrib::Src;
 use crate::open::{Marking, Settle};
 use crate::text::Text;
-use loreproof_kernel::syntax::{Dom, Lit, Stmt, Term};
+use loreproof_kernel::syntax::{Dom, Kind, Lit, Stmt, Term};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -127,6 +127,23 @@ fn before(canon: &Canon, ix: &Index) -> Before {
         }
     }
     b
+}
+
+/// Whether every value of `old` is one of `new`.
+fn covers(new: &Dom, old: &Dom) -> bool {
+    match (new, old) {
+        (Dom::Range(a, b), Dom::Range(c, d)) => a <= c && d <= b,
+        (Dom::Set(n), Dom::Set(o)) => o.iter().all(|x| n.contains(x)),
+        _ => false,
+    }
+}
+
+/// How many values a domain has.
+fn size(d: &Dom) -> u64 {
+    match d {
+        Dom::Range(lo, hi) => u64::try_from(i128::from(*hi) - i128::from(*lo) + 1).unwrap_or(u64::MAX),
+        Dom::Set(s) => s.len() as u64,
+    }
 }
 
 /// Every unknown's and choice's marking in a view given as statement indices.
@@ -269,6 +286,48 @@ fn settled<'a>(args: &'a [Term], marks: &BTreeMap<String, Marking>) -> Vec<(&'a 
         unknowns(args).into_iter().filter_map(|u| marks.get(u).filter(|m| m.settling() != Settle::Free).map(|m| (u, *m))).collect();
     out.sort_by_key(|(u, m)| (std::cmp::Reverse(*m), *u));
     out.dedup();
+    out
+}
+
+/// Something that leaves a view because its entry is quarantined (spec 10.1), and the continuity that held it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct Leaving {
+    pub entry: u32,
+    pub continuity: String,
+    pub statement: String,
+    /// Its index in `Canon::stmts`, for a statement of the language.
+    #[serde(skip)]
+    pub stmt: Option<usize>,
+}
+
+/// What leaves the views because the canon `after` has entries quarantined that `before` has in view: their statements
+/// (not one that the view still holds because another entry states it too), exclusions, claim sets and telling rules.
+pub fn leaving(before: &Canon, after: &Canon) -> Vec<Leaving> {
+    let gone: BTreeSet<u32> =
+        (1..=before.head()).filter(|&e| before.status(e).in_view() && after.status(e) == Status::Quarantined).collect();
+    if gone.is_empty() {
+        return vec![];
+    }
+    let (bix, aix) = (before.index(), after.index());
+    let mut out: Vec<Leaving> = vec![];
+    let mut seen: BTreeSet<usize> = BTreeSet::new();
+    for (c, view) in bix.views.iter().filter(|(c, _)| aix.views.contains_key(*c)) {
+        let held: BTreeSet<&str> = aix.view(c).map(|i| after.stmts[i].src.text.as_str()).collect();
+        for &i in view {
+            let s = &after.stmts[i];
+            if gone.contains(&s.owner) && s.retracted.is_none() && !held.contains(s.src.text.as_str()) && seen.insert(i) {
+                out.push(Leaving { entry: s.owner, continuity: s.cont.clone(), statement: s.src.text.clone(), stmt: Some(i) });
+            }
+        }
+    }
+    let other = |entry: u32, continuity: &str, statement: String| Leaving { entry, continuity: continuity.into(), statement, stmt: None };
+    out.extend(
+        before.excludes.iter().filter(|x| gone.contains(&x.owner)).map(|x| other(x.owner, &x.cont, format!("@exclude {}", x.src.text))),
+    );
+    out.extend(before.claimsets.iter().filter(|x| gone.contains(&x.owner)).map(|x| other(x.owner, &x.cont, format!("@claims {}", x.name))));
+    let told = before.tellings_in_force().into_iter().filter(|t| gone.contains(&t.owner));
+    out.extend(told.map(|t| other(t.owner, "every continuity", format!("@telling {}", t.name))));
+    out.sort_by_key(|l| (l.entry, l.stmt.unwrap_or(usize::MAX)));
     out
 }
 
@@ -432,6 +491,12 @@ pub fn classify(before: &Canon, after: &Canon, eff: &Effect, n: u32, author: &st
                     format!("{what} {u} to declare it again as {}", if new.is_choice() { "a choice" } else { "an unknown" }),
                 )),
                 Some(_) => out.push(r(rev, src, format!("{what} the declaration of {u} to declare it again (a revision){lowered}"))),
+                // Fewer values of a choice: the combinations with the rest are no longer checked, as with `unreachable`.
+                None if old.is_choice() && declared.get(u).is_some_and(|d| d.2.is_choice() && !covers(&d.1, &b.domains[u].1)) => out.push(r(
+                    Class::C,
+                    src,
+                    format!("{what} {u} to declare it again without some of its values: combinations with them are no longer checked (a relaxation)"),
+                )),
                 None => match settle(
                     src,
                     u,
@@ -471,6 +536,17 @@ pub fn classify(before: &Canon, after: &Canon, eff: &Effect, n: u32, author: &st
     // continuity: a fact added to a view that holds one of them and that may match it settles the unknown (spec 5.4,
     // item 3), in every continuity whose view would contain the added fact.
     let mut marked_cache: BTreeMap<String, Vec<Marked>> = BTreeMap::new();
+    // The most choice combinations of a view that holds statement `i`.
+    let combinations = |i: usize| -> u64 {
+        let of = |c: &str| {
+            let choices = aix.view(c).filter_map(|k| match &after.stmts[k].src.stmt {
+                Stmt::Symbol(_, _, d, Kind::Choice) => Some(size(d)),
+                _ => None,
+            });
+            choices.fold(1u64, u64::saturating_mul)
+        };
+        aix.holding(i).map(of).max().unwrap_or(1)
+    };
     for &i in &added {
         let src = src_of(i);
         let cont = after.stmts[i].cont.clone();
@@ -499,6 +575,16 @@ pub fn classify(before: &Canon, after: &Canon, eff: &Effect, n: u32, author: &st
                             "turns {u} from {} into {}",
                             if old.is_choice() { "a choice" } else { "an unknown" },
                             if m.is_choice() { "a choice" } else { "an unknown" }
+                        ),
+                    ),
+                    // Every combination of every choice is checked, so one that leaves too many takes from everyone's checks.
+                    _ if m.is_choice() && combinations(i) > crate::just::COMBINATIONS => r(
+                        Class::B,
+                        src,
+                        format!(
+                            "declares the choice {u}, which leaves {} choice combinations in a view (more than {}): each is checked at every submission, and what reports say of them is approximate",
+                            combinations(i),
+                            crate::just::COMBINATIONS
                         ),
                     ),
                     _ => r(class, src, why),
@@ -703,6 +789,26 @@ pub fn classify(before: &Canon, after: &Canon, eff: &Effect, n: u32, author: &st
             Route::Adopt(e) => format!("adopting entry {e}'s proposal retracts"),
         };
         retraction(&Src { line, ..st.src.clone() }, &st.cont, &what, &mut out, &mut forbid, lowered(route));
+    }
+    // What leaves a view with a quarantined entry is retracted from it (spec 10.1): the class is the effect's.
+    for l in leaving(before, after) {
+        let what = format!("quarantine of entry {} retracts", l.entry);
+        match l.stmt {
+            Some(i) => {
+                let st = &after.stmts[i];
+                retraction(&Src { line: 0, ..st.src.clone() }, &st.cont, &what, &mut out, &mut forbid, false);
+            }
+            None if l.statement.starts_with("@telling") => {
+                let name = l.statement.trim_start_matches("@telling ").to_string();
+                out.push(at(
+                    Class::C,
+                    0,
+                    l.statement,
+                    format!("quarantine of entry {} removes the telling rule {name} (the owner's)", l.entry),
+                ));
+            }
+            None => out.push(at(Class::B, 0, l.statement, format!("{what} it from {} (a revision)", l.continuity))),
+        }
     }
     out.sort_by_key(|x| x.line);
     forbid.sort();

@@ -209,7 +209,7 @@ fn telling_rules_are_checked_mechanically_and_attested_by_reviewers() {
     assert!(stale.contains("\"entry\":2") && stale.contains("rang the BELL of"), "{stale}");
     assert_eq!(status_of(&w, 2), "stale");
     let o = lp(&["telling", &w]);
-    assert!(o.has("no_bell_name: No text names the great bell.") && o.has("checked"), "{}", o.stdout);
+    assert!(o.has("no_bell_name: \"No text names the great bell.\"") && o.has("checked"), "{}", o.stdout);
     // At submission a forbidden phrase rejects, quoting the line; a word that only contains it does not.
     let o = check(&w, &a);
     assert_eq!(o.code, 1);
@@ -303,7 +303,7 @@ fn statements_are_attributed_and_history_answers_who_decided_what_and_when() {
         "{}",
         o.stdout
     );
-    assert!(o.has("attributed to agent:mira on 2019-04-01 (entry 2 line 12): at the second table read"), "{}", o.stdout);
+    assert!(o.has("attributed to agent:mira on 2019-04-01 (entry 2 line 12), with the note \"at the second table read\""), "{}", o.stdout);
     let j = lp(&["history", &w, "born(mira_quell, Y)", "--json"]).json();
     assert_eq!(j["statements"].as_array().unwrap().len(), 2);
     assert_eq!(lp(&["replay", &w]).code, 0);

@@ -133,7 +133,7 @@ loreproof brief thornwick bryn_holloway
 
 ```text
 ...
-  hive_guest(person)    base, 0 fact(s); free exemption: only switches off unsworn_in_combe    % a guest the keepers allow into the Combe
+  hive_guest(person)    base, 0 fact(s); free exemption: only switches off unsworn_in_combe    % "a guest the keepers allow into the Combe" (entry 1)
 ...
   ?d_ivo : time in [100, 110]    [entry 1 line 60]
 ...
@@ -199,11 +199,11 @@ loreproof check thornwick early.lore --as agent:wren # exit 1
 REJECTED "Tam at the Swarming" (verified against head 2)
 violations:
   violation in trunk: unborn_actor(tam_rook,100)
-    tam_rook is recorded doing something in year 100, before they were born.
+    message (entry 1 line 35): "tam_rook is recorded doing something in year 100, before they were born."
     kind: contradiction   assurance: proved   witness_dependent: no
 ...
   violation in trunk: unsworn_in_combe(tam_rook,ev_swarming)
-    tam_rook went into the Combe at ev_swarming without having sworn the keepers' oath, and is no guest of the keepers.
+    message (entry 1 line 44): "tam_rook went into the Combe at ev_swarming without having sworn the keepers' oath, and is no guest of the keepers."
     kind: missing   assurance: checked   witness_dependent: no
 ...
     open absences: sworn_by(tam_rook,100), hive_guest(tam_rook)

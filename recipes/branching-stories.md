@@ -163,7 +163,7 @@ loreproof check thornwick bryn-dies.lore --as agent:moth # exit 1
 REJECTED "Bryn's death" (verified against head 5)
 violations:
   violation in trunk: dead_actor(bryn_holloway,?t_walk)
-    bryn_holloway is recorded doing something in year ?t_walk, after they died.
+    message (entry 1 line 38): "bryn_holloway is recorded doing something in year ?t_walk, after they died."
     kind: contradiction   assurance: proved under ?t_walk=123, ?way=ev_ridge_walk   witness_dependent: no
     under 2 of 6 reachable choice combinations: ?t_walk=123, ?way=ev_ridge_walk; ?t_walk=123, ?way=ev_river_walk   choice_dependent: yes
 ...

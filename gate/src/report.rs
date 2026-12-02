@@ -10,6 +10,7 @@
 use crate::canon::{Built, Canon, Origin};
 use crate::just::{justify, subst, Just, Sym};
 use crate::prover::Certifier;
+use crate::text::quoted;
 use loreproof_explain::Node;
 use loreproof_kernel::syntax::Op;
 use loreproof_kernel::{Model, Violation};
@@ -42,6 +43,9 @@ pub struct VDiag {
     pub constraint: String,
     pub violation: String,
     pub message: String,
+    /// Where the message was written, when a contributor wrote it (spec 3.3): it is then that entry's text, not the gate's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message_from: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub expectation: Option<String>,
     /// `contradiction` or `missing`.
@@ -193,6 +197,13 @@ impl Occurs {
 }
 
 impl VDiag {
+    /// The message as text output shows it: a contributor's is quoted and attributed to the entry that wrote it.
+    pub fn message_text(&self) -> String {
+        match &self.message_from {
+            Some(from) => format!("message ({from}): {}", quoted(&self.message)),
+            None => self.message.clone(),
+        }
+    }
     /// The combinations it occurs under, as a clause to add to a one-line report (empty without choices).
     pub fn under_text(&self) -> String {
         self.occurs
@@ -675,6 +686,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         all_open.clone()
     };
     let expectation = canon.expects.iter().find(|e| e.name() == v.constraint);
+    let mut message_from = None;
     let message = match expectation {
         Some(e) => format!(
             "expectation {}.{} ({}, line {}) does not hold in {}: {}",
@@ -686,13 +698,23 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
             e.item.text
         ),
         None => {
-            let msg = canon
-                .entries
-                .iter()
-                .rev()
-                .find_map(|en| en.contrib.messages.get(&v.constraint).filter(|_| en.status.in_view()))
-                .cloned()
-                .or_else(|| crate::canon::PRELUDE_MESSAGES.iter().find(|m| m.0 == v.constraint).map(|m| m.1.to_string()));
+            // The message of the violated statement itself: one that another entry wrote is never shown for it (spec 3.1).
+            let stmt = match &j.tree.nodes[0] {
+                Node::Rule { rule, .. } => built.locate(&view.rules()[*rule].at.file, view.rules()[*rule].at.line),
+                _ => None,
+            };
+            let msg = match stmt {
+                Some(Origin::Stmt(i)) => {
+                    let s = &canon.stmts[i];
+                    message_from = s.src.msg.as_ref().map(|_| match s.adopted_from {
+                        Some(p) => format!("entry {p} line {}", s.src.line),
+                        None if s.owner == me => format!("this contribution, line {}", s.src.line),
+                        None => format!("entry {} line {}", s.owner, s.src.line),
+                    });
+                    s.src.msg.clone()
+                }
+                _ => crate::canon::PRELUDE_MESSAGES.iter().find(|m| m.0 == v.constraint).map(|m| m.1.to_string()),
+            };
             let binding: Vec<(String, String)> = match &j.tree.nodes[0] {
                 Node::Rule { rule, .. } if withheld && !proved => {
                     let vars = &view.rules()[*rule].vars;
@@ -766,6 +788,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
         constraint: v.constraint.clone(),
         violation: built.shown(&if proved { j.root(view) } else { shown_root(view, &j, &taint) }),
         message,
+        message_from,
         expectation: expectation.map(|e| e.item.text.clone()),
         kind: if all_open.is_empty() { "contradiction" } else { "missing" }.into(),
         assurance: if certificate.is_some() { "proved" } else { "checked" }.into(),
@@ -793,7 +816,7 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
 pub fn render(d: &VDiag, shared: &mut HashSet<String>) -> String {
     let mut s =
         format!("  {} in {}: {}\n", if d.expectation.is_some() { "expectation failure" } else { "violation" }, d.continuity, d.violation);
-    s += &format!("    {}\n", d.message);
+    s += &format!("    {}\n", d.message_text());
     let under = d.proved_under.as_ref().map(|a| format!("{} under {}", d.assurance, assignment_text(a)));
     let assurance = if d.unresolved {
         "checked: unresolved (no witness found within the search budget; not a proof of inconsistency)"

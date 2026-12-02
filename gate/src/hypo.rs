@@ -404,7 +404,7 @@ impl<'c> Space<'c> {
             for d in &c.contradictions {
                 let a = if c.assurance == "unresolved" { "checked: unresolved".to_string() } else { c.assurance.to_string() };
                 let under = c.proved_under.as_ref().filter(|_| d.certificate.is_some()).map(|u| format!(" under {u}")).unwrap_or_default();
-                t.contradictions.push(format!("{case}{}: {} [{a}{under}, under the hypothesis]", d.violation, d.message));
+                t.contradictions.push(format!("{case}{}: {} [{a}{under}, under the hypothesis]", d.violation, d.message_text()));
                 t.certificates.extend(d.certificate.clone().filter(|_| weakest == "proved"));
             }
         }
@@ -546,7 +546,7 @@ impl<'c> Space<'c> {
                     if seen.len() < 20 && seen.insert(v.atom.clone()) {
                         let mut d = report::diagnose(self.canon, &self.cont, &built, m, &cert, v, 0);
                         self.requirement(&mut d, &v.constraint);
-                        c.unsupported.push(format!("{}: {}", d.violation, d.message));
+                        c.unsupported.push(format!("{}: {}", d.violation, d.message_text()));
                     }
                 }
                 Ok(())
@@ -621,6 +621,7 @@ impl<'c> Space<'c> {
     /// A requirement constraint's violation, said as the claim line that does not hold.
     fn requirement(&self, d: &mut VDiag, constraint: &str) {
         if let Some(l) = self.reqs.get(constraint).map(|&k| &self.lines[k]) {
+            d.message_from = None;
             d.message = format!("the claim line `{}` ({} line {}) does not hold under the hypothesis", l.text, l.claim_set, l.line);
         }
     }
@@ -873,7 +874,7 @@ impl<'c> Space<'c> {
                     a => format!("{a} under the hypothesis"),
                 });
                 for d in &c.contradictions {
-                    t.contradictions.push(format!("{}: {}", d.violation, d.message));
+                    t.contradictions.push(format!("{}: {}", d.violation, d.message_text()));
                     if c.assurance == "proved" && d.proved_under.is_none() {
                         t.certificates.extend(d.certificate.clone());
                     }

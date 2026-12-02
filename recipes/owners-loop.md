@@ -91,9 +91,9 @@ loreproof check thornwick rules-draft.lore --as owner # exit 3
 
 ```text
 ...
-would quarantine entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): ivo_teague is recorded as dying in two different years, ?d_ivo and 112.
+would quarantine entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): message (this contribution, line 9): "ivo_teague is recorded as dying in two different years, ?d_ivo and 112."
 ...
-would quarantine entry 2 (trunk): master_too_young(tam_rook,cass_merrin,120): cass_merrin took tam_rook as apprentice in year 120 but was not born at least fifteen years before them.
+would quarantine entry 2 (trunk): master_too_young(tam_rook,cass_merrin,120): message (this contribution, line 12): "cass_merrin took tam_rook as apprentice in year 120 but was not born at least fifteen years before them."
 ...
 ```
 
@@ -106,7 +106,7 @@ loreproof check thornwick rules.lore --as owner # exit 3
 
 ```text
 ...
-would quarantine entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): ivo_teague is recorded as dying in two different years, ?d_ivo and 112.
+would quarantine entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): message (this contribution, line 9): "ivo_teague is recorded as dying in two different years, ?d_ivo and 112."
 ...
 note: it would quarantine 1 entry: it takes effect only when approved with loreproof review (the owner's own submission is its own approval at every class, except a revision that would quarantine other entries: that is parked, so that what it removes is seen before it is confirmed)
 ```
@@ -138,7 +138,7 @@ loreproof status thornwick
 ```text
 ACCEPTED "One death per person; masters older than apprentices" as entry 4 (class C)
 ...
-quarantined entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): ivo_teague is recorded as dying in two different years, ?d_ivo and 112.
+quarantined entry 3 (trunk): died_twice(ivo_teague,?d_ivo,112): message (this contribution, line 9): "ivo_teague is recorded as dying in two different years, ?d_ivo and 112."
 ...
 contributions: 3 active, 1 quarantined
   entry 3 quarantined "Ivo's last winter" by agent:moth

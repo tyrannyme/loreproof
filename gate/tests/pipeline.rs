@@ -251,7 +251,7 @@ fn exit_statuses_for_usage_and_malformed_input() {
     assert_eq!(lp(&["submit", &w, bad.to_str().unwrap(), "--as", "agent:mira"]).code, 2, "the class cannot be declared");
     let art = contribution(&s, "art", "agent:mira", "@artifact missing.md stance narration\n");
     assert_eq!(lp(&["submit", &w, &art, "--as", "agent:mira"]).code, 2, "missing artifact");
-    assert_eq!(lp(&["status", s.join("nowhere").to_str().unwrap()]).code, 2);
+    assert_eq!(lp(&["status", s.join("nowhere").to_str().unwrap()]).code, 4, "no world");
 }
 
 #[test]
