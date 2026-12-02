@@ -168,68 +168,85 @@ The evidence for these additions is in section 3. The third scenario sequence, 5
 ## 5. Performance and scaling
 
 The figures in this section are for gate 0.9.0 and kernel specification 2.0, measured once, by the benchmark, on
-2 December 2026 (each measurement three runs; the spread is in [`eval/bench/RESULTS.md`](../eval/bench/RESULTS.md), and
-was under 5% almost everywhere). Figures from an earlier build are labelled as such and kept only where the change is
-the point.
+2 December 2026, at two commits named with the figures (each measurement three runs, and one run above 120 s). At
+7db2f11 the spread was under 5% almost everywhere; b6078be was measured on a busy machine (other builds and tests on the
+cores not used for it), with times higher for that and a median spread of 15%, so times at the two commits are not
+comparable except where a paired measurement is named. All spreads are in
+[`eval/bench/RESULTS.md`](../eval/bench/RESULTS.md). Figures from an earlier build are labelled as such and kept only
+where the change is the point.
 
 ### 5.1 The kernel
 
-Kernel alone (`lpk check`), the synthetic world with ten constraints (measured once):
+Kernel alone (`lpk check`), the synthetic world with ten constraints (b6078be, measured once, under load):
 
 | World | Time | Memory |
 |---|---|---|
-| 15 thousand base facts | 0.023 s | 13 MB |
-| 150 thousand base facts | 0.20 s | 104 MB |
-| 1.5 million base facts | 2.6 s | 1.0 GB |
-| A 5,000-step ancestry chain (12.5 million derived facts) | 1.9 s | 631 MB |
-| 20,000 rulers of one place (a non-equality self-join) | 6.2 s | 44 MB |
+| 15 thousand base facts | 0.026 s | 13 MB |
+| 150 thousand base facts | 0.20 s | 105 MB |
+| 1.5 million base facts | 3.0 s | 1.0 GB |
+| A 5,000-step ancestry chain (12.5 million derived facts) | 3.1 s | 633 MB |
+| 20,000 rulers of one place (a non-equality self-join) | 7.8 s | 43 MB |
 
 Cost follows the shape of the rules, not the number of facts: a transitive closure costs its output, and a self-join
-on an inequality is quadratic in its largest group (4.0 times the time per doubling of the rulers, 25 s at 40,000).
-Against the earlier build of the kernel (the first milestone's, specification 1.2), the chain got faster (it took
-2.3 s and 825 MB) and the rulers slower (4.5 s). Rules are written by contributors, so the kernel
+on an inequality is quadratic in its largest group (4.0 times the time per doubling of the rulers, 25 s at 40,000; 7db2f11).
+Against the earlier build of the kernel (the first milestone's, specification 1.2), at 7db2f11 the chain got faster (1.9 s
+and 631 MB, where it took 2.3 s and 825 MB) and the rulers slower (6.2 s against 4.5 s). Rules are written by contributors, so the kernel
 has a work budget and reports `resource` instead of a verdict when it is exceeded; the gate now uses the kernel's own
 budget, and a contribution with a deliberately wide constraint (a five-way product of persons) is refused after
-33–34 s, whatever the world's size.
+34–43 s under load (b6078be; 33–34 s at 7db2f11), whatever the world's size.
 
 The explainer (`lpx`) costs nothing measurable on a consistent view and about 7 µs per violation otherwise: 0.17 s
-against 0.09 s for 12,000 violations at 15 thousand facts, printing 7.3 MB of JSON.
+against 0.09 s for 12,000 violations at 15 thousand facts, printing 7.3 MB of JSON (7db2f11).
 
 ### 5.2 The gate
 
-The gate, not the kernel, is the limit, and since the earlier build it has become slower and much larger, while the
+The gate, not the kernel, is the limit. It takes more time and memory than the first milestone's build did, while the
 costs that multiplied with unknowns, claim sets and the log came down.
 
-Gate (measured once):
+Gate (b6078be, measured once, under load):
 
 | Base facts | `submit`, valid | Rejection | `query` | Memory of `submit` |
 |---|---|---|---|---|
-| 15 thousand | 0.40 s | 0.15 s | 0.10 s | 225 MB |
-| 150 thousand | 4.65 s | 1.60 s | 1.18 s | 2.2 GB |
-| 1.5 million | cannot be loaded: `init` runs out of memory at a 12 GB cap after 48 s | – | – | over 11 GB |
+| 15 thousand | 0.70 s | 0.35 s | 0.10 s | 175 MB |
+| 150 thousand | 6.34 s | 3.56 s | 1.02 s | 1.1 GB |
+| 1.5 million | 121 s (one run) | 40 s | 11.6 s | 10.4 GB |
 
-- A valid `submit` takes 18 to 24 times as long as one kernel check of the same view, and makes 30 kernel checks, 27 of them for claim-set
-  hypotheses. A rejection stops after 4. With no unknowns, claim sets, expectations or proofs, the gate makes one
-  check and costs 6 times the kernel.
-- Memory is 14 KB per base fact, against 0.7 KB for the kernel. The gate's worker threads account for about a third
-  of it (held to one core, a `submit` at 150 thousand facts needs 1.35 GB and 7.3 s); the rest is the gate's own. At
-  about 800 thousand facts a `submit` would need 12 GB (extrapolated). The earlier build needed 6.3 GB at 1.5 million
-  facts, and 670 MB at 150 thousand; this build needs three times as much.
+At 150 thousand facts, the commits 7db2f11 and b6078be run alternately under the same load (three runs each):
+
+| Command | 7db2f11 | b6078be |
+|---|---|---|
+| `submit`, valid | 6.36 s, 2.2 GB | 6.44 s, 1.1 GB |
+| Rejection | 2.19 s, 0.59 GB | 3.09 s, 0.75 GB |
+| `query` | 1.69 s, 0.50 GB | 0.96 s, 0.37 GB |
+| `replay` of one entry | 8.15 s, 2.2 GB | 8.97 s, 1.1 GB |
+
+- A valid `submit` takes 26 to 41 times as long as one kernel check of the same view from 15 thousand to 1.5 million
+  facts (b6078be), and makes 30 kernel checks, 27 of them for claim-set hypotheses. A rejection makes 12 (4 at
+  7db2f11): it reports only violations under one coherent witness, and looks for a witness of canon to report them
+  under. With no unknowns, claim sets, expectations or proofs, the gate makes one check and costs 6 times the kernel (7db2f11).
+- Memory is about 7 KB per base fact (b6078be; 14 KB at 7db2f11), against 0.7 KB for the kernel. A world of 1.5 million facts,
+  which 7db2f11 could not load, initialises in 110 s and 10.0 GB under the benchmark's 12 GB cap, and every command measured
+  runs on it (`replay` needs 10.6 GB). The cap would be reached at about 1.7 million facts (extrapolated). The rest of the
+  gate's memory is its own: canon is held twice, and a view is copied for each hypothesis judged, since the kernel cannot evaluate one fact more
+  against a model it has. The number of worker threads now falls as the world grows (`--threads N` sets it; one
+  thread at 150 thousand facts).
 - The 3.2 s and 4.13 s given before for a `submit` at about 150 thousand facts, from two runs of two older builds, are
-  both replaced by 4.65 s (4.59–4.69 s over three runs). The 2.03 s measured once after the first milestone's last
-  fix round is not reached by this build.
+  both replaced: 4.65 s (4.59–4.69 s over three runs) at 7db2f11 on a less busy machine, 6.34 s (6.31–6.48 s) at b6078be
+  under load. The 2.03 s measured once after the first milestone's last fix round is not reached by either.
 
-Against the earlier build (measured once now; the earlier figures measured once by the benchmark of the first
-milestone, or once after its last fix round):
+Against the earlier build (the earlier figures measured once by the benchmark of the first milestone, or once after its
+last fix round; this build is 7db2f11, not measured again except where b6078be is named):
 
 | Measure | Earlier build | This build |
 |---|---|---|
-| `submit` at 150 thousand facts | 3.16 s; 2.03 s after the last fix round | 4.65 s |
+| `submit` at 150 thousand facts | 3.16 s; 2.03 s after the last fix round | 4.65 s at 7db2f11; 6.34 s at b6078be under load |
 | `submit` with 1,000 claim-set facts (15 thousand facts) | 16.5 s; 2.6 s after the last fix round | 5.2 s |
 | A world with 3,000 numeric unknowns | timed out at 600 s; a command took 2.17 s after the last fix round | `submit` 1.47 s; `init` and `replay` 14 s |
 | `submit` with 10,000 expectations | 7.08 s | 12.6 s |
 | `replay` of 1,001 entries (15 thousand facts) | 422 s; 53 s after the last fix round | 306 s |
 | Throughput at 15 thousand facts | 3.3 submissions per second | 2.9 per second |
+
+The points below are from 7db2f11 unless b6078be is named.
 
 - **Log length.** A `submit` grows linearly with the log, about 0.32 ms per existing entry (0.37 s at the first
   entries, 0.66 s after 900, at 15 thousand facts). That is the world growing, not the log: 1,000 entries of 16
@@ -250,17 +267,19 @@ milestone, or once after its last fix round):
   39 and 89); with 32 waiters one failed. With `--lock-wait 540` all 128 were accepted, in 520 s. Nothing was lost and
   every log replayed.
 - Every command re-evaluates every continuity in full. There is no incremental evaluation.
-- **Worst cases.** On the 5,000-step chain a `submit` costs one kernel check (2.0 s), but `query`, `explain` and `prove`
-  take 28 to 36 s and 6.3 GB, and `brief` runs out of memory at 12 GB (the earlier build: 9.5 s and 2.6 GB). `prove`
-  now finds the 4,999-step certificate. The 20,000-rulers world, which the earlier build's smaller budget rejected, is
-  accepted: `init` 12.6 s, `submit` 6.7 s.
+- **Worst cases (b6078be, under load).** On the 5,000-step chain a `submit` costs one kernel check (2.6 s), `query` takes
+  2.9 s and 719 MB, `brief` 6.0 s and 674 MB, and `explain` and `prove` 8 to 9 s and 1.1 GB (at 7db2f11 `query`, `explain`
+  and `prove` took 28 to 36 s and 6.3 GB, and `brief` ran out of memory at 12 GB; the earlier build's `brief`: 9.5 s and
+  2.6 GB). This is the size of the kernel's model of the whole view (633 MB for its own check), not of the answer. `prove`
+  finds the 4,999-step certificate. The 20,000-rulers world, which the earlier build's smaller budget rejected, is
+  accepted: `init` 17.8 s, `submit` 7.4 s.
 - In the trial, on a world of under a thousand statements and with the trial's build: 28 submissions averaged 0.10 s
   and 133 dry runs 0.08 s (measured twice; the second time from the invocation log).
 
 ### 5.3 Choices
 
 Every check multiplies by the number of combinations, unless the choices touch little of the world.
-Through the gate, at 15 thousand facts, with the choices as the years of new facts (measured once):
+Through the gate, at 15 thousand facts, with the choices as the years of new facts (7db2f11, measured once):
 
 | Combinations | `submit`, choices touch one predicate | `submit`, choices touch the predicate most rules depend on | `query`, one predicate / most rules | Kernel alone, most rules |
 |---|---|---|---|---|
@@ -289,13 +308,14 @@ Defects:
 - **Attestation cannot take ranges or negative statements**, which is most of what it could not express.
 - **The witness-dependence flag over-reports.** It is sound in the direction that matters, but it calls many results unresolved that no dating could change, and claim-set facts are reported `open` more often than necessary.
 - **Fewer definite verdicts where reachability depends on what is unknown**: the cost of the conservative fixes of 3.2.
-- **Replay is slow.** It now derives every entry's consequences again (class, witness, statuses of claims and expectations, the revision loop) instead of copying what the verdicts recorded, which is what the audit needs, at about 19 kernel checks per entry: 306 s for 1,001 entries at 15 thousand facts, six times the 53 s of the build that computed statuses once at the end, and 357 s for 129 entries at 150 thousand facts (measured once, 5.2).
+- **Replay is slow.** It now derives every entry's consequences again (class, witness, statuses of claims and expectations, the revision loop) instead of copying what the verdicts recorded, which is what the audit needs, at about 19 kernel checks per entry: 306 s for 1,001 entries at 15 thousand facts, six times the 53 s of the build that computed statuses once at the end, and 357 s for 129 entries at 150 thousand facts (7db2f11, measured once, 5.2; not measured again, and replay checks more since).
 - **An interrupted `replay --write --upgrade` leaves a log that replay refuses**, because it replaces verdicts one after another. Run it on a copy.
 - **Replay cannot see what is missing or downgraded**: a log cut short together with `state.json`, or presented in format 1, replays. The chain is evidence against accident and casual edits, not a signature.
 - **Each kernel check is bounded in memory, the gate's process is not**: it may hold several models at once.
 - **The kernel is about a third larger than its 1,800-line target**: 2,340 lines without its unit tests at commit 587cbe1, and about 60 more since, for the bound on what a check holds.
-- **Rejecting a contribution with a deliberately wide rule takes 33 to 34 s** (measured once), whatever the world's size, since the gate adopted the kernel's default work budget, and the world stays locked meanwhile.
-- **The gate needs 14 KB of memory per base fact** (measured once), twenty times the kernel: a world of 1.5 million facts cannot be loaded under 12 GB, and on a 5,000-step ancestry chain `query` needs 6.3 GB and `brief` more than 12 GB (5.2).
+- **Rejecting a contribution with a deliberately wide rule takes 34 to 43 s** (b6078be, measured once, under load; 33 to 34 s at 7db2f11), whatever the world's size, since the gate adopted the kernel's default work budget, and the world stays locked meanwhile.
+- **The gate needs about 7 KB of memory per base fact** (b6078be, measured once; 14 KB at 7db2f11), ten times the kernel: a world of 1.5 million facts needs 10 GB, and the 12 GB cap of the benchmark would be reached at about 1.7 million (extrapolated). On a 5,000-step ancestry chain `query` and `brief` need about 0.7 GB, the size of the kernel's model of the whole view, whatever they answer (5.2).
+- **A rejection costs more than it did**: 12 kernel checks instead of 4, and 3.09 s against 2.19 s at 150 thousand facts (b6078be against 7db2f11, paired, measured once), because it looks for a witness of canon to report under.
 
 Limits of the features:
 - One writer at a time, and every command re-evaluates every continuity in full (5.2).
@@ -309,7 +329,7 @@ Limits of the features:
 
 Limits of the evidence:
 - Both kernel implementations come from one specification, and the fuzzer's views are small (3.1).
-- The performance figures of section 5 were measured once, by one run of the benchmark on one machine that was also running other work; the spread of its three runs per measurement is in `eval/bench/RESULTS.md`.
+- The performance figures of section 5 were measured once, by one run of the benchmark per commit (7db2f11 and b6078be) on one machine that was also running other work, more of it at b6078be; the spread of its three runs per measurement is in `eval/bench/RESULTS.md`.
 - Two testers in the trial were cut short, and the owner's approval there was simulated (4.1).
 
 ## 8. History: what was found and fixed
