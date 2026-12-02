@@ -38,7 +38,7 @@ Worlds, scratch files and benchmark data go under `runs/`, which is git-ignored.
 
 ## The checks
 
-CI runs these on every pull request, formatting and lints on Linux and the rest on Linux, macOS and Windows. For 0.9.0, the four after the lints were also run by hand from a fresh clone on Linux (x86_64), macOS (Apple silicon) and Windows 11 (x86_64), and all passed, with the skips described below. Run them from the repository root before you push; all must pass. On Windows, type `python` for `python3`; the same paths work there.
+CI runs these on every pull request, formatting and lints on Linux and the rest on Linux, macOS and Windows. For 0.9.0, the four after the lints were also run by hand on commit `89b3f7e` from a fresh clone on Linux (x86_64), macOS (Apple silicon) and Windows 11 (x86_64), and all passed, with the skips described below; the gate has changed since that commit. Run them from the repository root before you push; all must pass. On Windows, type `python` for `python3`; the same paths work there.
 
 ```sh
 cargo fmt --all --check
@@ -83,6 +83,10 @@ oracle/.venv/bin/pip install 'clingo>=5.8.3'
 ```
 
 Each prints a summary line with the number of disagreements, mismatches or counterexamples, which must be zero.
+
+## Releases
+
+A tag `vX.Y.Z` starts `.github/workflows/release.yml`. Before tagging, set the version in `gate/Cargo.toml`, and give its section in `CHANGELOG.md` a dated heading, `## [X.Y.Z] - YYYY-MM-DD`: the workflow fails if the heading still says "Unreleased", and that section becomes the release notes. It runs the tests and builds on each platform, fails if a Linux program needs a newer glibc than the README states, and runs `.github/smoke-test.sh`, the README's quick start, against each unpacked archive. `bash .github/smoke-test.sh target/release` does the same for a local build.
 
 ## Changes to the kernel
 

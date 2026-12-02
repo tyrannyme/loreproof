@@ -25,13 +25,19 @@ The first release.
 - **Reference implementation (`oracle/`).** An independent Python implementation of the kernel specification, written without seeing the kernel, with a differential fuzzer, a clingo translation, hand-worked cases, and soundness tests for proofs, the witness-dependence flag and choices.
 - **Test suites.** Rust unit and integration tests, including a brute-force comparison of the gate's own verdicts with the kernel; the reference implementation's hand-worked cases; and a scenario suite of three sequences (`eval/scenarios/`) whose expected verdicts were derived from the specifications alone.
 - **Guides for people and agents.** A setup guide that an agent follows to install Loreproof for a project (`SETUP.md`), recipes for common workflows such as importing a story bible, branching stories and running writer, steward and reviewer agents (`recipes/`), a contributor skill for agents (`skills/loreproof-contributor/`), and a contributor guide (`docs/authoring.md`).
-- **Platforms.** Linux, macOS and Windows: CI builds and runs every test suite on all three, and release archives are built natively for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64).
+- **Platforms.** Linux, macOS and Windows: CI builds on all three and runs the Rust tests, the hand-worked cases and the scenario suite (on Windows without the recipes test and one case), and release archives are built natively for Linux (x86_64, aarch64), macOS (Apple silicon, Intel) and Windows (x86_64).
 - **Demonstration and evaluation material.** The demonstration world `worlds/ondermere/`, the record of a live trial with nine agents (`eval/trial/`), and the gate's scaling benchmark (`eval/bench/`).
+
+### Compatibility
+
+- The world format has a number. A gate refuses to write to a world of a format it does not know.
+- A world written by a released gate can always be replayed and brought forward by a later release (`replay --write --upgrade`), never silently.
+- Before 1.0, the contribution language, command output and `--json` shapes may change between minor versions. Such changes are listed in this file.
 
 ### Known limits
 
 - The guarantee is relative to the rules: an entry that breaks no stated constraint is accepted however implausible it is.
 - One writer at a time, every command re-evaluates every continuity in full, and choices are enumerated, so their domains must be small.
-- Identities are asserted by the caller, not authenticated, and blind review is not enforced.
+- Identities are asserted by the caller, not authenticated, and blind review is not enforced. The log's hash chain has no key: it does not stop an editor who recomputes it.
 
 [`docs/evaluation.md`](docs/evaluation.md) has the evidence and the full list of defects and limits.

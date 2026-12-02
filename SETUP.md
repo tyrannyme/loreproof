@@ -6,11 +6,11 @@ Loreproof keeps a shared fictional world consistent while many contributors, usu
 
 ## Before you start
 
-Tell the person, in one or two lines: "I will build Loreproof from source (it needs a Rust toolchain), create one world directory in this project, and add one line to its .gitignore. Nothing else changes." If they have not said what the world is about, ask before step 4; steps 1 to 3 do not need it.
+Tell the person, in one or two lines: "I will download a Loreproof release or build it from source (which needs a Rust toolchain), create one world directory in this project, and add one line to its .gitignore. Nothing else changes." If they have not said what the world is about, ask before step 4; steps 1 to 3 do not need it.
 
 ## 1. Get the binaries
 
-**From a release.** Each tagged release will have `loreproof`, `lpk` and `lpx` for Linux, macOS and Windows, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases); the README's [Install](README.md#install) section lists the archives and how to check and unpack them. There is no tagged release yet, so build from source.
+**From a release.** If the [releases page](https://github.com/tyrannyme/loreproof/releases) has an archive for this platform (Linux x86_64 or aarch64 with glibc 2.34 or later, macOS Apple silicon or Intel, Windows x86_64), it holds `loreproof`, `lpk` and `lpx`, and `checksums.txt` beside it covers it. `ldd --version` prints the glibc version. The README's [Install](README.md#install) section lists the archives and how to check and unpack them, and says where the glibc figure comes from. Otherwise build from source.
 
 **From source.** On Linux, macOS or Windows, you need git and a Rust toolchain ([rustup](https://rustup.rs) installs the version the repository pins; rustup is the person's to install, so ask first if `cargo` is missing). Clone outside the project, for instance next to it:
 
@@ -21,9 +21,11 @@ cd loreproof
 cargo build --release
 ```
 
-These commands are the same in a Unix shell and in PowerShell. The build takes a few minutes and ends with `Finished`. The programs are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows). Make `loreproof` reachable in one of two ways, and say which in your report:
+These commands are the same in a Unix shell and in PowerShell. The build takes a few minutes and ends with `Finished`. The programs are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows).
 
-- for this shell only: `export PATH="$PWD/target/release:$PATH"`, run in the clone (in PowerShell on Windows, the line in the README's [PowerShell section](README.md#windows-powershell));
+Make `loreproof` reachable in one of two ways, and say which in your report:
+
+- for this shell only: `export PATH="$PWD/target/release:$PATH"`, run in the clone, or `export PATH="$PWD:$PATH"` in the unpacked archive (in PowerShell on Windows, the line in the README's [PowerShell section](README.md#windows-powershell), or `$env:PATH = "$PWD;$env:PATH"` in the unpacked archive);
 - or copy the programs into a directory already on `PATH`, such as `~/.local/bin`.
 
 Do not edit shell startup files; if the person wants it permanent, give them the line. If neither is possible, use the full path to `loreproof` in every command below.
@@ -176,13 +178,13 @@ The repository has a skill for agents that write into a world, `skills/loreproof
 npx skills add tyrannyme/loreproof
 ```
 
-That command downloads and runs a package: ask the person before running it. Without it, copy `skills/loreproof-contributor/` from the clone into the agent's skills directory (`.claude/skills/` in the project for Claude Code, `~/.codex/skills/` for Codex), or anywhere and name the path in the agent's instructions ([recipes/writer-agent.md](recipes/writer-agent.md)).
+That command downloads and runs a package: ask the person before running it. Without it, copy `skills/loreproof-contributor/` from a clone of the repository (release archives do not hold it) into the agent's skills directory (`.claude/skills/` in the project for Claude Code, `~/.codex/skills/` for Codex), or anywhere and name the path in the agent's instructions ([recipes/writer-agent.md](recipes/writer-agent.md)).
 
 ## 6. Report
 
 Tell the person, briefly:
 
-- that Loreproof is built, where the programs are, and how `loreproof` is reached (PATH for this shell, a copied binary, or the full path);
+- that Loreproof is installed, from a release or from source, where the programs are, and how `loreproof` is reached (PATH for this shell, a copied binary, or the full path);
 - that the five-minute check passed (accepted, accepted, rejected, replayed), or what failed, with the output;
 - the world directory, if you created one, and the `.gitignore` line you added;
 - that identities are not authenticated, in one sentence, and that the [recipes](recipes/README.md) show how to run writers, a steward, a reviewer and the owner's loop.
