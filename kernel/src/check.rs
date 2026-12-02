@@ -1,6 +1,6 @@
 //! Static checks (spec 2.5, 2.7) and the resolved, well-formed view they produce. Entity names are read as their
 //! representatives (spec 2.6) in one place, `View::ent`, so nothing after it knows that aliases exist.
-use crate::syntax::{Atom, Dom as SDom, Kind, Lit, Located, Op, Pos, Stmt, Sum, Term};
+use crate::syntax::{parse_view, shape, Atom, Dom as SDom, Kind, Lit, Located, Op, Pos, Stmt, Sum, Term};
 use crate::Error;
 use std::collections::{HashMap, HashSet};
 
@@ -39,12 +39,32 @@ pub struct RAtom {
     pub args: Vec<T>,
 }
 
+/// The sign of an addend of a sum (spec 2.4). The first addend of a sum is always `Plus`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Sign {
+    Plus,
+    Minus,
+}
+
+impl Sign {
+    /// What the sign means: the addend's coefficient.
+    pub fn coef(self) -> i128 {
+        match self {
+            Sign::Plus => 1,
+            Sign::Minus => -1,
+        }
+    }
+}
+
+/// One side of a resolved guard.
+pub type Side = Vec<(Sign, T)>;
+
 /// A resolved literal; a guard carries `true` when it compares entities.
 #[derive(Clone, Debug)]
 pub enum RLit {
     Pos(RAtom),
     Neg(RAtom),
-    Guard(Vec<(i64, T)>, Op, Vec<(i64, T)>, bool),
+    Guard(Side, Op, Side, bool),
 }
 
 /// A rule or constraint; a constraint's head is its own predicate over its head variables, which come first in `vars`.
@@ -94,17 +114,14 @@ impl Dom {
             Dom::Set(s) => s.len() as u64,
         }
     }
-    /// The values in the order of spec 3.5: integers ascending, entities bytewise by name (that is, by id). Allocates
-    /// `size()` values.
-    pub fn values(&self) -> Vec<Val> {
-        match self {
-            Dom::Range(lo, hi) => (*lo..=*hi).collect(),
-            Dom::Set(s) => {
-                let mut s = s.clone();
-                s.sort_unstable();
-                s
-            }
-        }
+    /// The values in the order of spec 3.5: integers ascending, entities bytewise by name (that is, by id).
+    pub fn values(&self) -> impl Iterator<Item = Val> {
+        let (range, mut set) = match self {
+            Dom::Range(lo, hi) => (Some(*lo..=*hi), vec![]),
+            Dom::Set(s) => (None, s.clone()),
+        };
+        set.sort_unstable();
+        range.into_iter().flatten().chain(set)
     }
 }
 
@@ -117,7 +134,7 @@ pub struct Symbol {
     pub kind: Kind,
 }
 
-/// Dependency bit: on an unknown (spec 3.4).
+/// Dependency bit: on an unknown.
 pub const ON_UNKNOWN: u8 = 1;
 /// Dependency bit: on a choice (spec 3.5).
 pub const ON_CHOICE: u8 = 2;
@@ -134,32 +151,27 @@ impl Symbol {
 }
 
 /// A well-formed view: the user's statements as parsed, and their resolved form, which includes the built-ins of spec 2.5.
-#[derive(Clone, Debug, Default)]
+/// It is made only by the static checks (`View::new`), and read through its accessors.
+#[derive(Clone, Debug)]
 pub struct View {
-    /// The user's statements as parsed, in file order, duplicates included; `Display` gives each one's canonical text.
-    pub stmts: Vec<Located>,
-    /// Sort names; `Ty::Sort` indexes them.
-    pub sorts: Vec<String>,
+    stmts: Vec<Located>,
+    sorts: Vec<String>,
     /// Entities as (name, sort index), sorted bytewise by name; an entity's value is the index of its representative
     /// here (spec 2.6, see `ent`). So comparing two ids compares the representatives' names bytewise, which is what
     /// entity guards do (spec 2.4): `eval` and `proof` rely on this.
-    pub ents: Vec<(String, usize)>,
-    /// Predicates and constraints; `RAtom::pred` indexes them.
-    pub preds: Vec<Pred>,
-    /// Unknowns and choices, in first-declaration order; `T::Sym` indexes them.
-    pub syms: Vec<Symbol>,
-    /// Facts as written (constants, unknowns and choices), without duplicates, in first-occurrence order.
-    pub facts: Vec<RAtom>,
-    /// Rules and constraints.
-    pub rules: Vec<Rule>,
-    /// Closures (constants and `_`).
-    pub closures: Vec<RAtom>,
-    /// Indices into `rules`, grouped by stratum: one per strongly connected component of the dependency graph, in an
-    /// order where every predicate is computed before those that depend on it.
-    pub strata: Vec<Vec<usize>>,
-    /// For each predicate: `ON_UNKNOWN` when some fact containing an unknown belongs to it or to a base predicate it
-    /// depends on (spec 3.4), and `ON_CHOICE` likewise for a choice (spec 3.5).
-    pub uncertain: Vec<u8>,
+    ents: Vec<(String, usize)>,
+    preds: Vec<Pred>,
+    syms: Vec<Symbol>,
+    facts: Vec<RAtom>,
+    rules: Vec<Rule>,
+    closures: Vec<RAtom>,
+    /// Indices into `rules`, grouped by stratum (see `strata`); and the predicates of each stratum's rule heads.
+    strata: Vec<Vec<usize>>,
+    heads: Vec<Vec<usize>>,
+    /// For each predicate: its stratum and its index among that stratum's `heads`, or `None` for a base predicate.
+    place: Vec<Option<(usize, usize)>>,
+    depends: Vec<u8>,
+    choices: Vec<usize>,
     names: HashMap<String, usize>,
     sym_names: HashMap<String, usize>,
     /// For each index into `ents`, that of its representative: the smallest of its class (spec 2.6).
@@ -174,14 +186,14 @@ fn fail<X>(code: &'static str, at: &Pos, msg: String) -> Result<X, Error> {
     Err(Error::at(code, &at.file, at.line, msg))
 }
 
-/// Evaluates one side of a numeric guard left to right in 64-bit arithmetic (spec 2.4); `None` on overflow.
+/// Evaluates one side of a numeric guard left to right in 64-bit arithmetic (spec 2.4), from zero, each addend with
+/// its sign; `None` on overflow. The evaluator and the proof checker read every ground sum through here.
 #[inline] // On the evaluator's hottest path, in another module.
-pub fn sum(side: &[(i64, T)], val: impl Fn(T) -> Val) -> Option<Val> {
-    let mut acc = val(side[0].1);
-    for &(sign, t) in &side[1..] {
-        acc = if sign > 0 { acc.checked_add(val(t))? } else { acc.checked_sub(val(t))? };
-    }
-    Some(acc)
+pub fn sum(side: &[(Sign, T)], val: impl Fn(T) -> Val) -> Option<Val> {
+    side.iter().try_fold(0, |acc: Val, &(sign, t)| match sign {
+        Sign::Plus => acc.checked_add(val(t)),
+        Sign::Minus => acc.checked_sub(val(t)),
+    })
 }
 
 type Vars = Vec<(String, Option<Ty>)>;
@@ -194,6 +206,76 @@ fn var(vars: &mut Vars, x: &str) -> usize {
 }
 
 impl View {
+    /// Statically checks statements, as parsed or built by a caller (spec 2.7), with the built-ins of spec 2.5 before
+    /// them, into a well-formed view. Every shape rule of the grammar is checked here, whatever made the statements.
+    pub fn new(user: Vec<Located>) -> Result<View, Error> {
+        if let Some((why, l)) = user.iter().find_map(|l| shape(&l.stmt).map(|w| (w, l))) {
+            return fail("parse", &l.at, why.into());
+        }
+        let mut stmts = parse_view("<builtin>", PRELUDE.as_bytes())?;
+        let builtin = stmts.len();
+        stmts.extend(user);
+        check(stmts, builtin)
+    }
+    /// This view with further statements, checked again as a whole.
+    pub fn with(&self, more: impl IntoIterator<Item = Located>) -> Result<View, Error> {
+        View::new(self.stmts.iter().cloned().chain(more).collect())
+    }
+    /// The user's statements as given, in order, duplicates included.
+    pub fn statements(&self) -> &[Located] {
+        &self.stmts
+    }
+    /// Sort names; `Ty::Sort` indexes them.
+    pub fn sorts(&self) -> &[String] {
+        &self.sorts
+    }
+    /// Every entity name, aliases included, with its sort, bytewise by name. A name's value is `ent(name)`.
+    pub fn entities(&self) -> &[(String, usize)] {
+        &self.ents
+    }
+    /// Predicates, constraints and `unreachable` statements; `RAtom::pred` indexes them.
+    pub fn preds(&self) -> &[Pred] {
+        &self.preds
+    }
+    /// Unknowns and choices, in first-declaration order; `T::Sym` indexes them.
+    pub fn syms(&self) -> &[Symbol] {
+        &self.syms
+    }
+    /// Facts as written (constants, unknowns and choices), without duplicates, in first-occurrence order.
+    pub fn facts(&self) -> &[RAtom] {
+        &self.facts
+    }
+    /// Rules, constraints and `unreachable` statements, as written (unknowns and choices kept).
+    pub fn rules(&self) -> &[Rule] {
+        &self.rules
+    }
+    /// Closures (constants and `_`).
+    pub fn closures(&self) -> &[RAtom] {
+        &self.closures
+    }
+    /// Indices into `rules`, grouped by stratum: one per strongly connected component of the dependency graph, in an
+    /// order where every predicate is computed before those that depend on it.
+    pub fn strata(&self) -> &[Vec<usize>] {
+        &self.strata
+    }
+    /// The predicates of each stratum's rule heads.
+    pub(crate) fn heads(&self) -> &[Vec<usize>] {
+        &self.heads
+    }
+    /// A derived predicate's stratum, and its index among that stratum's `heads`.
+    pub(crate) fn place(&self, pred: usize) -> Option<(usize, usize)> {
+        self.place.get(pred).copied().flatten()
+    }
+    /// The stratum of a derived predicate's rules; `None` for a base predicate.
+    pub fn stratum(&self, pred: usize) -> Option<usize> {
+        self.place.get(pred).copied().flatten().map(|p| p.0)
+    }
+    /// What a predicate depends on: `ON_UNKNOWN` when a fact containing an unknown belongs to it or to a predicate it
+    /// reads, directly or through rules, positively or negatively, or a body that computes it mentions an unknown;
+    /// `ON_CHOICE` likewise for a choice (spec 3.5). Only constraint and `unreachable` bodies mention either.
+    pub fn depends(&self, pred: usize) -> u8 {
+        self.depends.get(pred).copied().unwrap_or(0)
+    }
     /// The index of a predicate or constraint by name.
     pub fn pred(&self, n: &str) -> Option<usize> {
         self.names.get(n).copied()
@@ -206,31 +288,21 @@ impl View {
     fn index(&self, n: &str) -> Option<usize> {
         self.ents.binary_search_by(|e| e.0.as_str().cmp(n)).ok()
     }
-    /// The classes of two or more names that `same` makes (spec 2.6), each with its representative first and then the
-    /// other names bytewise, in bytewise order of representative.
-    pub fn aliases(&self) -> Vec<Vec<&str>> {
-        let mut classes: Vec<Vec<&str>> = vec![vec![]; self.ents.len()];
-        self.ents.iter().zip(&self.rep).for_each(|(e, &r)| classes[r].push(&e.0));
-        classes.retain(|c| c.len() > 1);
-        classes
-    }
     /// The index of an unknown or a choice by name (with its `?`).
     pub fn sym(&self, n: &str) -> Option<usize> {
         self.sym_names.get(n).copied()
     }
     /// The choices, as indices into `syms`, bytewise by name: the order of spec 3.5.
-    pub fn choices(&self) -> Vec<usize> {
-        let mut c: Vec<usize> = (0..self.syms.len()).filter(|&k| self.syms[k].kind == Kind::Choice).collect();
-        c.sort_by(|&a, &b| self.syms[a].name.cmp(&self.syms[b].name));
-        c
+    pub fn choices(&self) -> &[usize] {
+        &self.choices
     }
     /// The choice assignment within values by symbol index, as (name, value text), bytewise by name (spec 5.2).
-    pub fn assignment(&self, vals: &[Val]) -> Vec<(String, String)> {
-        self.choices().into_iter().map(|c| (self.syms[c].name.clone(), self.val(self.syms[c].ty, vals[c]))).collect()
+    pub(crate) fn assignment(&self, vals: &[Val]) -> Vec<(String, String)> {
+        self.choices.iter().map(|&c| (self.syms[c].name.clone(), self.val(self.syms[c].ty, vals[c]))).collect()
     }
     /// The dependency bits of the symbols among some terms: `ON_UNKNOWN`, `ON_CHOICE`, both or neither.
     pub fn bits<'a>(&self, terms: impl IntoIterator<Item = &'a T>) -> u8 {
-        terms.into_iter().fold(0, |b, t| if let T::Sym(k, _) = t { b | self.syms[*k].bit() } else { b })
+        terms.into_iter().fold(0, |b, t| if let T::Sym(k, _) = t { b | self.syms.get(*k).map_or(0, Symbol::bit) } else { b })
     }
     fn add_pred(&mut self, p: Pred) {
         self.names.insert(p.name.clone(), self.preds.len());
@@ -243,49 +315,31 @@ impl View {
             _ => self.sorts.iter().position(|s| s == n).map(Ty::Sort),
         }
     }
-    /// Canonical text of a value of the given type (spec 5.1).
+    /// Canonical text of a value of the given type (spec 5.1). A value that names no entity of the view shows as `#`
+    /// and its number.
     pub fn val(&self, ty: Ty, v: Val) -> String {
         match ty {
-            Ty::Sort(_) => self.ents[v as usize].0.clone(),
+            Ty::Sort(_) => usize::try_from(v).ok().and_then(|i| self.ents.get(i)).map_or_else(|| format!("#{v}"), |e| e.0.clone()),
             _ => v.to_string(),
         }
     }
-    /// Canonical text of a non-variable term.
+    /// Canonical text of a non-variable term: the one printer of terms. A variable shows as `_`.
     pub fn term(&self, ty: Ty, t: T) -> String {
+        let name = |u: usize| self.syms.get(u).map_or("?#", |s| s.name.as_str());
         match t {
             T::Const(v) => self.val(ty, v),
-            T::Sym(u, 0) => self.syms[u].name.clone(),
-            T::Sym(u, n) => format!("{}{}{}", self.syms[u].name, if n < 0 { '-' } else { '+' }, n.unsigned_abs()),
+            T::Sym(u, 0) => name(u).to_string(),
+            T::Sym(u, n) => format!("{}{}{}", name(u), if n < 0 { '-' } else { '+' }, n.unsigned_abs()),
             T::Any | T::Var(_) => "_".into(),
         }
     }
-    /// Canonical text of an atom over already-rendered arguments.
-    pub fn show(&self, pred: usize, args: impl Iterator<Item = String>) -> String {
-        format!("{}({})", self.preds[pred].name, args.collect::<Vec<_>>().join(","))
-    }
-    /// Canonical text of a variable-free atom.
+    /// Canonical text of a variable-free atom (spec 5.1).
     pub fn atom(&self, a: &RAtom) -> String {
-        self.show(a.pred, a.args.iter().zip(&self.preds[a.pred].cols).map(|(t, ty)| self.term(*ty, *t)))
+        let Some(p) = self.preds.get(a.pred) else { return format!("#{}", a.pred) };
+        let args: Vec<String> = a.args.iter().zip(&p.cols).map(|(t, ty)| self.term(*ty, *t)).collect();
+        format!("{}({})", p.name, args.join(","))
     }
-    /// Text of a variable-free guard, such as `3 + 16 <= 20` or `?e != alda`.
-    pub fn guard_text(&self, l: &[(i64, T)], op: Op, r: &[(i64, T)], ent: bool) -> String {
-        let side = |s: &[(i64, T)]| {
-            let mut out = String::new();
-            for (i, &(sign, t)) in s.iter().enumerate() {
-                out += if i == 0 {
-                    ""
-                } else if sign > 0 {
-                    " + "
-                } else {
-                    " - "
-                };
-                out += &self.term(if ent { Ty::Sort(0) } else { Ty::Int }, t);
-            }
-            out
-        };
-        format!("{} {} {}", side(l), op.text(), side(r))
-    }
-    /// Whether a closure covers a pattern: in every column the closure has `_` or the same constant (spec 3.4, 4.2).
+    /// Whether a closure covers a pattern: in every column the closure has `_` or the same constant (spec 4.2).
     pub fn covers(c: &RAtom, p: &RAtom) -> bool {
         c.pred == p.pred && c.args.iter().zip(&p.args).all(|(c, p)| *c == T::Any || (c == p && matches!(p, T::Const(_))))
     }
@@ -298,7 +352,7 @@ impl View {
                 (T::Const(a), T::Const(b)) => a != b,
                 // `?u + n` is `c` only when `?u` is `c - n`, which must then lie in the domain.
                 (T::Const(c), T::Sym(u, n)) | (T::Sym(u, n), T::Const(c)) => {
-                    i64::try_from(i128::from(c) - i128::from(n)).map_or(true, |v| !self.syms[u].dom.has(v))
+                    i64::try_from(i128::from(c) - i128::from(n)).map_or(true, |v| self.syms.get(u).is_some_and(|s| !s.dom.has(v)))
                 }
                 (T::Sym(u, n), T::Sym(w, m)) => u == w && n != m,
                 _ => false,
@@ -370,7 +424,7 @@ impl View {
                         Some(id) => Ok((*sign, T::Const(id as Val), Some(Ty::Sort(self.ents[id].1)))),
                         None => fail("name", at, format!("undeclared entity {e}")),
                     },
-                    Term::Any | Term::Off(..) => unreachable!("the grammar has no _ and no offset term in guards"),
+                    Term::Any | Term::Off(..) => fail("parse", at, "_ or an offset term in a guard".into()),
                 })
                 .collect()
         };
@@ -386,7 +440,8 @@ impl View {
         } else if ls.iter().chain(&rs).any(|x| sort(x.2)) {
             return fail("type", at, "entity used in arithmetic".into());
         }
-        let strip = |s: Vec<(i64, T, Option<Ty>)>| s.into_iter().map(|x| (x.0, x.1)).collect();
+        // `shape` has made every sign +1 or -1, and the first +1.
+        let strip = |s: Vec<(i64, T, Option<Ty>)>| s.into_iter().map(|x| (if x.0 < 0 { Sign::Minus } else { Sign::Plus }, x.1)).collect();
         Ok(RLit::Guard(strip(ls), op, strip(rs), ent))
     }
 
@@ -445,8 +500,25 @@ impl View {
 }
 
 /// Checks the statements (the first `builtin` of them come from the prelude) and builds the view.
-pub fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
-    let mut v = View::default();
+fn check(mut stmts: Vec<Located>, builtin: usize) -> Result<View, Error> {
+    let mut v = View {
+        stmts: vec![],
+        sorts: vec![],
+        ents: vec![],
+        preds: vec![],
+        syms: vec![],
+        facts: vec![],
+        rules: vec![],
+        closures: vec![],
+        strata: vec![],
+        heads: vec![],
+        place: vec![],
+        depends: vec![],
+        choices: vec![],
+        names: HashMap::new(),
+        sym_names: HashMap::new(),
+        rep: vec![],
+    };
     let user = |i: usize, n: &str| i >= builtin && (n == "before" || n == "before_violated");
     for l in &stmts {
         if let Stmt::Sort(s) = &l.stmt {
@@ -623,7 +695,8 @@ fn classes(v: &View, stmts: &[Located]) -> Result<Vec<usize>, Error> {
 
 /// Groups rules into strata, one per strongly connected component of the graph with an edge from each rule's head
 /// to each predicate of its body; rejects a negated atom inside its head's component (spec 2.7.7). Also computes
-/// `uncertain`. Tarjan's algorithm, with an explicit stack: linear time, no recursion.
+/// what each predicate depends on, and the choices in order. Tarjan's algorithm, with an explicit stack: linear time,
+/// no recursion.
 fn stratify(v: &mut View) -> Result<(), Error> {
     const NONE: usize = usize::MAX;
     let n = v.preds.len();
@@ -681,20 +754,34 @@ fn stratify(v: &mut View) -> Result<(), Error> {
         }
         strata[comp[r.head.pred]].push(i);
     }
-    // A component's members depend on the same base predicates; components come after those they depend on.
-    let mut uncertain = vec![0; n];
-    for f in &v.facts {
-        uncertain[f.pred] |= v.bits(&f.args);
-    }
-    for rules in &strata {
-        let body = rules.iter().flat_map(|&r| &v.rules[r].body);
-        let any = body.fold(0, |b, l| if let RLit::Pos(a) | RLit::Neg(a) = l { b | uncertain[a.pred] } else { b });
-        for &r in rules {
-            uncertain[v.rules[r].head.pred] |= any;
-        }
-    }
     v.strata = strata.into_iter().filter(|s| !s.is_empty()).collect();
-    v.uncertain = uncertain;
+    // What each predicate depends on: one pass in stratum order, since a component's members read the same predicates
+    // from outside it, and components come after those they read.
+    v.depends = vec![0; n];
+    v.place = vec![None; n];
+    for f in &v.facts {
+        v.depends[f.pred] |= v.bits(&f.args);
+    }
+    for (k, rules) in v.strata.iter().enumerate() {
+        let body = rules.iter().flat_map(|&r| &v.rules[r].body);
+        let any = body.fold(0, |b, l| match l {
+            RLit::Pos(a) | RLit::Neg(a) => b | v.depends[a.pred] | v.bits(&a.args),
+            RLit::Guard(x, _, y, _) => b | v.bits(x.iter().chain(y).map(|t| &t.1)),
+        });
+        let mut heads = vec![];
+        for &r in rules {
+            let p = v.rules[r].head.pred;
+            v.depends[p] |= any;
+            if v.place[p].is_none() {
+                v.place[p] = Some((k, heads.len()));
+                heads.push(p);
+            }
+        }
+        v.heads.push(heads);
+    }
+    let mut c: Vec<usize> = (0..v.syms.len()).filter(|&k| v.syms[k].kind == Kind::Choice).collect();
+    c.sort_by(|&a, &b| v.syms[a].name.cmp(&v.syms[b].name));
+    v.choices = c;
     Ok(())
 }
 
@@ -754,7 +841,7 @@ mod tests {
         assert_eq!(u.kind, crate::Kind::Unknown(Some(crate::Marking::Sealed)));
         assert_eq!(u.dom, crate::check::Dom::Set(vec![1, 0]));
         assert_eq!(v.stmts.len(), 9);
-        assert_eq!(v.stmts[8].stmt.to_string(), "g(1).");
+        assert!(matches!(&v.stmts[8].stmt, crate::syntax::Stmt::Fact(a) if a.pred == "g"));
         assert_eq!(v.stmts[8].at.to_string(), "t.lore:2");
         fn shareable<X: Send + Sync>(_: &X) {}
         shareable(&v);
@@ -777,18 +864,18 @@ mod tests {
         let src = "unknown ?u : int in [0, 1] unknowable. choice ?b : person in {bob, ann}. choice ?a_ : int in [-1, 1].\n\
                    pred r(person). pred s(int). pred d(person). q(?b, ?u). r(ann). s(?a_). d(X) :- q(X, _).";
         let v = load_str(&format!("{BASE} {src}")).unwrap();
-        let names: Vec<&str> = v.choices().into_iter().map(|c| v.syms[c].name.as_str()).collect();
+        let names: Vec<&str> = v.choices().iter().map(|&c| v.syms[c].name.as_str()).collect();
         assert_eq!(names, ["?a_", "?b"]);
         let (u, b, a) = (&v.syms[v.sym("?u").unwrap()], &v.syms[v.sym("?b").unwrap()], &v.syms[v.sym("?a_").unwrap()]);
         assert_eq!((u.kind, b.kind), (Kind::Unknown(Some(Marking::Unknowable)), Kind::Choice));
         assert_eq!((u.bit(), b.bit()), (ON_UNKNOWN, ON_CHOICE));
         // Entity values in bytewise order of name, which is the order of ids; integers ascending.
-        assert_eq!((b.dom.values(), b.dom.size()), (vec![0, 1], 2));
-        assert_eq!((a.dom.values(), a.dom.size()), (vec![-1, 0, 1], 3));
+        assert_eq!((b.dom.values().collect::<Vec<_>>(), b.dom.size()), (vec![0, 1], 2));
+        assert_eq!((a.dom.values().collect::<Vec<_>>(), a.dom.size()), (vec![-1, 0, 1], 3));
         assert_eq!(Dom::Range(i64::MIN, i64::MAX).size(), u64::MAX);
         assert_eq!(Dom::Range(i64::MIN + 1, i64::MAX).size(), u64::MAX);
         assert_eq!(Dom::Range(0, i64::MAX).size(), 1 << 63);
-        let un = |p: &str| v.uncertain[v.pred(p).unwrap()];
+        let un = |p: &str| v.depends(v.pred(p).unwrap());
         assert_eq!((un("q"), un("d"), un("r"), un("s")), (ON_UNKNOWN | ON_CHOICE, ON_UNKNOWN | ON_CHOICE, 0, ON_CHOICE));
     }
 
@@ -797,9 +884,7 @@ mod tests {
         let src = "sort s. sort t. entity m : s. entity b : s. entity z : s. entity a : s. entity q : t.\n\
                    same z = m. same m = b. same a = a. pred p(s).";
         let v = load_str(src).unwrap();
-        assert_eq!(v.aliases(), [["b", "m", "z"]]);
         assert_eq!((v.ent("z"), v.ent("m"), v.ent("b"), v.ent("a"), v.ent("y")), (Some(1), Some(1), Some(1), Some(0), None));
-        assert!(load_str("sort s. entity a : s. same a = a.").unwrap().aliases().is_empty());
         assert_eq!(code(&format!("{src} same z = q.")), "type");
         assert_eq!(code(&format!("{src} same z = y.")), "name");
         assert_eq!(code(&format!("{src} same y = y.")), "name");

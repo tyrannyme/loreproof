@@ -2,10 +2,10 @@
 //!
 //! A case is a directory with `.lore` files (passed in name order), an optional `witness`, an optional `choices`
 //! file, an optional `proof` (then `verify-proof` runs instead of `check`, with the `choices` file if there is one),
-//! optional extra `args` and `expected.txt`. `check`
-//! runs with `--dump` when the expected output lists facts or has a JSON `facts` key, and with `--json` when
-//! it starts with `{` (then the whole output must match). Messages are free text (spec 5.2, 5.4), so `error` lines compare by code and `invalid step`
-//! lines up to the step number. The exit status must follow from the output.
+//! optional extra `args` and `expected.txt`. `check` runs with `--dump` when the expected output lists facts.
+//! Messages are free text (spec 5.2, 5.4), so `error` lines compare by code and `invalid step` lines up to the step
+//! number. The exit status must follow from the output. JSON output, with explanations, is the explainer's
+//! (`explain/tests/cases`).
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -48,11 +48,8 @@ fn corpus() {
                     cmd.arg(format!("--{opt}")).arg(case.join(opt));
                 }
             }
-            if want.lines().any(|l| l.starts_with("fact ")) || want.contains("\"facts\": ") {
+            if want.lines().any(|l| l.starts_with("fact ")) {
                 cmd.arg("--dump");
-            }
-            if want.starts_with('{') {
-                cmd.arg("--json");
             }
             if let Ok(args) = fs::read_to_string(case.join("args")) {
                 cmd.args(args.split_whitespace());
@@ -60,7 +57,7 @@ fn corpus() {
         }
         let out = cmd.args(&lore).output().unwrap();
         let got = String::from_utf8_lossy(&out.stdout).into_owned();
-        let want_status = |s: &str| want.contains(&format!("status {s}")) || want.contains(&format!("\"status\": \"{s}\""));
+        let want_status = |s: &str| want.contains(&format!("status {s}"));
         let code = if want_status("error") {
             2
         } else if want_status("violations") || want.contains(" invalid step ") {
@@ -85,7 +82,7 @@ fn usage_errors() {
     let (cv, cf) = (chosen.join("view.lore"), chosen.join("choices"));
     let (cv, cf) = (cv.to_str().unwrap(), cf.to_str().unwrap());
     // `--dump` on a view with choices needs `--choices` (spec 5.2); with it, the case passes in `corpus`.
-    let bad: [&[&str]; 13] = [
+    let bad: [&[&str]; 14] = [
         &[],
         &["check"],
         &["frob", v],
@@ -99,6 +96,8 @@ fn usage_errors() {
         &["check", "--dump", "--json", "--witness", cf, cv],
         &["verify-proof", "--proof", v, "--witness", cf, v],
         &["verify-proof", "--proof", v, v, "--choices"],
+        // JSON output is the explainer's since kernel specification 2.0.
+        &["check", "--json", v],
     ];
     for args in bad {
         let out = Command::new(env!("CARGO_BIN_EXE_lpk")).args(args).output().unwrap();

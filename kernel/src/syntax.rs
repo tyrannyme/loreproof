@@ -2,12 +2,37 @@
 use crate::Error;
 use std::fmt::{self, Display, Formatter};
 
-/// Words that may not be used as names (spec 2.1).
-const RESERVED: &str = "sort pred entity unknown choice same closed constraint unreachable not in int time guarded sealed \
-    undecided unknowable proof fact absent derive with from using violation qed";
-
+/// Whether a word may not be used as a name (spec 2.1).
 fn reserved(w: &str) -> bool {
-    RESERVED.split_whitespace().any(|r| r == w)
+    matches!(
+        w,
+        "sort"
+            | "pred"
+            | "entity"
+            | "unknown"
+            | "choice"
+            | "same"
+            | "closed"
+            | "constraint"
+            | "unreachable"
+            | "not"
+            | "in"
+            | "int"
+            | "time"
+            | "guarded"
+            | "sealed"
+            | "undecided"
+            | "unknowable"
+            | "proof"
+            | "fact"
+            | "absent"
+            | "derive"
+            | "with"
+            | "from"
+            | "using"
+            | "violation"
+            | "qed"
+    )
 }
 
 /// A term as written. `Sym` is an unknown or a choice (spec 2.3); its name keeps the leading `?`. `Off` is an offset
@@ -126,80 +151,6 @@ pub enum Stmt {
     Unreachable(String, Vec<String>, Vec<Lit>),
     /// `closed p(a1, ..., an).`
     Closed(Atom),
-}
-
-fn join<X: Display>(xs: &[X], sep: &str) -> String {
-    xs.iter().map(X::to_string).collect::<Vec<_>>().join(sep)
-}
-
-impl Display for Term {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        match self {
-            Term::Var(s) | Term::Ent(s) | Term::Sym(s) => f.write_str(s),
-            Term::Any => f.write_str("_"),
-            Term::Int(n) => write!(f, "{n}"),
-            Term::Off(s, n) => write!(f, "{s}{}{}", if *n < 0 { '-' } else { '+' }, n.unsigned_abs()),
-        }
-    }
-}
-
-/// Canonical form of spec 5.1: `p(a1,...,an)`.
-impl Display for Atom {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        write!(f, "{}({})", self.pred, join(&self.args, ","))
-    }
-}
-
-impl Display for Lit {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        let sum = |s: &Sum| {
-            let mut out = String::new();
-            for (i, (k, t)) in s.iter().enumerate() {
-                out += if i == 0 {
-                    ""
-                } else if *k > 0 {
-                    " + "
-                } else {
-                    " - "
-                };
-                out += &t.to_string();
-            }
-            out
-        };
-        match self {
-            Lit::Pos(a) => write!(f, "{a}"),
-            Lit::Neg(a) => write!(f, "not {a}"),
-            Lit::Guard(l, op, r) => write!(f, "{} {} {}", sum(l), op.text(), sum(r)),
-        }
-    }
-}
-
-/// Canonical text of a statement: one line, atoms as in spec 5.1, single spaces elsewhere. It parses back to the same statement.
-impl Display for Stmt {
-    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-        match self {
-            Stmt::Sort(s) => write!(f, "sort {s}."),
-            Stmt::Pred(p, tys, g) => write!(f, "pred {p}({}){}.", tys.join(","), if *g { " guarded" } else { "" }),
-            Stmt::Entity(e, s) => write!(f, "entity {e} : {s}."),
-            Stmt::Same(a, b) => write!(f, "same {a} = {b}."),
-            Stmt::Symbol(u, ty, dom, kind) => {
-                let dom = match dom {
-                    Dom::Range(lo, hi) => format!("[{lo},{hi}]"),
-                    Dom::Set(es) => format!("{{{}}}", es.join(",")),
-                };
-                let (word, mark) = match kind {
-                    Kind::Choice => ("choice", String::new()),
-                    Kind::Unknown(m) => ("unknown", m.map_or(String::new(), |m| format!(" {}", m.text()))),
-                };
-                write!(f, "{word} {u} : {ty} in {dom}{mark}.")
-            }
-            Stmt::Fact(a) => write!(f, "{a}."),
-            Stmt::Rule(h, b) => write!(f, "{h} :- {}.", join(b, ", ")),
-            Stmt::Constraint(c, vs, b) => write!(f, "constraint {c}({}) :- {}.", vs.join(","), join(b, ", ")),
-            Stmt::Unreachable(u, vs, b) => write!(f, "unreachable {u}({}) :- {}.", vs.join(","), join(b, ", ")),
-            Stmt::Closed(a) => write!(f, "closed {a}."),
-        }
-    }
 }
 
 /// A source position; displays as `file:line`.
@@ -535,45 +486,101 @@ impl<'a> P<'a> {
     }
 }
 
-fn terms_ok(a: &Atom, var: bool, any: bool, unk: bool) -> bool {
-    a.args.iter().all(|t| match t {
-        Term::Var(_) => var,
-        Term::Any => any,
-        Term::Sym(_) | Term::Off(..) => unk,
-        Term::Ent(_) | Term::Int(_) => true,
-    })
+fn ident(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.first().is_some_and(u8::is_ascii_lowercase)
+        && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'_')
+        && !reserved(s)
 }
 
-/// Context restrictions that the grammar of 2.3 and 2.4 places on terms.
-fn shape(s: &Stmt) -> Option<&'static str> {
-    let body_ok = |b: &[Lit], unk: bool| {
-        b.iter().all(|l| match l {
-            Lit::Pos(a) | Lit::Neg(a) => terms_ok(a, true, true, unk),
-            Lit::Guard(x, _, y) => unk || x.iter().chain(y).all(|(_, t)| !matches!(t, Term::Sym(_))),
-        })
-    };
-    match s {
-        Stmt::Fact(a) if !terms_ok(a, false, false, true) => Some("a fact holds only entities, integers, unknowns and choices"),
-        Stmt::Closed(a) if !terms_ok(a, false, true, false) => Some("a closure holds only entities, integers and _"),
-        Stmt::Rule(h, b) if !terms_ok(h, true, false, false) || !body_ok(b, false) => {
-            Some("rules may not contain unknowns or choices, and rule heads may not contain _")
-        }
-        Stmt::Constraint(_, _, b) | Stmt::Unreachable(_, _, b) if !body_ok(b, true) => Some("bad term in constraint body"),
-        _ => None,
+fn var(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.first().is_some_and(u8::is_ascii_uppercase) && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+}
+
+fn sym(s: &str) -> bool {
+    s.strip_prefix('?').is_some_and(ident)
+}
+
+fn ty(s: &str) -> bool {
+    s == "int" || s == "time" || ident(s)
+}
+
+/// Whether a term is one the grammar writes (spec 2.1, 2.3): a well-formed name, an offset the parser can read; and,
+/// in context, a variable (`var`), `_` (`any`), an unknown or a choice (`unk`).
+fn term_ok(t: &Term, var_ok: bool, any: bool, unk: bool) -> bool {
+    match t {
+        Term::Var(x) => var_ok && var(x),
+        Term::Any => any,
+        Term::Ent(e) => ident(e),
+        Term::Int(_) => true,
+        Term::Sym(u) => unk && sym(u),
+        Term::Off(u, n) => unk && sym(u) && *n != i64::MIN,
     }
 }
 
-/// Parses one `.lore` file into located statements.
+fn atom_ok(a: &Atom, var_ok: bool, any: bool, unk: bool) -> bool {
+    ident(&a.pred) && a.args.iter().all(|t| term_ok(t, var_ok, any, unk))
+}
+
+/// A sum as the grammar writes it (spec 2.4): at least one addend, the first with sign +1 and the others +1 or -1; a
+/// negative literal only first; no `_` and no offset term.
+fn sum_ok(s: &Sum, unk: bool) -> bool {
+    !s.is_empty()
+        && s.iter().enumerate().all(|(i, (k, t))| {
+            (*k == 1 || (i > 0 && *k == -1))
+                && !matches!(t, Term::Any | Term::Off(..))
+                && !matches!(t, Term::Int(n) if i > 0 && *n < 0)
+                && term_ok(t, true, false, unk)
+        })
+}
+
+fn body_ok(b: &[Lit], unk: bool) -> bool {
+    !b.is_empty()
+        && b.iter().all(|l| match l {
+            Lit::Pos(a) | Lit::Neg(a) => atom_ok(a, true, true, unk),
+            Lit::Guard(x, _, y) => sum_ok(x, unk) && sum_ok(y, unk),
+        })
+}
+
+/// What the grammar of spec 2.1 to 2.4 forbids in a statement, whether or not it came from the parser: names that are
+/// not tokens of their kind or are reserved, terms out of their context (spec 2.3), sums not of the form of spec 2.4,
+/// empty bodies and domains, a domain of the wrong form for its type.
+pub(crate) fn shape(s: &Stmt) -> Option<&'static str> {
+    let ok = match s {
+        Stmt::Sort(n) => ident(n),
+        Stmt::Pred(n, tys, _) => ident(n) && tys.iter().all(|t| ty(t)),
+        Stmt::Entity(a, b) | Stmt::Same(a, b) => ident(a) && ident(b),
+        Stmt::Symbol(u, t, d, _) => {
+            sym(u)
+                && ty(t)
+                && match d {
+                    Dom::Range(..) => t == "int" || t == "time",
+                    Dom::Set(es) => !es.is_empty() && t != "int" && t != "time" && es.iter().all(|e| ident(e)),
+                }
+        }
+        Stmt::Fact(a) => atom_ok(a, false, false, true),
+        Stmt::Closed(a) => atom_ok(a, false, true, false),
+        Stmt::Rule(h, b) => atom_ok(h, true, false, false) && body_ok(b, false),
+        Stmt::Constraint(n, vs, b) | Stmt::Unreachable(n, vs, b) => ident(n) && vs.iter().all(|v| var(v)) && body_ok(b, true),
+    };
+    (!ok).then_some(match s {
+        Stmt::Fact(_) => "a fact holds only entities, integers, unknowns and choices",
+        Stmt::Closed(_) => "a closure holds only entities, integers and _",
+        Stmt::Rule(..) => "rules may not contain unknowns or choices, and rule heads may not contain _",
+        Stmt::Constraint(..) | Stmt::Unreachable(..) => "bad term or sum in a constraint or unreachable statement",
+        _ => "malformed name or domain",
+    })
+}
+
+/// Parses one `.lore` file into located statements. The context rules of the grammar (what may appear where) are
+/// checked with the other static checks, on every statement however it was made (`shape`).
 pub fn parse_view(file: &str, src: &[u8]) -> Result<Vec<Located>, Error> {
     let mut p = P::new(file, src);
     let (name, mut out): (std::sync::Arc<str>, _) = (file.into(), vec![]);
     while p.cur.k != K::End {
         let at = Pos { file: name.clone(), line: p.cur.line };
-        let stmt = p.stmt()?;
-        if let Some(why) = shape(&stmt) {
-            return Err(Error::at("parse", file, at.line, why.into()));
-        }
-        out.push(Located { stmt, at });
+        out.push(Located { stmt: p.stmt()?, at });
     }
     Ok(out)
 }
@@ -665,8 +672,13 @@ pub fn parse_proofs(file: &str, src: &[u8]) -> Result<Vec<Proof>, Error> {
 mod tests {
     use super::*;
 
+    /// The code of the first defect that parsing or the grammar's context rules (`shape`) find.
     fn code(src: &str) -> &'static str {
-        parse_view("t", src.as_bytes()).err().map_or("ok", |e| e.code)
+        match parse_view("t", src.as_bytes()) {
+            Err(e) => e.code,
+            Ok(v) if v.iter().any(|l| shape(&l.stmt).is_some()) => "parse",
+            Ok(_) => "ok",
+        }
     }
 
     #[test]
@@ -718,7 +730,7 @@ mod tests {
     fn choices_and_markings() {
         let kind = |src: &str| match &parse_view("t", src.as_bytes()).unwrap()[0].stmt {
             Stmt::Symbol(_, _, _, k) => *k,
-            s => panic!("{s}"),
+            s => panic!("{s:?}"),
         };
         assert_eq!(kind("choice ?c : int in [1, 2]."), Kind::Choice);
         assert_eq!(kind("unknown ?c : int in [1, 2]."), Kind::Unknown(None));
@@ -762,47 +774,6 @@ mod tests {
     }
 
     #[test]
-    fn canonical_text_parses_back() {
-        let src = "sort s . pred p ( s , int ) guarded . entity a : s . unknown ?u : int in [ -3 , 4 ] sealed .\n\
-                   unknown ?e : s in { a } . p ( a , -1 ) . closed p ( _ , 3 ) . pred q ( s ) .\n\
-                   q ( X ) :- p ( X , N ) , not p ( X , 0 ) , -2 + N - 1 < 3 , X != a .\n\
-                   constraint c ( X , N ) :- p ( X , N ) , N >= ?u , ?e = X . pred z ( ) . z ( ) .\n\
-                   choice ?c : time in [ 01 , 2 ] . choice ?d : s in { a } . unknown ?v : int in [ 0 , 0 ] undecided .\n\
-                   unknown ?w : s in { a } unknowable . p ( ?d , ?c ) . unreachable u ( X ) :- p ( X , ?c ) , ?c > 1 .\n\
-                   same a = a . p ( a , ?u + 05 ) . p ( a , ?u - 3 ) . p ( a , ?u - 0 ) . constraint c2 ( ) :- p ( a , ?u - 1 ) .";
-        let want = [
-            "sort s.",
-            "pred p(s,int) guarded.",
-            "entity a : s.",
-            "unknown ?u : int in [-3,4] sealed.",
-            "unknown ?e : s in {a}.",
-            "p(a,-1).",
-            "closed p(_,3).",
-            "pred q(s).",
-            "q(X) :- p(X,N), not p(X,0), -2 + N - 1 < 3, X != a.",
-            "constraint c(X,N) :- p(X,N), N >= ?u, ?e = X.",
-            "pred z().",
-            "z().",
-            "choice ?c : time in [1,2].",
-            "choice ?d : s in {a}.",
-            "unknown ?v : int in [0,0] undecided.",
-            "unknown ?w : s in {a} unknowable.",
-            "p(?d,?c).",
-            "unreachable u(X) :- p(X,?c), ?c > 1.",
-            "same a = a.",
-            "p(a,?u+5).",
-            "p(a,?u-3).",
-            "p(a,?u+0).",
-            "constraint c2() :- p(a,?u-1).",
-        ];
-        let stmts = parse_view("t", src.as_bytes()).unwrap();
-        let text: Vec<String> = stmts.iter().map(|l| l.stmt.to_string()).collect();
-        assert_eq!(text, want);
-        let again = parse_view("t", text.join("\n").as_bytes()).unwrap();
-        assert!(stmts.iter().zip(&again).all(|(a, b)| a.stmt == b.stmt));
-    }
-
-    #[test]
     fn same_and_offset_terms() {
         assert_eq!(code("same a = b."), "ok");
         assert_eq!(code("same a = b = c."), "parse");
@@ -820,14 +791,15 @@ mod tests {
         assert_eq!(code("constraint c(X) :- q(X, ?u + 1), not q(X, ?u - 2), X < ?u + 1."), "ok");
         let off = |src: &str| match &parse_view("t", src.as_bytes()).unwrap()[0].stmt {
             Stmt::Fact(a) => a.args[0].clone(),
-            s => panic!("{s}"),
+            s => panic!("{s:?}"),
         };
         assert_eq!(off("p(?u - 7)."), Term::Off("?u".into(), -7));
         assert_eq!(off("p(?u + 0)."), Term::Off("?u".into(), 0));
         assert_eq!(off("p(?u)."), Term::Sym("?u".into()));
         let pf = "proof a: p(?u+1).\n 1: derive p(?u + 1) with X = ?u - 2 from 1 using before(?u+1, ?v - 2, 0).\nqed.";
         let Step::Derive { with, using, .. } = &parse_proofs("t", pf.as_bytes()).unwrap()[0].steps[0] else { panic!() };
-        assert_eq!((with[0].1.to_string(), using[0].to_string()), ("?u-2".into(), "before(?u+1,?v-2,0)".into()));
+        assert_eq!(with[0].1, Term::Off("?u".into(), -2));
+        assert_eq!((using[0].args[0].clone(), using[0].args[1].clone()), (Term::Off("?u".into(), 1), Term::Off("?v".into(), -2)));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Regression tests for the findings of the 1.2 audit, at sizes that would exceed these bounds by far if the old
 //! quadratic or cubic behaviour came back. Each `lpk` run has an address-space cap (`ulimit -v`) and a time bound
 //! generous enough for a debug build.
-use loreproof_kernel::{check, load, verify, Checked, Justifier, DEFAULT_MAX_WORK};
+use loreproof_kernel::{check, load, verify, DEFAULT_MAX_WORK};
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -35,32 +35,14 @@ fn chain(n: usize) -> String {
     s + "t(0) :- e(0, _).\nt(Y) :- t(X), e(X, Y).\nconstraint c(X) :- t(X).\n"
 }
 
-/// A 20,000-step chain (the audit's 5,000-step one needed more than 3.6 GB) in text and JSON mode, in 1 GB.
+/// A 20,000-step chain (the audit's 5,000-step one needed more than 3.6 GB with explanations), in 1 GB. Its
+/// explanations are the explainer's test.
 #[test]
-fn long_chain_explanations_are_linear() {
+fn long_chain_is_linear() {
     let f = file("chain.lore", &chain(20_000));
     let (code, text, t) = lpk(1_000_000, &["check"], std::slice::from_ref(&f));
     assert_eq!((code, text.lines().count()), (Some(1), 20_002));
     assert!(t < Duration::from_secs(10), "{t:?}");
-    let (code, json, t) = lpk(1_000_000, &["check", "--json"], &[f]);
-    assert_eq!(code, Some(1));
-    assert!(t < Duration::from_secs(10), "{t:?}");
-    // One expanded rule node per derived atom over the whole output; each later violation refers back with `seen`.
-    assert_eq!(json.matches("\"kind\": \"rule\"").count(), 20_001);
-    assert_eq!(json.matches("\"kind\": \"seen\"").count(), 20_000);
-}
-
-/// 4,000 copies of a fact with an unknown (393 MB before) are one fact, and a fact node lists one source.
-#[test]
-fn duplicate_facts_with_unknowns() {
-    let mut s = String::from("pred p(int). pred q(int). unknown ?u : int in [0, 0].\n");
-    s += &"p(?u).\n".repeat(4000);
-    s += &(0..4000).map(|i| format!("q({i}).\n")).collect::<String>();
-    s += "constraint c(Y) :- q(Y), p(X).\n";
-    let (code, json, t) = lpk(150_000, &["check", "--json", "--witness"], &[file("dup.w", "?u = 0."), file("dup.lore", &s)]);
-    assert_eq!(code, Some(1));
-    assert!(t < Duration::from_secs(10), "{t:?}");
-    assert_eq!(json.matches("\"sources\": [\"p(?u)\"]").count(), 4000);
 }
 
 /// A negative cycle through 3,200 predicates (a 1,600-cycle took 7.7 s before).
@@ -136,7 +118,7 @@ fn proof_guards_share_one_graph() {
     assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
 }
 
-/// One-line messages, the lexical whitespace set, JSON keys, error positions.
+/// One-line messages, the lexical whitespace set, error positions.
 #[test]
 fn output_hygiene() {
     // A file name with a newline cannot forge a second output line.
@@ -145,17 +127,6 @@ fn output_hygiene() {
     assert_eq!(code, Some(2));
     assert_eq!(text.lines().count(), 2, "{text}");
     assert!(text.lines().nth(1).unwrap().starts_with("error name ") && text.contains("bad?error name x.lore"));
-    // JSON: `errors` and `violations` always present; `facts` exactly with --dump, empty on error.
-    let (_, json, _) = lpk(200_000, &["check", "--json", "--dump"], std::slice::from_ref(&forged));
-    assert!(
-        json.starts_with("{\"status\": \"error\", \"errors\": [{\"code\": \"name\", ")
-            && json.ends_with(", \"violations\": [], \"facts\": []}\n")
-    );
-    let ok = file("ok.lore", "pred p(int). p(1).");
-    let (_, json, _) = lpk(200_000, &["check", "--json"], std::slice::from_ref(&ok));
-    assert_eq!(json, "{\"status\": \"consistent\", \"errors\": [], \"violations\": []}\n");
-    let (_, json, _) = lpk(200_000, &["check", "--json", "--dump"], &[ok]);
-    assert_eq!(json, "{\"status\": \"consistent\", \"errors\": [], \"violations\": [], \"facts\": [\"p(1)\"]}\n");
     // Errors carry their file and line as fields.
     let e = load(&[("t.lore".into(), b"pred p(int).\np(1).\np(a).".to_vec())]).unwrap_err();
     assert_eq!((e.code, e.file.as_str(), e.line), ("name", "t.lore", 3));
@@ -164,15 +135,49 @@ fn output_hygiene() {
     assert!(load(&[("t".into(), b"pred p(int). % \x0b\xff\xc3\xa9\r\n\tp(1).".to_vec())]).is_ok());
 }
 
-/// The justifier threads one `seen` set through several calls; a fresh one justifies an atom in full.
+/// Finding A of the 2.0 audit: one derivation was recorded per derived fact, with its body rows, so a rule with
+/// 20,000 body atoms over 30,000 facts (389 KB) needed 8·K·M bytes and aborted after a failed 2.6 GB allocation,
+/// having used about 50,000 units of work. Nothing is recorded now but a round per derived fact.
 #[test]
-fn justifier_sharing() {
-    let view = load(&[("c.lore".into(), chain(50).into_bytes())]).unwrap();
-    let Checked { model: m, violations: vs, .. } = check(&view, None, None, DEFAULT_MAX_WORK).unwrap();
-    let mut shared = Justifier::new(&m);
-    let sizes: Vec<usize> = vs.iter().map(|v| shared.tree(v.pred, v.row).nodes.len()).collect();
-    // 51 roots, each with one slot for its t atom; t(0) has one body slot, every other t atom two, each expanded once.
-    assert_eq!(sizes.iter().sum::<usize>(), 51 + 51 + 1 + 50 * 2);
-    let last = vs.iter().find(|v| v.atom == "c(50)").unwrap();
-    assert_eq!(Justifier::new(&m).tree(last.pred, last.row).nodes.len(), 1 + 51 * 2);
+fn wide_rules_record_nothing() {
+    let mut s = String::from("pred a(). a(). pred v(int). pred big(int).\n");
+    s += &(1..=30_000).map(|i| format!("v({i}).\n")).collect::<String>();
+    s += &format!("big(X) :- {}v(X).\nconstraint c() :- big(30000).\n", "a(), ".repeat(20_000));
+    let (code, out, t) = lpk(200_000, &["check"], &[file("wide_a.lore", &s)]);
+    assert_eq!((code, out.as_str()), (Some(1), "status violations\nviolation c()\n"));
+    assert!(t < Duration::from_secs(20), "{t:?}");
+}
+
+/// Finding B: planning was cubic in rule width and not counted, one plan per recursive atom made in advance (3 s and
+/// 290 MB at K = 1,000, 23 s and 1.17 GB at K = 2,000, a 12 KB file). Plans are made when they have work, in time
+/// `n log n`, and counted: a small budget ends in `resource` at once, the default one finishes in linear time.
+#[test]
+fn planning_is_counted() {
+    let atoms = vec!["p(X)"; 2000].join(", ");
+    let f = file("wide_b.lore", &format!("pred p(int). pred b(int). b(1). p(X) :- b(X).\np(X) :- {atoms}.\n"));
+    let (code, out, t) = lpk(200_000, &["check", "--max-work", "1000"], std::slice::from_ref(&f));
+    assert_eq!((code, out.lines().nth(1).map(|l| l.starts_with("error resource "))), (Some(2), Some(true)));
+    assert!(t < Duration::from_secs(5), "{t:?}");
+    let (code, out, t) = lpk(200_000, &["check"], &[f]);
+    assert_eq!((code, out.as_str()), (Some(0), "status consistent\n"));
+    assert!(t < Duration::from_secs(5), "{t:?}");
+}
+
+/// Finding C: each choice assignment cost time proportional to strata times predicates, uncounted: a chain of 2,000
+/// predicates under ten binary choices took 8 s. An assignment now sets up only what a choice affects, and that
+/// counts as work: a small budget ends in `resource` at once, the default one finishes in time linear in the chain.
+#[test]
+fn assignments_are_counted() {
+    let chain = |n: usize| {
+        let mut s: String = (0..10).map(|i| format!("choice ?c{i} : int in [0, 1].\n")).collect();
+        s += &format!("pred p0(int). {}\n", (0..10).map(|i| format!("p0(?c{i}).")).collect::<String>());
+        s += &(1..=n).map(|i| format!("pred p{i}(int). p{i}(X) :- p{}(X).\n", i - 1)).collect::<String>();
+        s + &format!("constraint c(X) :- p{n}(X), X > 5.\n")
+    };
+    let (code, out, t) = lpk(200_000, &["check", "--max-work", "100000"], &[file("chain_c.lore", &chain(2000))]);
+    assert_eq!((code, out.lines().nth(1).map(|l| l.starts_with("error resource "))), (Some(2), Some(true)));
+    assert!(t < Duration::from_secs(5), "{t:?}");
+    let (code, out, t) = lpk(200_000, &["check"], &[file("chain_c2.lore", &chain(200))]);
+    assert_eq!((code, out.as_str()), (Some(0), "status consistent\nchoices all\n"));
+    assert!(t < Duration::from_secs(20), "{t:?}");
 }

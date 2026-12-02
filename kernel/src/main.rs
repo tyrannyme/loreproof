@@ -4,7 +4,7 @@ use loreproof_kernel::{check, load, output, verify, verify_under, Error, DEFAULT
 use std::io::Write;
 
 const USAGE: &str =
-    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...\n       lpk verify-proof --proof FILE [--choices FILE] FILE...";
+    "usage: lpk check [--witness FILE] [--choices FILE] [--dump] [--max-work N] FILE...\n       lpk verify-proof --proof FILE [--choices FILE] FILE...";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -26,7 +26,7 @@ fn borrow(f: &Option<(String, Vec<u8>)>) -> Option<(&str, &[u8])> {
 fn main() {
     let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let cmd = args.first().map_or("", |s| s.as_str());
-    let (mut files, mut witness, mut choices, mut proof, mut dump, mut json) = (vec![], None, None, None, false, false);
+    let (mut files, mut witness, mut choices, mut proof, mut dump) = (vec![], None, None, None, false);
     let mut max_work = DEFAULT_MAX_WORK;
     let mut it = args.iter().skip(1);
     while let Some(a) = it.next() {
@@ -34,7 +34,6 @@ fn main() {
             ("check", "--witness") => witness = Some(it.next().unwrap_or_else(|| usage()).clone()),
             ("check" | "verify-proof", "--choices") => choices = Some(it.next().unwrap_or_else(|| usage()).clone()),
             ("check", "--dump") => dump = true,
-            ("check", "--json") => json = true,
             ("check", "--max-work") => max_work = it.next().and_then(|n| n.parse().ok()).unwrap_or_else(|| usage()),
             ("verify-proof", "--proof") => proof = Some(it.next().unwrap_or_else(|| usage()).clone()),
             (_, s) if s.starts_with("--") => usage(),
@@ -54,7 +53,7 @@ fn main() {
             let (w, c) = (witness.as_deref().map(read).transpose()?, choices.as_deref().map(read).transpose()?);
             check(view, borrow(&w), borrow(&c), max_work)
         });
-        (if json { output::check_json(&r, dump) } else { output::check_text(&r, dump) }, output::check_exit(&r))
+        (output::check_text(r.as_ref(), dump), output::check_exit(r.as_ref()))
     } else {
         let r = (|| {
             let view = load(&read_all(&files)?)?;
