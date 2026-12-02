@@ -1,4 +1,4 @@
-"""Validate an implementation's check --json explanation certificates."""
+"""Validate an explainer's check --json output against explain-spec.md §§2–4."""
 
 import argparse
 from collections import defaultdict, deque
@@ -511,13 +511,13 @@ def main():
     from run_cases import command_prefix, invoke
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("implementation", help="quoted command prefix")
+    parser.add_argument("explainer", help="quoted command prefix for check --json")
     parser.add_argument("--witness", type=Path)
     parser.add_argument("--choices", type=Path)
     parser.add_argument("--dump", action="store_true")
     parser.add_argument("files", nargs="+", type=Path)
     args = parser.parse_intermixed_args()
-    prefix = command_prefix(args.implementation)
+    prefix = command_prefix(args.explainer)
     arguments = ["check", "--json"]
     if args.dump:
         arguments.append("--dump")

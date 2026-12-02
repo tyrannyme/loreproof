@@ -1,14 +1,13 @@
-"""Independent implementation of Loreproof kernel specification, version 1.5."""
+"""Reference for kernel specification 2.0 and, with check --json, explain-spec.md."""
 
 import argparse
 from collections import defaultdict
-from copy import copy
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 import json
-from math import prod
 from pathlib import Path
 import operator
 import re
+from types import MappingProxyType
 from typing import NamedTuple
 import unicodedata
 
@@ -443,24 +442,24 @@ def parse_view(sources):
     return build_view(declarations)
 
 
-class View:
-    def __init__(self):
-        self.sorts = set()
-        self.predicates = {}
-        self.guarded = set()
-        self.entities = {}
-        self.aliases = {}
-        self.domains = {}
-        self.unknowns = {}
-        self.choices = {}
-        self.markings = {}
-        self.facts = set()
-        self.fact_locations = {}
-        self.closures = defaultdict(set)
-        self.rules = defaultdict(list)
-        self.constraints = {}
-        self.unreachable = {}
-        self.strata = {}
+@dataclass(frozen=True)
+class _View:
+    sorts: set | frozenset = field(default_factory=set)
+    predicates: dict = field(default_factory=dict)
+    guarded: frozenset = frozenset()
+    entities: dict = field(default_factory=dict)
+    aliases: dict = field(default_factory=dict)
+    domains: dict = field(default_factory=dict)
+    unknowns: dict = field(default_factory=dict)
+    choices: dict = field(default_factory=dict)
+    markings: dict = field(default_factory=dict)
+    facts: set | frozenset = field(default_factory=set)
+    fact_locations: dict = field(default_factory=dict)
+    closures: dict = field(default_factory=lambda: defaultdict(set))
+    rules: dict = field(default_factory=dict)
+    constraints: dict = field(default_factory=dict)
+    unreachable: dict = field(default_factory=dict)
+    strata: dict = field(default_factory=dict)
 
     def term_has_type(self, term, kind):
         if isinstance(term, int):
@@ -547,9 +546,96 @@ def map_rule(rule, term):
     ))
 
 
-# §2.7.2–4
+# §2.1–2.4 and §2.7: declarations can come from Python as well as the parser.
+def valid_name(name, pattern=IDENT):
+    return isinstance(name, str) and pattern.fullmatch(name) and name.removeprefix("?") not in RESERVED
+
+
+def check_term_shape(term, location, *, variables=False, anonymous=False, symbols=False, offsets=False):
+    if type(term) is int:
+        if not MIN_INT <= term <= MAX_INT:
+            raise KernelError("overflow", location, "integer literal outside signed 64-bit range")
+    elif offsets and isinstance(term, Offset) and valid_name(term.symbol, UNKNOWN) and type(term.amount) is int:
+        if abs(term.amount) > MAX_INT:
+            raise KernelError("overflow", location, "integer literal outside signed 64-bit range")
+    elif not (valid_name(term) or (variables and is_var(term)) or (anonymous and term == "_")
+              or (symbols and valid_name(term, UNKNOWN))):
+        raise KernelError("parse", location, f"invalid term {term!r}")
+
+
+def check_atom_shape(atom, location, **terms):
+    if not isinstance(atom, Atom) or not valid_name(atom.name) or not isinstance(atom.args, tuple):
+        raise KernelError("parse", location, "invalid atom")
+    for term in atom.args:
+        check_term_shape(term, location, **terms)
+
+
+def check_declaration_shape(item):
+    kind, name, value, location = item.kind, item.name, item.value, item.location
+
+    def require(condition):
+        if not condition:
+            raise KernelError("parse", location, f"invalid {kind} declaration {name}")
+
+    def type_name(kind):
+        return isinstance(kind, str) and (kind in NUMERIC or valid_name(kind))
+
+    symbols = kind in {"unknown", "choice"}
+    if kind != "closed":
+        require(valid_name(name, UNKNOWN if symbols else IDENT))
+    if kind == "sort":
+        require(value is None)
+    elif kind == "entity" or kind == "same":
+        require(valid_name(value))
+    elif kind == "pred":
+        require(isinstance(value, tuple) and len(value) == 2)
+        types, guarded = value
+        require(isinstance(types, tuple) and all(map(type_name, types)) and type(guarded) is bool)
+    elif symbols:
+        require(isinstance(value, tuple) and len(value) == 3)
+        domain_type, values, marking = value
+        require(type_name(domain_type) and isinstance(values, tuple) and bool(values))
+        require(marking is None or (kind == "unknown" and isinstance(marking, str) and marking in MARKINGS))
+        if domain_type in NUMERIC:
+            require(len(values) == 2 and all(type(term) is int for term in values))
+            for term in values:
+                check_term_shape(term, location)
+        else:
+            require(all(map(valid_name, values)))
+    elif kind == "fact" or kind == "closed":
+        check_atom_shape(value, location, anonymous=kind == "closed", symbols=kind == "fact", offsets=kind == "fact")
+        require(name == (value.name if kind == "fact" else ""))
+    elif kind == "rule" or kind in CONSTRAINT_KINDS:
+        constraint = kind in CONSTRAINT_KINDS
+        require(isinstance(value, Rule) and isinstance(value.body, tuple) and bool(value.body))
+        check_atom_shape(value.head, location, variables=True)
+        require(name == value.head.name and (not constraint or all(map(is_var, value.head.args))))
+        for literal in value.body:
+            if isinstance(literal, Literal):
+                require(type(literal.negative) is bool)
+                check_atom_shape(literal.atom, location, variables=True, anonymous=True,
+                                 symbols=constraint, offsets=constraint)
+            else:
+                require(isinstance(literal, Guard) and isinstance(literal.op, str) and literal.op in COMPARE)
+                for side in (literal.left, literal.right):
+                    require(isinstance(side, tuple) and bool(side))
+                    for index, addend in enumerate(side):
+                        require(isinstance(addend, tuple) and len(addend) == 2)
+                        sign, term = addend
+                        require(type(sign) is int and (sign == 1 or (index > 0 and sign == -1)))
+                        require(index == 0 or type(term) is not int or term >= 0)
+                        check_term_shape(term, location, variables=True, symbols=constraint)
+    else:
+        require(False)
+
+
+# §2.7.2–7
 def build_view(declarations):
-    view = View()
+    """Build a checked, read-only view from an iterable of declarations."""
+    declarations = tuple(declarations)
+    for declaration in declarations:
+        check_declaration_shape(declaration)
+    view = _View()
     resolve_entities(view, declarations)
     predicates = {"before": (("time", "time", "int"), False)}
     declared = {}
@@ -590,8 +676,7 @@ def build_view(declarations):
                 raise KernelError("name", location, "before cannot be derived")
             view.rules.setdefault(name, [])
 
-    view.predicates = {name: types for name, (types, _) in predicates.items()}
-    view.guarded = {name for name, (_, guarded) in predicates.items() if guarded}
+    view.predicates.update((name, types) for name, (types, _) in predicates.items())
     for declaration in declarations:
         kind, name, location = declaration.kind, declaration.name, declaration.location
         if kind in CONSTRAINT_KINDS and name in view.predicates:
@@ -633,8 +718,16 @@ def build_view(declarations):
             else:
                 (view.constraints if item.kind == "constraint" else view.unreachable)[item.name] = rule
 
-    view.strata = stratify(view)
-    return view
+    return replace(
+        view, sorts=frozenset(view.sorts), guarded=frozenset(name for name, (_, guarded) in predicates.items() if guarded),
+        facts=frozenset(view.facts), strata=MappingProxyType(stratify(view)),
+        closures=MappingProxyType({name: frozenset(rows) for name, rows in view.closures.items()}),
+        rules=MappingProxyType({name: tuple(rules) for name, rules in view.rules.items()}),
+        **{name: MappingProxyType(getattr(view, name)) for name in (
+            "predicates", "entities", "aliases", "domains", "unknowns", "choices", "markings",
+            "fact_locations", "constraints", "unreachable",
+        )},
+    )
 
 
 def check_type_name(view, kind, location):
@@ -799,8 +892,11 @@ def read_check_assignments(view, witness_file, choices_file):
     witness = read_witness(view, read_text(witness_file), str(witness_file)) if witness_file else read_witness(view)
     if choices_file is not None:
         return witness, read_choices(view, choices_file)
-    if prod(domain.size() for domain in view.choices.values()) > MAX_CHOICE_ASSIGNMENTS:
-        raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
+    count = 1
+    for domain in view.choices.values():
+        count *= domain.size()
+        if count > MAX_CHOICE_ASSIGNMENTS:
+            raise KernelError("resource", Location("<choices>", 1), "choice assignment limit exceeded")
     return witness, None
 
 
@@ -885,11 +981,11 @@ class WorkBudget:
     def __init__(self, limit):
         self.remaining = limit
 
-    def spend(self, location):
+    def spend(self, location, units=1):
         if self.remaining is not None:
-            if self.remaining == 0:
+            if self.remaining < units:
                 raise KernelError("resource", location, "work budget exceeded")
-            self.remaining -= 1
+            self.remaining -= units
 
 
 class Model:
@@ -907,6 +1003,9 @@ class Model:
 
     def matches(self, atom, binding, budget, location):
         candidates = self.rows[atom.name]
+        if not candidates:
+            return
+        budget.spend(location, max(1, len(atom.args)))
         for column, term in enumerate(atom.args):
             if term == "_" or (is_var(term) and term not in binding):
                 continue
@@ -914,7 +1013,7 @@ class Model:
             if len(rows) < len(candidates):
                 candidates = rows
         for row in candidates:
-            budget.spend(location)
+            budget.spend(location, max(1, len(atom.args)))
             added = match_atom(atom, row, binding)
             if added is not None:
                 yield row
@@ -927,15 +1026,18 @@ class Model:
 
 # §2.4: all guards run on the positive join, before the anti-joins.
 def applications(rule, model, witness, budget, *, trace):
+    # Charge the body scan before allocating the lists, with two literals per
+    # unit. The empty-model scan of before_violated still costs one unit.
+    budget.spend(rule.location, (len(rule.body) + 1) // 2)
     positives = [literal.atom for literal in rule.body if isinstance(literal, Literal) and not literal.negative]
     negatives = [literal.atom for literal in rule.body if isinstance(literal, Literal) and literal.negative]
     guards = [literal for literal in rule.body if isinstance(literal, Guard)]
 
     # Each join iterator owns the variables it adds until it advances. The
     # model stays unchanged until the entire scan of this rule is complete.
-    budget.spend(rule.location)
     binding = {term: resolve_term(term, witness, rule.location)
                for term in body_terms(rule) if is_unknown(term)} if witness else {}
+    guard_work = sum(len(guard.left) + len(guard.right) for guard in guards)
     rows = [None] * len(positives) if trace is not None else None
     pending = [iter(((),))]
     while pending:
@@ -949,9 +1051,13 @@ def applications(rule, model, witness, budget, *, trace):
         if index < len(positives):
             pending.append(model.matches(positives[index], binding, budget, rule.location))
             continue
+        budget.spend(rule.location, guard_work)
         outcomes = [evaluate_guard(instantiate_guard(guard, binding), rule.location) for guard in guards]
         # A safe negated atom has no unbound variables to add.
-        if all(outcomes) and not any(
+        if not all(outcomes):
+            continue
+        budget.spend(rule.location, len(negatives))
+        if not any(
             next(model.matches(atom, binding, budget, rule.location), None) is not None for atom in negatives
         ):
             yield instantiate(rule.head, binding), binding, rows
@@ -972,14 +1078,26 @@ def evaluate(view, witness, *, trace=None, max_work=DEFAULT_MAX_WORK, budget=Non
     model = Model()
     if budget is None:
         budget = WorkBudget(max_work)
-    for fact in sorted(view.facts, key=canonical):
+    first_rules = next(iter(view.rules.values()), None)
+    first_rule = first_rules[0] if first_rules else next(iter(view.constraints.values()))
+    # Sorting source facts keeps evaluation order deterministic. Both that
+    # sort and building the model and stratum groups recur for each assignment.
+    fact_count = len(view.facts)
+    budget.spend(first_rule.location, fact_count * fact_count.bit_length())
+    def source_key(fact):
+        budget.spend(first_rule.location, len(fact.args))
+        return canonical(fact)
+
+    for fact in sorted(view.facts, key=source_key):
         grounded = instantiate(fact, witness, view.fact_locations.get(fact, BUILTIN_LOCATION))
         model.add(grounded)
         if trace is not None:
             trace.setdefault(Claim(grounded), fact)
     groups = defaultdict(list)
     for name, rules in view.rules.items():
+        budget.spend(rules[0].location, len(rules))
         groups[view.strata[name]].extend(rules)
+    budget.spend(first_rule.location, len(groups) * len(groups).bit_length())
     for stratum in sorted(groups):
         changed = True
         while changed:
@@ -1035,7 +1153,7 @@ def check_output(facts, violations, dump, choices=None, *, unreachable=(), count
     return int(bool(violations)), lines
 
 
-# §3.4 and §5.3
+# Explain specification §2–3
 def guard_text(guard):
     def side(terms):
         return str(terms[0][1]) + "".join(
@@ -1444,21 +1562,25 @@ def proof_error(view, proof):
 
 # §4.4: specialize a statically checked view without mutating it or evaluating it.
 def specialize_view(view, choices):
+    if choices.keys() != view.choices.keys() or any(
+        type(value) not in {int, str} or not view.choices[name].contains(value) for name, value in choices.items()
+    ):
+        raise KernelError("witness", Location("<choices>", 1), "invalid choice assignment")
+
     def specialize(rule):
         return map_rule(rule, lambda term: resolve_term(term, choices, rule.location))
 
-    result = copy(view)
-    result.fact_locations = {}
+    fact_locations = {}
     for fact in sorted(view.facts, key=canonical):
         location = view.fact_locations.get(fact, BUILTIN_LOCATION)
-        result.fact_locations[instantiate(fact, choices, location)] = location
-    result.facts = set(result.fact_locations)
-    result.constraints = {name: specialize(rule) for name, rule in view.constraints.items()}
-    result.unreachable = {name: specialize(rule) for name, rule in view.unreachable.items()}
+        fact_locations[instantiate(fact, choices, location)] = location
     # The grammar excludes choices from rules and closures.
-    result.domains = view.unknowns
-    result.choices = {}
-    return result
+    return replace(
+        view, facts=frozenset(fact_locations), fact_locations=MappingProxyType(fact_locations),
+        constraints=MappingProxyType({name: specialize(rule) for name, rule in view.constraints.items()}),
+        unreachable=MappingProxyType({name: specialize(rule) for name, rule in view.unreachable.items()}),
+        domains=view.unknowns, choices=MappingProxyType({}),
+    )
 
 
 def map_proof(proof, term):
@@ -1513,10 +1635,11 @@ def check_view(view, witness, restricted, evaluator, *, dump, as_json, max_work)
     reachable = total = 0
     counts = None
     for assignment in assignments:
+        # The rule scan accounts for the first value; larger assignment
+        # dictionaries take additional work to construct and combine.
+        budget.spend(BUILTIN_LOCATION, max(0, len(witness) + len(assignment) - 1))
         values = witness | assignment
-        trace = {} if as_json else None
-        # Each evaluator charges for before_violated even when there are no before facts.
-        facts, violations, unreachable = evaluator(view, values, trace=trace, budget=budget)
+        facts, violations, unreachable = evaluator(view, values, budget=budget)
         total += 1
         if unreachable:
             if restricted is None:
@@ -1537,6 +1660,11 @@ def check_view(view, witness, restricted, evaluator, *, dump, as_json, max_work)
         # The final assignment itself may have been skipped.
         violations = unreachable = set()
     if as_json:
+        # Replay only the assignment whose violations are reported. The
+        # explanation replay cannot consume the verdict's work budget.
+        trace = {}
+        if violations:
+            evaluate(view, values, trace=trace, max_work=None)
         result = check_json_output(view, values, facts, violations, trace, dump, choices,
                                    unreachable=unreachable, counts=counts)
         return int(bool(violations)), [json_line(result)]
@@ -1550,7 +1678,7 @@ def cli(evaluator=evaluate, *, allow_proofs=True, argv=None, output=print):
     check.add_argument("--witness")
     check.add_argument("--choices")
     check.add_argument("--dump", action="store_true")
-    check.add_argument("--json", action="store_true")
+    check.add_argument("--json", action="store_true", help="emit the explanation format in explain-spec.md")
     check.add_argument("--max-work", type=work_limit, default=DEFAULT_MAX_WORK)
     check.add_argument("files", nargs="+")
     if allow_proofs:
