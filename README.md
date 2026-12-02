@@ -180,14 +180,15 @@ Also new since the first milestone, each described in [docs/authoring.md](docs/a
 | Part | Where | Trusted | Role |
 |---|---|---|---|
 | Kernel, `lpk` | [`kernel/`](kernel/) | Yes | Checks a flat world view for violations under a witness and every reachable choice, and verifies proof certificates. Rust, no dependencies. |
+| Explainer, `lpx` | [`explain/`](explain/) | No | Explains violations, rebuilt from the kernel's model: justification trees, their flags and the JSON output of `lpx check --json`. Nothing may be called proved on the strength of an explanation. |
 | Reference implementation | [`oracle/`](oracle/) | No | An independent Python implementation of the kernel specification, written without seeing the kernel. It is the kernel's differential test. |
 | Gate, `loreproof` | [`gate/`](gate/) | No | The canon log, continuities, claim sets, authority, proposals, telling rules, provenance, witness and certificate search, revisions and the command line. Every verdict it records rests on a kernel check. |
 
-The contracts are [docs/kernel-spec.md](docs/kernel-spec.md) and [docs/system-spec.md](docs/system-spec.md). [`worlds/ondermere/`](worlds/ondermere/) is the demonstration world, [`eval/scenarios/`](eval/scenarios/) a scenario suite of 164 expected verdicts in two sequences, [`eval/bench/`](eval/bench/) the scaling benchmark, and [`eval/trial/`](eval/trial/) the full record of the live trial, which `loreproof replay` re-verifies.
+The contracts are [docs/kernel-spec.md](docs/kernel-spec.md), [docs/explain-spec.md](docs/explain-spec.md) and [docs/system-spec.md](docs/system-spec.md). [`worlds/ondermere/`](worlds/ondermere/) is the demonstration world, [`eval/scenarios/`](eval/scenarios/) a scenario suite of 218 expected verdicts in three sequences, [`eval/bench/`](eval/bench/) the scaling benchmark, and [`eval/trial/`](eval/trial/) the full record of the live trial, which `loreproof replay` re-verifies.
 
 ## Status
 
-Gate 0.8.0, kernel specification 1.5. Known limits, from the [evaluation](docs/evaluation.md):
+Gate 0.9.0, kernel specification 2.0, explanation specification 1.0. Known limits, from the [evaluation](docs/evaluation.md):
 
 - One writer at a time, and every command re-evaluates every continuity in full.
 - Choices are enumerated, so domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
@@ -202,7 +203,7 @@ None of this changes the central finding: everything here checks the rules that 
 
 ## Install
 
-Each tagged release attaches `loreproof` and `lpk`, with `LICENSE`, this README and one `checksums.txt` for all archives, on the [releases page](https://github.com/tyrannyme/loreproof/releases), for:
+Each tagged release attaches `loreproof`, `lpk` and `lpx`, with `LICENSE`, this README and one `checksums.txt` for all archives, on the [releases page](https://github.com/tyrannyme/loreproof/releases), for:
 
 | Platform | Archive |
 |---|---|
@@ -210,9 +211,9 @@ Each tagged release attaches `loreproof` and `lpk`, with `LICENSE`, this README 
 | macOS Apple silicon, macOS Intel | `…-aarch64-apple-darwin.tar.gz`, `…-x86_64-apple-darwin.tar.gz` |
 | Windows x86_64 | `…-x86_64-pc-windows-msvc.zip` |
 
-Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checksums.txt`; on macOS `shasum -a 256 -c --ignore-missing checksums.txt`; in PowerShell compare `(Get-FileHash ARCHIVE).Hash` with its line), unpack it (`tar -xzf ARCHIVE`, or `Expand-Archive ARCHIVE` in PowerShell) and put the folder on your `PATH`. The binaries are not signed: on macOS, an archive downloaded with a browser is quarantined, and `xattr -d com.apple.quarantine loreproof lpk` lets them run. There is no tagged release yet; until there is, build from source.
+Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checksums.txt`; on macOS `shasum -a 256 -c --ignore-missing checksums.txt`; in PowerShell compare `(Get-FileHash ARCHIVE).Hash` with its line), unpack it (`tar -xzf ARCHIVE`, or `Expand-Archive ARCHIVE` in PowerShell) and put the folder on your `PATH`. The binaries are not signed: on macOS, an archive downloaded with a browser is quarantined, and `xattr -d com.apple.quarantine loreproof lpk lpx` lets them run. There is no tagged release yet; until there is, build from source.
 
-To build from source on any of the three, install Rust with [rustup](https://rustup.rs) (on Windows it asks for the Visual Studio C++ build tools), then `cargo build --release` in a clone, as in the quick start. The binaries are `target/release/loreproof` and `target/release/lpk` (`.exe` on Windows). The checks in [CONTRIBUTING.md](CONTRIBUTING.md) also need Python 3.11 or later.
+To build from source on any of the three, install Rust with [rustup](https://rustup.rs) (on Windows it asks for the Visual Studio C++ build tools), then `cargo build --release` in a clone, as in the quick start. The binaries are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows). The checks in [CONTRIBUTING.md](CONTRIBUTING.md) also need Python 3.11 or later.
 
 Verified by hand from a fresh `git clone` on Linux (x86_64), Windows 11 (x86_64) and macOS (Apple silicon): the release build, `cargo test`, the reference cases, all three scenario sequences with replay and the concurrency test, and this quick start (on Windows in Windows PowerShell 5.1 and PowerShell 7, with `core.autocrlf` both `true` and `false`). CI runs all of it but the quick start on Linux, macOS and Windows for every pull request. The Linux aarch64 and macOS Intel builds come from the release workflow and have not been run by hand.
 

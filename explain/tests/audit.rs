@@ -1,6 +1,7 @@
 //! Resource bounds of explanations: the findings of the kernel audits that concern them, at sizes that would exceed
-//! these bounds by far if the old behaviour came back. Each `lpx` run has an address-space cap (`ulimit -v`) and a
-//! time bound generous enough for a debug build.
+//! these bounds by far if the old behaviour came back. Each `lpx` run has a time bound generous enough for a debug
+//! build and, on Linux, an address-space cap (`ulimit -v`). macOS does not let a process lower its address-space limit
+//! and Windows has no `ulimit`, so there the time bounds are the check.
 use loreproof_explain::{check_json, Justifier};
 use loreproof_kernel::{check, load, Checked, DEFAULT_MAX_WORK};
 use std::path::PathBuf;
@@ -13,18 +14,18 @@ fn file(name: &str, text: &str) -> PathBuf {
     path
 }
 
-/// Runs `lpx` with an address-space cap in KiB; returns exit status, standard output and wall time.
+/// Runs `lpx` with an address-space cap in KiB (Linux only, see above); returns exit status, standard output and wall
+/// time.
 fn lpx(cap_kib: u64, args: &[&str], files: &[PathBuf]) -> (Option<i32>, String, Duration) {
     let start = Instant::now();
-    let out = Command::new("sh")
-        .arg("-c")
-        .arg(format!("ulimit -v {cap_kib}; exec \"$@\""))
-        .arg("sh")
-        .arg(env!("CARGO_BIN_EXE_lpx"))
-        .args(args)
-        .args(files)
-        .output()
-        .unwrap();
+    let mut cmd = if cfg!(target_os = "linux") {
+        let mut c = Command::new("sh");
+        c.arg("-c").arg(format!("ulimit -v {cap_kib} && exec \"$@\"")).arg("sh").arg(env!("CARGO_BIN_EXE_lpx"));
+        c
+    } else {
+        Command::new(env!("CARGO_BIN_EXE_lpx"))
+    };
+    let out = cmd.args(args).args(files).output().unwrap();
     (out.status.code(), String::from_utf8(out.stdout).unwrap(), start.elapsed())
 }
 
@@ -96,11 +97,15 @@ fn explaining_within_a_budget() {
 /// JSON keys: `errors` and `violations` always present; `facts` exactly with `--dump`, empty on error.
 #[test]
 fn json_keys() {
-    let forged = file("bad\nerror name x.lore", "sort s. p(a).");
+    // The file name holds a newline, which must not break the one line. Windows allows no newline in a file name, so
+    // there the name reaches the explainer as a file it cannot open (an `io` error), and the line must hold it the same.
+    let name = "bad\nerror name x.lore";
+    let (forged, error) =
+        if cfg!(windows) { (PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name), "io") } else { (file(name, "sort s. p(a)."), "name") };
     let (code, json, _) = lpx(200_000, &["check", "--json", "--dump"], std::slice::from_ref(&forged));
     assert_eq!(code, Some(2));
     assert!(
-        json.starts_with("{\"status\": \"error\", \"errors\": [{\"code\": \"name\", \"message\": \"")
+        json.starts_with(&format!("{{\"status\": \"error\", \"errors\": [{{\"code\": \"{error}\", \"message\": \""))
             && json.ends_with(", \"violations\": [], \"facts\": []}\n")
             && json.lines().count() == 1,
         "{json}"
