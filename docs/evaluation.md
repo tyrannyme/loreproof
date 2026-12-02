@@ -1,6 +1,6 @@
 # Loreproof evaluation
 
-1 December 2026. This evaluation covers gate 0.8.0, kernel specification 1.5 and system specification 2.0. All measurements are from one machine (one 12-core desktop with 61 GiB of RAM, running Linux) and are figures for that hardware. Each number says how often it was measured: "measured twice" means it was measured by the work that produced it and again, independently, by a separate run; "measured once" means it was not repeated.
+2 December 2026. This evaluation covers gate 0.9.0, kernel specification 2.0, explain specification 1.0 and system specification 2.1. Evidence taken on an earlier build or specification is kept, with the version it was taken on; it does not carry over to a later version by itself, and where nothing was repeated on the present one the tables show that. All measurements are from one machine (one 12-core desktop with 61 GiB of RAM, running Linux) and are figures for that hardware. Each number says how often it was measured: "measured twice" means it was measured by the work that produced it and again, independently, by a separate run; "measured once" means it was not repeated.
 
 The system was exercised three times, and each exercise changed it: a live trial with nine agents on a demonstration world (the first milestone), a real story bible, and a large canon built from conflicting sources. Section 4 tells each once. Section 8 lists what was found and fixed along the way.
 
@@ -8,20 +8,22 @@ The system was exercised three times, and each exercise changed it: a live trial
 
 | Part | Where | Size | Role |
 |---|---|---|---|
-| Kernel | `kernel/` | 2,617 lines of Rust at the first milestone (blank and comment lines excluded, in-file unit tests included), no dependencies | Trusted. Checks a flat view for violations under a witness and every reachable choice combination; verifies proof certificates. |
-| Reference implementation | `oracle/` | 2,752 lines of Python at the first milestone | Written from the same specification by a different model family that never saw the kernel. Includes a clingo translation, a fuzzer, and soundness tests. |
-| Gate | `gate/` | 6,934 lines of Rust at the first milestone | Not trusted for verdicts. Canon log, continuities, claim sets, authority, proposals, telling rules, provenance, hypotheses, merged continuities, witness and certificate search, revisions, the command line. |
+| Kernel | `kernel/` | 2,972 lines of Rust at commit 587cbe1 (blank and comment lines excluded, unit tests included), no dependencies | Trusted. Checks a flat view for violations under a witness and every reachable choice combination; verifies proof certificates. |
+| Explainer | `explain/` | 708 lines of Rust at commit 587cbe1 | Not trusted. Rebuilds justification trees, their flags and the JSON output from the kernel's model. |
+| Reference implementation | `oracle/` | 3,964 lines of Python at commit 587cbe1 | Written from the same specification by a different model family that never saw the kernel. Includes a clingo translation, a fuzzer, and soundness tests. |
+| Gate | `gate/` | 14,682 lines of Rust at commit 587cbe1 | Not trusted for verdicts, but it builds the view each verdict is about. Canon log, continuities, claim sets, authority, proposals, telling rules, provenance, hypotheses, merged continuities, witness and certificate search, revisions, the command line. |
 | Demonstration world | `worlds/ondermere/` | 121 entities, 582 base facts, 50 rules and constraints, 19 unknowns, 5 claim sets, 2 continuities at the first milestone | Written by an agent from the two specifications. |
 | Scenario suite | `eval/scenarios/` | Three sequences, 218 rows: 82 scenarios (85 rows) on the demonstration world, 79 on a fresh copy of it, and 54 on a world written for the third sequence | Expected verdicts derived from the specification by an agent barred from reading the implementation. |
 | Trial record | `eval/trial/` | | The full record of the live trial, which `loreproof replay` re-verifies. |
 | Benchmark | `eval/bench/` | | The gate's scaling measurements, last taken on gate 0.9.0 (section 5). |
-| Specifications | `docs/kernel-spec.md` (1.5), `docs/system-spec.md` (2.0) | | The contracts. Both record what changed and why. |
+| Specifications | `docs/kernel-spec.md` (2.0), `docs/explain-spec.md` (1.0), `docs/system-spec.md` (2.1) | | The contracts. The kernel and system specifications record what changed and why. |
 
 ## 2. What is and is not guaranteed
 
 Formal, backed by the kernel:
 - An accepted state has at least one completion of its unknowns in which no stated constraint is violated, under every reachable combination of choices, in every continuity (`checked`).
-- Anything reported `proved` holds for every admissible completion and survives later additions, subject to closures.
+- Anything reported `proved` holds for every admissible completion, and still holds after any facts are added that match nothing its proof relies on as absent (which a closure must cover). Other changes can end it: a later `same` statement, a retraction, an exclusion or a quarantine.
+- These are statements about the view the kernel was given. The gate builds that view from the log, and `replay` runs the gate's code for it again; no independent implementation checks that step.
 - The log is a hash chain, and `replay` re-runs every entry's kernel check.
 
 Judgement, labelled `attested` and never as proof:
@@ -48,20 +50,25 @@ Outside what a consistency checker can hold, whatever features are added:
 | Kernel against reference, fuzzed (measured twice) | 1.2 | 36,000 cases, zero disagreements: 30,919 well-formed views (verdict, every violation, full model, explanations validated independently), 5,081 malformed, 22,837 proof certificates of which about 73% were deliberately broken |
 | Kernel against reference, fuzzed (measured twice) | 1.4 | 31,500 cases, zero disagreements, including views where every choice combination is unreachable and nearly 10,000 proofs under a single assignment |
 | Kernel against reference, fuzzed (measured twice) | 1.5 | 24,000 cases, zero disagreements |
+| Kernel and explainer against reference, fuzzed: the kernel's verdict and violations on checks, its model where a case asks for it, and its answers on certificates compared with the reference's, and the explainer's and the reference's JSON explanations validated (measured once, by an independent review of gate 0.9.0 at commit 587cbe1) | 2.0, explain 1.0 | 4,000 cases (seeds 1, 11, 12 and 13), zero disagreements: 3,501 well-formed, 499 ill-formed, 8 skipped because a program ran out of its work budget, 2,491 proofs of which 1,830 were deliberately broken |
 | Kernel against the reference's hand-worked cases (measured twice) | 1.5 | 293 of 293 |
+| Kernel against the reference's hand-worked cases (measured twice, at commit 587cbe1) | 2.0 | 301 of 301, the explainer's JSON validated on the 37 that have a fixture |
 | Reference against clingo, fuzzed (measured once) | 1.2 | 38,000 checks, zero disagreements |
 | Proof soundness: every accepted certificate tested under every witness and under random extensions (measured once) | 1.2 | 6,002 certificates, about 199,000 checks, zero counterexamples |
 | Proof soundness with choices (measured once) | 1.4 | 6,002 certificates, no counterexample |
 | Proof soundness with names and offsets, in the reference (measured once) | 1.5 | 15,002 certificates, about 191,000 witness and choice pairs, no counterexample |
+| Proof soundness, in the reference, which the fuzzer compares with the kernel: every certificate it accepts, evaluated under enumerated witnesses and choices and under random extensions (measured once, by the same review) | 2.0 | 20,000 certificates (two runs of 10,000, seeds 1 and 7), 12,000 of them with names and offsets and 7,500 under one choice assignment; 141,250 witness and choice pairs, 103,209 checks of the views as given and 73,738 of extended views that met section 4.5's conditions; no counterexample. 1,020 certificates had no check that met them. |
 | Witness-dependence flag, by enumerating all witnesses (measured once) | 1.2 | 5,000 views, 26,668 witnesses, 136,646 reports, zero counterexamples |
+| Witness-dependence and choice-dependence flags, in the reference, by enumeration (measured once, by the same review) | 2.0 | 1,000 views and 27,432 witness-independent reports; 1,000 views and 12,814 choice-independent reports; zero counterexamples |
 | The universal check against a brute-force loop over every assignment, in the reference (measured once) | 1.4 | 5,000 views, about 60,000 single-assignment checks, exact agreement, including which assignment is reported first |
+| The same test of the universal check (measured once, by the same review) | 2.0 | 1,000 views, 12,441 single-assignment checks, no mismatch |
 | The kernel's shortcut (evaluate once what no choice can affect) against plain re-evaluation (measured once) | 1.4 | 600 generated views, every assignment of each, identical |
-| `same` against textual replacement of one name by the other (measured once) | 1.5 | 3,000 views, identical |
+| `same` against textual replacement of one name by the other, in the reference (measured once; repeated on 2.0 by the same review) | 1.5, 2.0 | 3,000 views on each, identical |
 | Independent audit of the kernel (done once) | 1.2 | No unsound acceptance, no unsound proof. One specification gap and six resource defects, all fixed. |
 
 The independent implementations earned their cost. They exposed, in the specification and not in either program: a soundness statement that ignored integer overflow; a witness-dependence rule that was wrong twice (it missed absences, then absences of derived facts); 20 smaller ambiguities; and a disagreement over whether a lone carriage return ends a comment, which matters because a reader's editor and the checker could show different rules.
 
-What this does not establish: both implementations come from one specification, so an error in the specification's intent is shared. The fuzzer's views are small. The audit found the resource defects that fuzzing could not.
+What this does not establish: the rows of earlier specifications were not repeated on 2.0 except where a 2.0 row says so, and the clingo comparison and the audit were not repeated at all. Both implementations come from one specification, so an error in the specification's intent is shared. The fuzzer's views are small. The audit found the resource defects that fuzzing could not.
 
 ### 3.2 The gate's own verdicts
 
@@ -69,17 +76,18 @@ Acceptance always rests on a kernel check, but the gate also reports things in i
 
 A harness was written that generates small random worlds, computes the truth by brute force with the kernel over every witness and every choice assignment, and compares it with eight kinds of report. Against the build published with hypotheses, merged continuities, names and offsets, it found counterexamples for seven of the eight: definite words on things that were true only for some completions, mostly where an `unreachable` statement depends on an unknown, or where a claim line and a fact both mention unknowns. None could cause a wrong acceptance. Each was fixed by falling back to the conservative report (`open`, `unresolved`, pairs in place of families), and the 22 shrunk counterexamples are kept as tests.
 
-| Evidence | Result |
-|---|---|
-| The eight kinds of report against brute force, after the fixes (measured once) | 40,000 worlds, about 800,000 checks across the eight properties, no counterexample |
-| Read commands against brute force over every witness and choice (measured once) | 1,100 random worlds, sound and, within 4,096 combinations, complete |
+| Evidence | Gate | Result |
+|---|---|---|
+| The eight kinds of report against brute force, after the fixes (measured once) | 0.8.0 | 40,000 worlds, about 800,000 checks across the eight properties, no counterexample |
+| Read commands against brute force over every witness and choice (measured once) | 0.4.0 | 1,100 random worlds, sound and, within 4,096 combinations, complete |
+| The harness as it is now (13 properties, the reads among them), run by `cargo test` on 1,000 worlds (measured twice) | 0.9.0, commit 587cbe1 | no counterexample |
 
 The cost is fewer definite verdicts exactly where reachability depends on what is unknown. The lesson is the same as for the kernel: nothing in this system was right until something independent had checked it.
 
 ### 3.3 The system as a whole
 
-- **Scenario suite (measured twice):** 218 of 218 rows across three sequences match the verdict the specification requires, including three concurrency pairs in both orders. Replay reproduces the final state. The second and third sequences include attempts to use each feature to get something past the checker. Every attempt through choices failed, and every attempt in the third sequence to misuse a feature failed for the reason the specification gives, including settling an `unknowable` unknown by carrying it into a merged continuity and dodging a constraint by giving an entity a new name.
-- **Concurrency (measured once):** 16 submissions started at once, 4 conflicting pairs: exactly one side of each pair accepted, log intact.
+- **Scenario suite (measured twice on gate 0.9.0 at commit 587cbe1):** 218 of 218 rows across three sequences match the verdict the specification requires, including three concurrency pairs in both orders. Replay reproduces the final state. The second and third sequences include attempts to use each feature to get something past the checker. Every attempt through choices failed, and every attempt in the third sequence to misuse a feature failed for the reason the specification gives, including settling an `unknowable` unknown by carrying it into a merged continuity and dodging a constraint by giving an entity a new name.
+- **Concurrency (measured twice, with the scenario suite, on the same build):** 16 submissions started at once, 4 conflicting pairs: exactly one side of each pair accepted, log intact.
 - **The live trial** (4.1) is a third kind of evidence: what nine agents working independently actually got past the checker.
 
 ## 4. What the three exercises showed
@@ -282,7 +290,7 @@ Defects:
 - **The witness-dependence flag over-reports.** It is sound in the direction that matters, but it calls many results unresolved that no dating could change, and claim-set facts are reported `open` more often than necessary.
 - **Fewer definite verdicts where reachability depends on what is unknown**: the cost of the conservative fixes of 3.2.
 - **Replay is slow.** It now derives every entry's consequences again (class, witness, statuses of claims and expectations, the revision loop) instead of copying what the verdicts recorded, which is what the audit needs, at about 19 kernel checks per entry: 306 s for 1,001 entries at 15 thousand facts, six times the 53 s of the build that computed statuses once at the end, and 357 s for 129 entries at 150 thousand facts (measured once, 5.2).
-- **The kernel is about a third larger than its 1,800-line target**, after the audit fixes.
+- **The kernel is about a third larger than its 1,800-line target**: 2,340 lines without its unit tests at commit 587cbe1.
 - **Rejecting a contribution with a deliberately wide rule takes 33 to 34 s** (measured once), whatever the world's size, since the gate adopted the kernel's default work budget, and the world stays locked meanwhile.
 - **The gate needs 14 KB of memory per base fact** (measured once), twenty times the kernel: a world of 1.5 million facts cannot be loaded under 12 GB, and on a 5,000-step ancestry chain `query` needs 6.3 GB and `brief` more than 12 GB (5.2).
 
@@ -291,7 +299,7 @@ Limits of the features:
 - Choices are enumerated, so their domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
 - Telling rules are a word filter and a review record. A paraphrase passes the filter.
 - There is one clock per world, no counting or other aggregates, and integers are 64-bit, so a span of 10^24 years does not fit.
-- Families are exact only within a dispute of at most 16 claim sets, and only up to 10 when adding a claim set may remove a contradiction: when some claim set of the continuity (not only of the dispute) has an identity line (`same`), or a claim line, or a case of an `or` or `if` line, that adds a fact of a base predicate that a closure covers (whatever the closure's pattern), or when the continuity's view has an `unreachable` statement. Then every subset is tried. System specification 6.4 states 16 without this exception. Families depend on how sources were divided into claim sets.
+- Families are exact only within a dispute of at most 16 claim sets, and only up to 10 when adding a claim set may remove a contradiction: when some claim set of the continuity (not only of the dispute) has an identity line (`same`), or a claim line, or a case of an `or` or `if` line, that adds a fact of a base predicate that a closure covers (whatever the closure's pattern), or when the continuity's view has an `unreachable` statement. Then every subset is tried. Families depend on how sources were divided into claim sets.
 - An identity can be asserted or denied, not left graded: there are no aspects, and no rebirth.
 - Nothing records that one statement was added to explain another, so an explanation that loses its object looks like any other stale entry.
 - Above all, everything here checks the rules that were written (4.1).

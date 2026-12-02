@@ -91,3 +91,12 @@ Sluicewarden Wren Vane holds the Sluice Key, knows the Deep Chord and may ring a
 - ***The Lantern Whisper***, held by Ezra Holm since hearing it from Calla Dunn in 399, says Sabeth Morrow set the fire and took the clapper. It is unsettled.
 - ***The Song of the Ninth Bell*** (Pell Harrow, 380), held by Sorrel Reed since hearing it from Pell in 395, tells of a bell Ysolde cast and rang at the Closing. No such bell exists.
 - **Wren's belief.** Since 404 Wren has believed that Tamas Reed is the other parent, having heard so from Tamas. It may be true.
+
+## How the rules read this
+
+For anyone extending the world, what the formal rules in `genesis.lore` do that the prose above does not say:
+
+- **States are evaluated only at moments.** A moment is a year in which somebody acts. "In office in year T", membership, exile, custody and knowledge have no answer for a year in which nobody does anything.
+- **Offices and custody change hands differently.** In a handover year only the successor holds an office, but both the giver and the receiver hold an object.
+- **No second terms.** Once a person has left an office or quit a faction, the rules never count them as holding or belonging to it again, even if they take or join it later.
+- **The branch `unburnt`** tells of a Spire that did not burn. A branch cannot state that an event never happened: it excludes the fact that dates and places it, with the facts that rest on it, and the rest of what the trunk records about it stays. *The Testimony of Vey* is inherited there too.

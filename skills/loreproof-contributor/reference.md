@@ -6,7 +6,7 @@ Condensed from the full guide (`docs/authoring.md` in the Loreproof repository).
 
 | Word | Means |
 |---|---|
-| `proved` | Holds for every value of the unknowns and choices, and no later addition can break it: the kernel accepted a certificate. |
+| `proved` | Holds for every value of the unknowns and choices: the kernel accepted a certificate. No added fact can break it, unless it matches something a closure made certain is absent; a later `same`, retraction, exclusion or quarantine can. |
 | `checked` | Holds in canon now. A later addition may change it. |
 | `attested` | A reviewer judged it. Not a formal result. |
 | `unreviewed` | Nobody and nothing has examined it. |

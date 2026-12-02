@@ -177,7 +177,7 @@ The claim sets are unchanged: the roll still says what it said. What changed is 
 ## Limits
 
 - The gate says which accounts can be true, alone and together. It never says which one is.
-- Families are exact while a dispute has at most 16 claim sets (10 when they contain `same` lines); a larger dispute gets singles and pairs only, and the report says so.
+- Families are exact while a dispute has at most 16 claim sets, or 10 when the world has an `unreachable` statement or any claim set has a `same` line or a line that adds a fact of a predicate some closure covers; a larger dispute gets singles and pairs only, and the report says so.
 - `or` and `if` lines are tried case by case, at most 64 combinations per hypothesis.
 - A world in which a statement and its denial are both true cannot be one view. Keep such accounts as claim sets, or as [branches](branching-stories.md).
 
