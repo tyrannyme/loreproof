@@ -133,6 +133,10 @@ pub struct Tenability {
 }
 
 impl Tenability {
+    /// Whether it was decided: tenable, or untenable with a contradiction that is proved or checked.
+    pub fn decided(&self) -> bool {
+        self.status == "tenable" || (self.status == "untenable" && self.assurance.as_deref() != Some("unresolved"))
+    }
     pub fn tenable(&self) -> bool {
         self.status == "tenable"
     }
@@ -426,38 +430,57 @@ impl<'c> Space<'c> {
         let mut seen: BTreeSet<String> = BTreeSet::new();
         // The claim lines behind each contradiction, in the order of `c.contradictions`.
         let mut responsible: Vec<BTreeSet<usize>> = vec![];
+        // A violation is judged under each assignment it arises under until it is found to be a contradiction: its
+        // kind is read from its justification there, and under another assignment it may rest on no open absence.
+        let mut unsupported: Vec<(String, String)> = vec![];
         let mut visit = |m: &Model| {
             for v in loreproof_kernel::justify::violations(m).iter().filter(|v| just::is_world(v)) {
-                if !seen.insert(v.atom.clone()) {
+                let contradiction = just::contradiction(m, v);
+                if seen.contains(&v.atom) || (!contradiction && unsupported.iter().any(|u| u.0 == v.atom)) {
+                    continue;
+                }
+                if contradiction {
+                    seen.insert(v.atom.clone());
+                } else if unsupported.len() >= 20 {
                     continue;
                 }
                 let mut d = report::diagnose(self.canon, &self.cont, &built, m, &cert, v, 0);
                 if let Some(l) = self.reqs.get(&v.constraint).map(|&k| &self.lines[k]) {
                     d.message = format!("the claim line `{}` ({} line {}) does not hold under the hypothesis", l.text, l.claim_set, l.line);
                 }
-                if just::contradiction(m, v) {
+                if contradiction {
                     let j = just::justify(m, v.pred, v.row);
                     responsible.push(self.responsible(&view, &j, &|t| extra_of(&built, t, &origin), adds));
                     if d.proved_under.is_some() && c.proved_under.is_none() {
                         c.proved_under = d.proved_under.as_ref().map(report::assignment_text);
                     }
                     c.contradictions.push(d);
-                } else if c.unsupported.len() < 20 {
-                    c.unsupported.push(format!("{}: {}", d.violation, d.message));
+                } else {
+                    unsupported.push((v.atom.clone(), format!("{}: {}", d.violation, d.message)));
                 }
             }
         };
+        let mut reachable = 1;
         if view.choices().is_empty() || just::combinations(&view) > just::EXACT {
             let u = just::check_kind(&view, &witness, &just::contradiction).map_err(kerr)?;
             visit(&u.model);
         } else {
-            just::each(&view, &witness, &mut |_, m, reachable| {
+            reachable = just::each(&view, &witness, &mut |_, m, reachable| {
                 if reachable {
                     visit(m);
                 }
                 Ok(())
             })
-            .map_err(kerr)?;
+            .map_err(kerr)?
+            .0;
+        }
+        c.unsupported = unsupported.into_iter().filter(|u| !seen.contains(&u.0)).map(|u| u.1).collect();
+        // A witness under which no choice combination is reachable is no witness (kernel spec 3.5): nothing is
+        // decided by it.
+        if reachable == 0 {
+            c.note = "no choice combination is reachable under the witness found, and no other was found within the search budget".into();
+            c.unsupported.clear();
+            return Ok(c);
         }
         c.tenable = c.contradictions.is_empty();
         c.assurance = if c.contradictions.iter().any(|d| d.certificate.is_some()) {
@@ -843,11 +866,23 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
     let mut groups: Vec<Vec<usize>> = components(&ok, &clashes);
     let mut fams: BTreeMap<Vec<usize>, Option<Vec<Vec<usize>>>> = BTreeMap::new();
     let mut unverified = false;
+    let mut undecided: Vec<String> = vec![];
+    let names = |xs: &[usize]| -> Vec<String> { xs.iter().map(|&i| sp.names[i].clone()).collect() };
     loop {
         for g in &groups {
             if !fams.contains_key(g) {
-                let f = group_families(&sp, g, &mut |s| judge(&mut memo, s).tenable());
-                fams.insert(g.clone(), f);
+                // Families are exact only when every hypothesis they rest on was decided: one that is unresolved or not
+                // evaluated is not known to be untenable, so the group gets singles and pairs only.
+                let mut decided = true;
+                let f = group_families(&sp, g, &mut |s| {
+                    let t = judge(&mut memo, s);
+                    decided &= t.decided();
+                    t.tenable()
+                });
+                if !decided {
+                    undecided.push(names(g).join(", "));
+                }
+                fams.insert(g.clone(), f.filter(|_| decided));
             }
         }
         // One family from each group whose families are known, every combination.
@@ -869,9 +904,14 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
                 k /= f.len();
             }
             set.sort();
-            if set.len() > 1 && !judge(&mut memo, &set).tenable() {
-                failing = Some(set);
-                break;
+            if set.len() > 1 {
+                let t = judge(&mut memo, &set);
+                if !t.decided() {
+                    unverified = true;
+                } else if !t.tenable() {
+                    failing = Some(set);
+                    break;
+                }
             }
         }
         let Some(set) = failing else { break };
@@ -898,7 +938,6 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
     }
     let mut disputes = vec![];
     let mut compatible_with_all = vec![];
-    let names = |xs: &[usize]| -> Vec<String> { xs.iter().map(|&i| sp.names[i].clone()).collect() };
     for g in &groups {
         if g.len() == 1 {
             compatible_with_all.push(sp.names[g[0]].clone());
@@ -907,7 +946,16 @@ pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
         let f = fams.get(g).cloned().flatten();
         disputes.push(Dispute { claim_sets: names(g), exact: f.is_some(), families: f.map(|fs| fs.iter().map(|f| names(f)).collect()) });
     }
-    let big: Vec<String> = disputes.iter().filter(|d| !d.exact).map(|d| d.claim_sets.join(", ")).collect();
+    undecided.sort();
+    undecided.dedup();
+    if !undecided.is_empty() {
+        notes.push(format!(
+            "families are not reported for {}: a hypothesis they rest on is unresolved or not evaluated, so it is not known which of those claim sets can be true together; only singles and pairs are reported",
+            undecided.join("; ")
+        ));
+    }
+    let big: Vec<String> =
+        disputes.iter().filter(|d| !d.exact && !undecided.contains(&d.claim_sets.join(", "))).map(|d| d.claim_sets.join(", ")).collect();
     if !big.is_empty() {
         let limit = if sp.monotone { MAX_FAMILY } else { MAX_EXHAUSTIVE };
         let why = if sp.monotone {

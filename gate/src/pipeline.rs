@@ -528,14 +528,27 @@ fn violations_of(
     let mut under: BTreeMap<String, Vec<just::Assignment>> = BTreeMap::new();
     let mut extra: Vec<VDiag> = vec![];
     let known: BTreeSet<String> = out.iter().map(|d| d.atom.clone()).collect();
+    // A violation said not to hang on the witness must not under any combination it is listed under: under each, the
+    // unknowns its justification there hangs on (none when it holds as written for every completion).
+    // How the violation is justified under each combination it occurs under: its root as written, whether the kernel's
+    // flag says the row holds under every witness, whether it holds as written for every completion, and what it
+    // hangs on. A violation said not to hang on the witness must not under any of them (spec 5, item 5).
+    type Seen = (String, bool, bool, Vec<String>);
+    let mut seen: BTreeMap<String, Vec<Seen>> = BTreeMap::new();
     let counts = just::each(view, &s.witness, &mut |a, m, reachable| {
         if reachable {
+            let mut flags = loreproof_kernel::Justifier::new(m);
             for v in loreproof_kernel::justify::violations(m).iter().filter(|v| hard(v)) {
                 let list = under.entry(v.atom.clone()).or_default();
                 if list.is_empty() && !known.contains(&v.atom) {
                     extra.push(diagnose(m, v));
                 }
                 list.push(a.clone());
+                let free = !flags.flags(v.pred, v.row).witness_dependent;
+                let j = justify(m, v.pred, v.row);
+                let names =
+                    j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();
+                seen.entry(v.atom.clone()).or_default().push((ev.built.shown(&j.root(view)), free, cert.everywhere(&j), names));
             }
         }
         Ok(())
@@ -548,6 +561,29 @@ fn violations_of(
                 if d.occurs.as_ref().is_some_and(|o| o.every) {
                     d.choices = None;
                 }
+                // A certificate with the choices left opaque holds under every combination whatever the witness.
+                let opaque = d.certificate.is_some() && d.proved_under.is_none();
+                // The row it names holds under every witness (the kernel's flag), or the violation holds as written for
+                // every completion with the root shown; when the root shown names an unknown, only the latter says that
+                // what is shown holds under every witness.
+                let shown_unknown = crate::open::unknowns(view).any(|k| names_symbol(&d.violation, &view.syms[k].name));
+                let mut hangs: Option<BTreeSet<String>> = None;
+                for (root, free, everywhere, names) in seen.get(&d.atom).into_iter().flatten() {
+                    let same = *root == d.violation && *everywhere;
+                    if !(same || (*free && !shown_unknown)) {
+                        hangs.get_or_insert_with(BTreeSet::new).extend(names.iter().cloned());
+                    }
+                }
+                if let (Some(h), false, false) = (hangs, d.witness_dependent, opaque) {
+                    d.witness_dependent = true;
+                    d.unresolved = d.certificate.is_none();
+                    d.hangs_on.extend(h.iter().cloned());
+                    d.hangs_on.sort();
+                    d.hangs_on.dedup();
+                    d.hints.push(
+                        "under some of the combinations it occurs under, it holds only through the values the witness gives the unknowns it hangs on".into(),
+                    );
+                }
             }
             (out, Some((reachable, of)))
         }
@@ -556,6 +592,11 @@ fn violations_of(
             (out, None)
         }
     }
+}
+
+/// Whether a text names a symbol (`?u`), as a whole name: `?u` in `p(?u)` or `p(?u+1)`, not in `p(?uv)`.
+fn names_symbol(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(i, _)| !text[i + name.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_'))
 }
 
 /// The entries other than `me` and the genesis that own a source fact of the violation's justification.
@@ -1373,7 +1414,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     cand.witness.retain(|k, _| !retired.contains(k));
     // Every open proposal, against the canon as it now stands (spec 13).
     for &entry in cand.open_proposals().keys() {
-        derived.proposals.push(proposal_status(&cand, entry).0);
+        derived.proposals.push(proposal_status(&cand, &derived.feasible, entry).0);
     }
     out.proposals = derived.proposals.iter().filter(|p| p.entry == me).cloned().collect();
     let own_exp: Vec<ExpState> = derived.expectations.iter().filter(|e| e.entry == me).cloned().collect();
@@ -1613,7 +1654,55 @@ pub fn derive(world: &World) -> Result<World, String> {
 /// witness, as for a submission. The others are as `canon` has them, consistent under their stored witnesses, so they
 /// are not checked again. Returns the status and the diagnostics of the violations it would cause. Proposal content
 /// enters only this throwaway copy of the canon.
-pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>) {
+/// The feasible candidates of each marked entity-valued unknown, by continuity (spec 5, item 6).
+pub type Feasible = BTreeMap<String, BTreeMap<String, Vec<String>>>;
+
+/// What adopting a proposal would be rejected for in one continuity besides its violations (spec 5, items 4 and 6):
+/// narrowing an unknowable unknown, or leaving a marked unknown no feasible candidate. Candidates are tried as the
+/// pipeline tries them, from the witness found.
+fn narrowing_forbidden(cand: &Canon, feasible: &Feasible, ev: &ContEval, witness: &BTreeMap<String, String>) -> Vec<String> {
+    let none = |_: &Violation| false;
+    let mut out = vec![];
+    let base = cand.chain(&ev.name).into_iter().find(|k| feasible.contains_key(k));
+    for u in ev.view.syms.iter() {
+        let m = Marking::of(u);
+        if !(m.protected() || m == Marking::Undecided) {
+            continue;
+        }
+        let Dom::Set(cands) = &u.dom else { continue };
+        let after: Vec<String> = cands
+            .iter()
+            .map(|&cid| ev.view.ents[cid as usize].0.clone())
+            .filter(|cn| {
+                witness.get(&u.name) == Some(cn) || {
+                    let fixed = BTreeMap::from([(u.name.clone(), cn.clone())]);
+                    let s =
+                        Search { view: &ev.view, start: witness, fixed: &fixed, hard: &just::world, soft: &none, budget: SEALED_BUDGET };
+                    s.run().is_ok_and(|f| f.found)
+                }
+            })
+            .collect();
+        if after.is_empty() {
+            out.push(format!("in {}: no candidate of the {} unknown {} would remain feasible", ev.name, m.word(), u.name));
+            continue;
+        }
+        let before = base.as_ref().and_then(|b| feasible.get(b)).and_then(|f| f.get(&u.name));
+        if m == Marking::Unknowable {
+            if let Some(before) = before.filter(|b| b.iter().any(|x| !after.contains(x))) {
+                let gone: Vec<&str> = before.iter().filter(|b| !after.contains(b)).map(String::as_str).collect();
+                out.push(format!(
+                    "in {}: adopting it would rule out {} as {}, which is unknowable: narrowing it is rejected at every class",
+                    ev.name,
+                    gone.join(", "),
+                    u.name
+                ));
+            }
+        }
+    }
+    out
+}
+
+pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (ProposalState, Vec<VDiag>) {
     let mut cand = canon.clone();
     let n = cand.head() + 1;
     let author = canon.entry(entry).author.clone();
@@ -1627,6 +1716,11 @@ pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>)
         messages: BTreeMap::new(),
     };
     let conflict = |v: Vec<String>, d: Vec<VDiag>| (ProposalState { entry, status: "conflicts".into(), conflicts: v }, d);
+    // Adopting it would settle an unknowable unknown, which no class allows (spec 5, item 4).
+    let forbidden = authority::forbidden(canon, &c, n, &author);
+    if !forbidden.is_empty() {
+        return conflict(forbidden.into_iter().map(|(_, m)| m).collect(), vec![]);
+    }
     if let Err(p) = cand.apply(n, &author, &c) {
         return conflict(p.into_iter().map(|x| x.message).collect(), vec![]);
     }
@@ -1657,7 +1751,8 @@ pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>)
                 cand.witness.get(&ev.name).cloned().or_else(|| parent.and_then(|p| cand.witness.get(&p).cloned())).unwrap_or_default();
             match search_cont(&cand, ev, n, &start, None) {
                 Err(m) => lines.push(format!("in {}: {m}", ev.name)),
-                Ok(s) if !s.found => {
+                Ok(s) if s.found => lines.extend(narrowing_forbidden(&cand, feasible, ev, &s.witness)),
+                Ok(s) => {
                     let cert = Certifier::new(&ev.view);
                     for d in violations_of(&cand, ev, &s, &cert, n, &is_world).0 {
                         lines.push(format!(
@@ -1675,7 +1770,6 @@ pub fn proposal_status(canon: &Canon, entry: u32) -> (ProposalState, Vec<VDiag>)
                         lines.push(format!("in {}: the domains and these before facts form a negative cycle: {}", ev.name, cyc.join(", ")));
                     }
                 }
-                Ok(_) => {}
             }
         }
     }

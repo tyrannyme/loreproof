@@ -451,8 +451,9 @@ impl<'v> Certifier<'v> {
 
     /// Whether a justification of this view holds, as written, for every admissible completion of the unknowns: each
     /// body atom is its child's conclusion as written (no unknown joined to a constant), each guard over unknowns is
-    /// certain from the domains and `before` facts, and each absence holds whatever the witness (no fact with an
-    /// unknown may match a base pattern; a derived pattern depends on no such fact). An open absence is allowed: the
+    /// certain from the domains and `before` facts, and each absence holds whatever the witness (`just::absence_varies`:
+    /// no fact may match a base pattern unless both are free of unknowns; a derived pattern depends on no fact with an
+    /// unknown, and one that has an unknown cannot hold for any value). An open absence is allowed: the
     /// violation is then `missing` and has no certificate, but it does not hang on the witness (spec 5, "Certificate
     /// search"; the kernel's `witness_dependent` flag is coarser).
     pub fn everywhere(&self, j: &Just) -> bool {
@@ -478,17 +479,7 @@ impl<'v> Certifier<'v> {
                         }
                     }
                 }
-                (Node::Absent { .. }, Sym::Absent(p)) => {
-                    let unknown_facts = |q: usize| view.facts.iter().any(|f| f.pred == q && just::has_unknown(view, f));
-                    let open = if view.preds[p.pred].derived {
-                        just::base_deps(view, p.pred).into_iter().any(unknown_facts)
-                    } else {
-                        view.facts.iter().any(|f| just::has_unknown(view, f) && view.may_match(f, p))
-                    };
-                    if open {
-                        return false;
-                    }
-                }
+                (Node::Absent { .. }, Sym::Absent(p)) if just::absence_varies(view, p) => return false,
                 _ => {}
             }
         }

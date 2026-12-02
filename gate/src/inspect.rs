@@ -269,7 +269,7 @@ pub fn proposals(world: &World) -> (String, Value) {
         }
         let mut diags = vec![];
         if st.status == "conflicts" {
-            let (_, ds) = crate::pipeline::proposal_status(canon, entry);
+            let (_, ds) = crate::pipeline::proposal_status(canon, &world.derived.feasible, entry);
             for d in &ds {
                 s += &report::render(d, &mut shared);
             }

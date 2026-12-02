@@ -31,6 +31,11 @@ pub struct FactStatus {
     /// A conditional that is `entailed` only because a condition is refuted: reported `entailed (vacuously)` (spec 6).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vacuously: bool,
+    /// The certificates behind `proved`, each accepted by the kernel: against the view (an entailed atom), the view
+    /// with the line's atom added (a refutation), or the view with a wrapper constraint `lp_guard` or `lp_absent` (an
+    /// order, an identity, an absence).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub certificates: Vec<String>,
 }
 
 impl FactStatus {
@@ -67,6 +72,9 @@ pub struct ClaimReport {
     pub untenable: Option<String>,
 }
 
+/// The wording for a fact whose addition leaves no choice combination reachable under the stored witness.
+const NO_REACH: &str = "adding it leaves no choice combination reachable under the values found for the unknowns; that is not a contradiction, and under other values some may be";
+
 /// The one wording for a fact that some completion of the unknowns, or some choice assignment, may make true and another
 /// not.
 const OPEN_NOTE: &str = "may hold or not depending on values canon leaves open";
@@ -81,7 +89,16 @@ fn status(fact: &str, s: &str, assurance: Option<&str>, hangs: Vec<String>, note
         note: note.into(),
         ill_formed: false,
         vacuously: false,
+        certificates: vec![],
     }
+}
+
+/// A status with the certificates behind it.
+fn certified(mut st: FactStatus, certs: impl IntoIterator<Item = String>) -> FactStatus {
+    st.certificates.extend(certs);
+    st.certificates.sort();
+    st.certificates.dedup();
+    st
 }
 
 /// Whether a justification of a ground row holds whatever the witness and the choice assignment (kernel spec 3.4,
@@ -89,13 +106,38 @@ fn status(fact: &str, s: &str, assurance: Option<&str>, hangs: Vec<String>, note
 /// its root, as written, is that ground row (a fact with an unknown that the witness maps to it is not).
 fn fixed(cert: &Certifier, j: &just::Just) -> bool {
     let ground = matches!(&j.sym[0], Sym::Atom(a) if !just::has_sym(a));
-    (!j.flags.witness_dependent || (ground && cert.everywhere(j))) && !j.flags.choice_dependent
+    jointly(cert, j, ground)
 }
 
 /// Whether a violation's justification holds whatever the witness and the choice assignment: by the kernel's flags, or
 /// as written for every completion (its atom may name unknowns: it is a violation for every value).
 fn violated_everywhere(cert: &Certifier, j: &just::Just) -> bool {
-    (!j.flags.witness_dependent || cert.everywhere(j)) && !j.flags.choice_dependent
+    jointly(cert, j, true)
+}
+
+/// Whether a justification holds under every witness and every choice assignment together. The kernel's two flags are
+/// each about one of them: a fact stated both as `mark(?c)` and as `mark(?u)` holds under every assignment for this
+/// witness, and under every witness for this assignment, but not under every pair. So with choices each fact must hold
+/// by a source with no symbol, or by one with no choice whose form as written holds for every completion
+/// (`Certifier::everywhere`); `as_written` says whether that form may be relied on (the root, as written, is the row).
+fn jointly(cert: &Certifier, j: &just::Just, as_written: bool) -> bool {
+    if j.flags.choice_dependent {
+        return false;
+    }
+    let view = cert.view;
+    if view.choices().is_empty() {
+        return !j.flags.witness_dependent || (as_written && cert.everywhere(j));
+    }
+    let choice = |a: &RAtom| a.args.iter().any(|t| matches!(t, T::Sym(k, _) if crate::open::is_choice(view, *k)));
+    let (mut literal, mut solid) = (true, true);
+    for (i, n) in j.tree.nodes.iter().enumerate() {
+        if let loreproof_kernel::Node::Fact { sources, .. } = n {
+            let lit = sources.iter().any(|s| !just::has_sym(s));
+            literal &= lit;
+            solid &= lit || matches!(&j.sym[i], Sym::Atom(a) if !choice(a));
+        }
+    }
+    solid && ((!j.flags.witness_dependent && literal) || (as_written && cert.everywhere(j)))
 }
 
 /// A fact over a base predicate of the view, resolved: the kernel's static rules for a fact (kernel spec 2.7, items 2
@@ -271,14 +313,16 @@ fn or_status(parts: &[FactStatus], shown: &[String]) -> FactStatus {
         return ill;
     }
     if let Some(k) = (0..parts.len()).find(|&k| parts[k].status == "entailed" && parts[k].assurance.as_deref() == Some("proved")) {
-        return status("", "entailed", Some("proved"), vec![], format!("its disjunct {} is entailed", shown[k]));
+        let st = status("", "entailed", Some("proved"), vec![], format!("its disjunct {} is entailed", shown[k]));
+        return certified(st, parts[k].certificates.clone());
     }
     if let Some(k) = (0..parts.len()).find(|&k| parts[k].status == "entailed") {
         return status("", "entailed", Some("checked"), vec![], format!("its disjunct {} is entailed", shown[k]));
     }
     if parts.iter().all(|p| p.status == "refuted") {
         let all = parts.iter().all(|p| p.assurance.as_deref() == Some("proved"));
-        return status("", "refuted", proved_if(all), vec![], "every disjunct is refuted");
+        let certs: Vec<String> = if all { parts.iter().flat_map(|p| p.certificates.clone()).collect() } else { vec![] };
+        return certified(status("", "refuted", proved_if(all), vec![], "every disjunct is refuted"), certs);
     }
     let open: Vec<&FactStatus> = parts.iter().filter(|p| p.status != "refuted").collect();
     let hangs = union_hangs(&open);
@@ -303,7 +347,8 @@ fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: 
     let refuted_cond = (0..conds.len()).filter(|&k| conds[k].status == "refuted");
     let best_cond = refuted_cond.clone().find(|&k| proved(&conds[k])).or(refuted_cond.clone().next());
     if concl.status == "entailed" {
-        return status("", "entailed", proved_if(proved(concl)), vec![], format!("its conclusion {concl_text} is entailed"));
+        let st = status("", "entailed", proved_if(proved(concl)), vec![], format!("its conclusion {concl_text} is entailed"));
+        return certified(st, concl.certificates.clone());
     }
     if let Some(k) = best_cond {
         let mut st = status(
@@ -317,17 +362,20 @@ fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: 
             ),
         );
         st.vacuously = true;
-        return st;
+        return certified(st, conds[k].certificates.clone());
     }
     if conds.iter().all(|c| c.status == "entailed") && concl.status == "refuted" {
         let all_p = proved(concl) && conds.iter().all(proved);
-        return status(
+        let st = status(
             "",
             "refuted",
             proved_if(all_p),
             vec![],
             format!("every condition is entailed and its conclusion {concl_text} is refuted"),
         );
+        let certs: Vec<String> =
+            if all_p { std::iter::once(concl).chain(conds).flat_map(|p| p.certificates.clone()).collect() } else { vec![] };
+        return certified(st, certs);
     }
     let open: Vec<&FactStatus> = all.into_iter().filter(|p| p.status == "open").collect();
     let hangs = union_hangs(&open);
@@ -352,8 +400,8 @@ fn not_same_status(view: &View, x: &str, y: &str) -> FactStatus {
             "no status of its own: canon does not state that the two names are one; it takes effect when the claim set is supposed true (loreproof suppose)",
         );
     }
-    let proved = wrapper_certificate(view, &format!("{x} = {y}")).is_some();
-    status("", "refuted", proved_if(proved), vec![], format!("canon states that {x} and {y} are one (same)"))
+    let c = wrapper_certificate(view, &format!("{x} = {y}"));
+    certified(status("", "refuted", proved_if(c.is_some()), vec![], format!("canon states that {x} and {y} are one (same)")), c)
 }
 
 /// A certificate that a guard holds for every admissible completion: a proof of the wrapper constraint
@@ -459,7 +507,7 @@ fn atom_status(
             let j = just::justify(model, p, row);
             let c = cert.for_just(&j, &goal, false, "entailed").or_else(|| cert.search(&goal, false, "entailed"));
             if c.is_some() || fixed(cert, &j) {
-                return Ok(status(&atom, "entailed", proved_if(c.is_some()), vec![], "derived in canon"));
+                return Ok(certified(status(&atom, "entailed", proved_if(c.is_some()), vec![], "derived in canon"), c));
             }
         }
         return Ok(if hangs.is_empty() {
@@ -478,8 +526,8 @@ fn atom_status(
             if !fixed(cert, &j) {
                 open_on(maybe)
             } else {
-                let proved = cert.for_just(&j, &ra, false, "entailed").or_else(|| cert.search(&ra, false, "entailed")).is_some();
-                status(&atom, "entailed", proved_if(proved), vec![], "stated in canon")
+                let c = cert.for_just(&j, &ra, false, "entailed").or_else(|| cert.search(&ra, false, "entailed"));
+                certified(status(&atom, "entailed", proved_if(c.is_some()), vec![], "stated in canon"), c)
             }
         }
         None => {
@@ -521,17 +569,18 @@ fn dated_status(cert: &Certifier, witness: &BTreeMap<String, String>, a: &Atom) 
         return Ok(st);
     };
     // Stated as written, or derived by a certificate: it holds for every admissible value.
-    if cert.search(&ra, false, "entailed").is_some() {
+    if let Some(c) = cert.search(&ra, false, "entailed") {
         let how = if view.preds[ra.pred].derived { "derived in canon for every admissible value" } else { "stated in canon" };
-        return Ok(status(&atom, "entailed", Some("proved"), vec![], how));
+        return Ok(certified(status(&atom, "entailed", Some("proved"), vec![], how), [c]));
     }
     if view.preds[ra.pred].derived {
         return Ok(open(derived_unknowns(view, ra.pred), OPEN_NOTE));
     }
     if view.preds[ra.pred].name == "before" {
         if let Some(g) = before_guard(a) {
-            if wrapper_certificate(view, &g).is_some() {
-                return Ok(status(&atom, "entailed", Some("proved"), vec![], "the order follows from the domains and before facts"));
+            if let Some(c) = wrapper_certificate(view, &g) {
+                let st = status(&atom, "entailed", Some("proved"), vec![], "the order follows from the domains and before facts");
+                return Ok(certified(st, [c]));
             }
         }
     }
@@ -539,7 +588,10 @@ fn dated_status(cert: &Certifier, witness: &BTreeMap<String, String>, a: &Atom) 
     let extra = syntax::parse_view("claim", format!("{a}.").as_bytes()).map_err(|e| Error::new(e.code, e.msg))?;
     let hv = crate::canon::kernel_view(view.stmts.iter().cloned().chain(extra))?;
     let hcert = if view.preds[ra.pred].name == "before" { Certifier::new(&hv) } else { Certifier::sharing(&hv, cert) };
-    let u = just::check_hard(&hv, witness, &just::is_world)?;
+    let u = match just::check_hard(&hv, witness, &just::is_world) {
+        Err(e) if e.code == "unreachable" => return Ok(open(vec![], NO_REACH)),
+        r => r?,
+    };
     let mut hangs = vec![];
     let mut contradiction = false;
     for v in u.violations.iter().filter(|v| just::is_world(v)) {
@@ -549,14 +601,10 @@ fn dated_status(cert: &Certifier, witness: &BTreeMap<String, String>, a: &Atom) 
         }
         contradiction = true;
         let Sym::Atom(goal) = &j.sym[0] else { continue };
-        if hcert.for_just(&j, goal, true, "refutation").or_else(|| hcert.search(goal, true, "refutation")).is_some() {
-            return Ok(status(
-                &atom,
-                "refuted",
-                Some("proved"),
-                vec![],
-                format!("adding it violates {} for every admissible value", j.root(&hv)),
-            ));
+        if let Some(c) = hcert.for_just(&j, goal, true, "refutation").or_else(|| hcert.search(goal, true, "refutation")) {
+            let st =
+                status(&atom, "refuted", Some("proved"), vec![], format!("adding it violates {} for every admissible value", j.root(&hv)));
+            return Ok(certified(st, [c]));
         }
         if violated_everywhere(&hcert, &j) {
             return Ok(status(&atom, "refuted", Some("checked"), vec![], format!("adding it violates {}", j.root(&hv))));
@@ -583,15 +631,13 @@ fn not_status(
     let pos = atom_status(cert, model, witness, cs, a, hyp)?;
     match pos.status.as_str() {
         "alleged" => return Ok(pos),
-        "entailed" => return Ok(status("", "refuted", pos.assurance.as_deref(), vec![], format!("{a} is entailed"))),
+        "entailed" => {
+            return Ok(certified(status("", "refuted", pos.assurance.as_deref(), vec![], format!("{a} is entailed")), pos.certificates))
+        }
         "refuted" => {
-            return Ok(status(
-                "",
-                "entailed",
-                pos.assurance.as_deref(),
-                vec![],
-                format!("{a} is refuted: canon contradicts it ({})", pos.note),
-            ))
+            let st =
+                status("", "entailed", pos.assurance.as_deref(), vec![], format!("{a} is refuted: canon contradicts it ({})", pos.note));
+            return Ok(certified(st, pos.certificates));
         }
         _ if pos.ill_formed => return Ok(pos),
         // A dated line that is neither entailed nor refuted is open for its negation too.
@@ -630,8 +676,8 @@ fn not_status(
     Ok(match covered {
         Some(c) if maybe.is_empty() && !view.facts.iter().any(|f| view.may_match(f, &ra)) => {
             let note = format!("closed {} covers it and no fact may match it", view.atom(c));
-            let proved = absence_certificate(view, a).is_some();
-            status("", "entailed", proved_if(proved), vec![], note)
+            let c = absence_certificate(view, a);
+            certified(status("", "entailed", proved_if(c.is_some()), vec![], note), c)
         }
         _ if !maybe.is_empty() => status("", "open", None, maybe, OPEN_NOTE),
         _ => status("", "open", None, vec![], format!("canon does not record {a}, and no closure covers it: silence is not knowledge")),
@@ -693,16 +739,21 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
             hv.choices().iter().map(|&c| (hv.syms[c].name.clone(), hv.val(hv.syms[c].ty, hv.syms[c].dom.values()[0]))).collect();
         just::check_under(hv, witness, &a)?
     } else {
-        let u = just::check_hard(hv, witness, &just::is_world)?;
-        (u.model, u.violations)
+        match just::check_hard(hv, witness, &just::is_world) {
+            Ok(u) => (u.model, u.violations),
+            // Adding it leaves no choice combination reachable under this witness: not a contradiction, and under
+            // another witness some may be (kernel spec 3.5).
+            Err(e) if e.code == "unreachable" => return Ok(status(atom, "open", None, hangs, NO_REACH)),
+            Err(e) => return Err(e),
+        }
     };
     let mut contradictions = vec![];
     for v in vs.iter().filter(|v| just::is_world(v)) {
         let j = just::justify(&model, v.pred, v.row);
         if j.open_absences(hv).is_empty() {
             let Sym::Atom(goal) = &j.sym[0] else { continue };
-            if cert.for_just(&j, goal, true, "refutation").or_else(|| cert.search(goal, true, "refutation")).is_some() {
-                return Ok(status(atom, "refuted", Some("proved"), vec![], format!("adding it violates {}", j.root(hv))));
+            if let Some(c) = cert.for_just(&j, goal, true, "refutation").or_else(|| cert.search(goal, true, "refutation")) {
+                return Ok(certified(status(atom, "refuted", Some("proved"), vec![], format!("adding it violates {}", j.root(hv))), [c]));
             }
             contradictions.push(j);
         }
@@ -722,7 +773,8 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
     hangs.sort();
     hangs.dedup();
     let none = |_: &Violation| false;
-    let f = Search { view: hv, start: witness, fixed: &BTreeMap::new(), hard: &just::world, soft: &none, budget: 16 }.run()?;
+    // Only contradictions count: a missing violation that no witness removes says nothing about whether the line conflicts.
+    let f = Search { view: hv, start: witness, fixed: &BTreeMap::new(), hard: &just::contradiction, soft: &none, budget: 16 }.run()?;
     if f.found {
         return Ok(status(
             atom,
@@ -742,8 +794,12 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
         .map(|v| just::justify(&model, v.pred, v.row))
         .filter(|j| j.open_absences(hv).is_empty())
         .collect();
-    // A contradiction that persists counts only if it holds under every choice assignment (spec 6).
-    Ok(match left.iter().find(|j| !j.flags.choice_dependent) {
+    // A contradiction that persists counts only if it holds under every choice assignment (spec 6). With choices, that
+    // no witness serves every assignment does not make the line conflict under each one: under another witness it
+    // may conflict under some assignments only, and for the others the belief may be true. So a persisting
+    // contradiction counts only in a view without choices.
+    let persists = hv.choices().is_empty();
+    Ok(match left.iter().find(|j| !j.flags.choice_dependent && persists) {
         Some(j) => {
             let shown = report::shown_root(hv, j, &report::Taint::of(&cert, j));
             status(atom, "refuted", Some("checked"), vec![], format!("adding it violates {shown}, and no witness search removed it"))
