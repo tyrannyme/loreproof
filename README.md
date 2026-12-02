@@ -33,7 +33,7 @@ The first milestone's central finding: the formal guarantee held throughout a li
 
 ## Quick start
 
-From a fresh clone, with a Rust toolchain ([rustup](https://rustup.rs) installs the version in `rust-toolchain.toml`):
+From a fresh clone, with a Rust toolchain ([rustup](https://rustup.rs) installs the version in `rust-toolchain.toml`). The commands are for a Unix shell (Linux, macOS); [in PowerShell on Windows](#windows-powershell) the `PATH` line and the commands that write files differ:
 
 ```sh
 git clone https://github.com/tyrannyme/loreproof.git
@@ -202,7 +202,52 @@ None of this changes the central finding: everything here checks the rules that 
 
 ## Install
 
-Each tagged release has `loreproof` and `lpk` for x86_64 Linux attached, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases). There is no tagged release yet; until there is, build from source as in the quick start.
+Each tagged release attaches `loreproof` and `lpk`, with `LICENSE`, this README and one `checksums.txt` for all archives, on the [releases page](https://github.com/tyrannyme/loreproof/releases), for:
+
+| Platform | Archive |
+|---|---|
+| Linux x86_64, Linux aarch64 (glibc) | `loreproof-VERSION-x86_64-unknown-linux-gnu.tar.gz`, `…-aarch64-unknown-linux-gnu.tar.gz` |
+| macOS Apple silicon, macOS Intel | `…-aarch64-apple-darwin.tar.gz`, `…-x86_64-apple-darwin.tar.gz` |
+| Windows x86_64 | `…-x86_64-pc-windows-msvc.zip` |
+
+Check the archive against `checksums.txt` (`sha256sum -c --ignore-missing checksums.txt`; on macOS `shasum -a 256 -c --ignore-missing checksums.txt`; in PowerShell compare `(Get-FileHash ARCHIVE).Hash` with its line), unpack it (`tar -xzf ARCHIVE`, or `Expand-Archive ARCHIVE` in PowerShell) and put the folder on your `PATH`. The binaries are not signed: on macOS, an archive downloaded with a browser is quarantined, and `xattr -d com.apple.quarantine loreproof lpk` lets them run. There is no tagged release yet; until there is, build from source.
+
+To build from source on any of the three, install Rust with [rustup](https://rustup.rs) (on Windows it asks for the Visual Studio C++ build tools), then `cargo build --release` in a clone, as in the quick start. The binaries are `target/release/loreproof` and `target/release/lpk` (`.exe` on Windows). The checks in [CONTRIBUTING.md](CONTRIBUTING.md) also need Python 3.11 or later.
+
+Verified by hand from a fresh `git clone` on Linux (x86_64), Windows 11 (x86_64) and macOS (Apple silicon): the release build, `cargo test`, the reference cases, all three scenario sequences with replay and the concurrency test, and this quick start (on Windows in Windows PowerShell 5.1 and PowerShell 7, with `core.autocrlf` both `true` and `false`). CI runs all of it but the quick start on Linux, macOS and Windows for every pull request. The Linux aarch64 and macOS Intel builds come from the release workflow and have not been run by hand.
+
+### Windows (PowerShell)
+
+The quick start works in PowerShell with three changes. Put the binaries on the path with:
+
+```powershell
+$env:PATH = "$PWD\target\release;$env:PATH"
+```
+
+Write each contribution with a here-string and `Set-Content` instead of `cat > FILE <<'EOF'` (the closing `'@` must start its line; avoid `>` and `Out-File`, which write UTF-16 in Windows PowerShell 5.1):
+
+```powershell
+@'
+@contribution
+title: Mira at the Vigil
+author: agent:mira
+base: 1
+summary: A scribe from the Reedmarch attends the Vigil of 412.
+
+@in trunk
+entity mira_quell : person.
+born(mira_quell, 380).
+attended(mira_quell, ev_vigil).
+'@ | Set-Content runs/vigil.lore
+```
+
+and in place of `sed 's/^unknown/choice/' runs/road.lore > runs/road-choice.lore`:
+
+```powershell
+(Get-Content runs/road.lore) -replace '^unknown', 'choice' | Set-Content runs/road-choice.lore
+```
+
+Every other command is typed as shown. Use `python` where the checks say `python3`.
 
 ## Contributing and security
 

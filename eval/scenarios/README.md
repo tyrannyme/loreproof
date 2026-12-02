@@ -153,7 +153,12 @@ python3 eval/run_scenarios.py --sequence 2 --concurrency no    # sequence 2 alon
 python3 eval/run_scenarios.py --sequence 3 --concurrency no    # sequence 3 alone, about 10 seconds
 ```
 
-Every program call is wrapped as `( ulimit -v 4000000; nice -n 19 timeout 120 ... )`. The run
+On Windows, type `python` for `python3` (the runner finds `loreproof.exe` from the same `--bin`).
+The runner needs no shell and runs on Linux, macOS and Windows. Every program call has a 120-second
+wall-time limit and runs at the lowest priority (nice 19; below normal on Windows), and on Linux
+also under a 4,000,000 KiB address-space limit (`RLIMIT_AS`, as `ulimit -v 4000000`); macOS does not
+let a process lower that limit and Windows has none in the standard library, so there no memory limit
+applies. The first lines of the output name the binary and the limits in force. The run
 directory (default `runs/eval-TIMESTAMP/`) holds the worlds (`world/` for sequence 1, `world-2/` for
 sequence 2, `world-3/` for sequence 3), the forks for the pairs, every command's JSON output under `outputs/`, and `results.json`.
 A row's `match` is `yes`, `no`, `known-a` or `known-b` (a mismatch in a test marked with that known
