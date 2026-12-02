@@ -8,7 +8,7 @@ use crate::pipeline::{self, Approval, ArtifactRec, Decision, Derived, Input, Out
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
@@ -17,6 +17,9 @@ use std::time::{Duration, Instant, SystemTime};
 pub fn sha256_hex(b: &[u8]) -> String {
     Sha256::digest(b).iter().map(|x| format!("{x:02x}")).collect()
 }
+
+/// What a command that did what it was asked says when the cache after it could not be written.
+pub const AFTER: &str = "the next command that changes the world reconciles it, so do not repeat this one";
 
 const ZERO: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
@@ -199,16 +202,56 @@ fn tmp_of(p: &Path) -> PathBuf {
     p.with_file_name(format!(".tmp-{name}-{}", std::process::id()))
 }
 
-/// Writes a file atomically: a temporary file in the same directory, synced, then renamed over the target. A reader
-/// sees the old content or the new, never part of it.
-pub fn write_atomic(p: &Path, bytes: &[u8]) -> Result<(), String> {
-    let t = tmp_of(p);
-    let mut f = fs::File::create(&t).map_err(io(&t))?;
-    f.write_all(bytes).and_then(|_| f.sync_all()).map_err(io(&t))?;
-    fs::rename(&t, p).map_err(io(p))
+/// Whether a name in a world directory is a temporary name of `tmp_of` for something the gate writes there.
+fn is_tmp(name: &str, of: impl Fn(&str) -> bool) -> bool {
+    let parts = name.strip_prefix(".tmp-").and_then(|x| x.rsplit_once('-'));
+    parts.is_some_and(|(x, pid)| of(x) && !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Builds a directory under a temporary name with `fill`, then renames it into place, so that it appears whole.
+/// Whether a name is a pending id, as `park` gives them: `p` and a number without leading zeros.
+fn is_pending_id(s: &str) -> bool {
+    s.strip_prefix('p').is_some_and(|n| !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit()) && n.parse::<u32>().is_ok())
+}
+
+/// Writes a file and syncs it.
+fn write_synced(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    let mut f = fs::File::create(p).map_err(io(p))?;
+    f.write_all(bytes).and_then(|_| f.sync_all()).map_err(io(p))
+}
+
+/// Syncs a directory, so that the names in it are durable (nothing to do on Windows, which does not open directories as
+/// files).
+fn sync_dir(d: &Path) -> Result<(), String> {
+    if cfg!(unix) {
+        fs::File::open(d).and_then(|f| f.sync_all()).map_err(io(d))?;
+    }
+    Ok(())
+}
+
+/// Syncs a directory and every directory in it.
+fn sync_dirs(d: &Path) -> Result<(), String> {
+    for e in fs::read_dir(d).map_err(io(d))? {
+        let e = e.map_err(io(d))?;
+        if e.file_type().map_err(io(d))?.is_dir() {
+            sync_dirs(&e.path())?;
+        }
+    }
+    sync_dir(d)
+}
+
+/// Writes a file atomically: a temporary file in the same directory, synced, then renamed over the target. A reader
+/// sees the old content or the new, never part of it. An error means that the target has not changed: after the rename
+/// there is none to report (the directory is synced as far as the platform does it).
+pub fn write_atomic(p: &Path, bytes: &[u8]) -> Result<(), String> {
+    let t = tmp_of(p);
+    write_synced(&t, bytes)?;
+    fs::rename(&t, p).map_err(io(p))?;
+    let _ = sync_dir(p.parent().unwrap_or(p));
+    Ok(())
+}
+
+/// Builds a directory under a temporary name with `fill`, syncs it, then renames it into place, so that it appears
+/// whole. An error means that it has not appeared, as for `write_atomic`.
 fn create_dir_atomic(d: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -> Result<(), String> {
     if d.exists() {
         return Err(format!("{} already exists", d.display()));
@@ -217,7 +260,10 @@ fn create_dir_atomic(d: &Path, fill: impl FnOnce(&Path) -> Result<(), String>) -
     let _ = fs::remove_dir_all(&t);
     fs::create_dir_all(&t).map_err(io(&t))?;
     fill(&t)?;
-    fs::rename(&t, d).map_err(io(d))
+    sync_dirs(&t)?;
+    fs::rename(&t, d).map_err(io(d))?;
+    let _ = sync_dir(d.parent().unwrap_or(d));
+    Ok(())
 }
 
 fn write_artifacts(d: &Path, artifacts: &[(ArtifactRec, Vec<u8>)]) -> Result<(), String> {
@@ -225,9 +271,50 @@ fn write_artifacts(d: &Path, artifacts: &[(ArtifactRec, Vec<u8>)]) -> Result<(),
         let p = d.join("artifacts").join(&a.path);
         fs::create_dir_all(p.parent().unwrap_or(d)).map_err(io(&p))?;
         // A new file in the directory being built: an existing one, or a link, is never written through.
-        fs::File::create_new(&p).and_then(|mut f| f.write_all(b)).map_err(io(&p))?;
+        let mut f = fs::File::create_new(&p).map_err(io(&p))?;
+        f.write_all(b).and_then(|_| f.sync_all()).map_err(io(&p))?;
     }
     Ok(())
+}
+
+/// Refuses a symbolic link in a world directory, at its top level or anywhere under `log/` and `pending/`: the gate
+/// never follows one, since a received world could name with it a file or directory outside itself.
+fn refuse_links(dir: &Path, top: bool) -> Result<(), String> {
+    let entries = match fs::read_dir(dir) {
+        Ok(x) => x,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(io(dir)(e)),
+    };
+    for e in entries {
+        let e = e.map_err(io(dir))?;
+        let (p, t) = (e.path(), e.file_type().map_err(io(dir))?);
+        if t.is_symlink() {
+            return Err(format!(
+                "{} is a symbolic link: the gate follows none in a world directory, so this world is refused",
+                p.display()
+            ));
+        }
+        if t.is_dir() && (!top || e.file_name() == "log" || e.file_name() == "pending") {
+            refuse_links(&p, false)?;
+        }
+    }
+    Ok(())
+}
+
+/// The log format a verdict states (1 when it states none); one this gate does not know is refused (spec 2).
+fn format_of(n: u32, v: &Value) -> Result<u32, String> {
+    match v.get("format") {
+        None => Ok(1),
+        Some(f) => match f.as_u64() {
+            Some(f) if (1..=u64::from(pipeline::FORMAT)).contains(&f) => Ok(f as u32),
+            Some(f) if f > u64::from(pipeline::FORMAT) => Err(format!(
+                "entry {n} is in log format {f}; this gate ({}) knows formats up to {}, so it neither reads nor changes this world: use a newer gate",
+                pipeline::GATE,
+                pipeline::FORMAT
+            )),
+            _ => Err(format!("entry {n}: verdict.json is malformed: {f} is not a log format")),
+        },
+    }
 }
 
 /// The exclusive lock on a world (spec 15: one writer). It is an operating-system lock on `WORLD/.lock`, released
@@ -278,8 +365,10 @@ pub fn decision(v: &Verdict) -> String {
         "attestations_sha256": v.attestations_sha256,
         "pending": v.pending,
     });
-    // An entry upgraded from format 1 is replayed under the earlier rules, which apply its recorded quarantines: for it
-    // they are an input, so the chain covers them (spec 2).
+    if v.max_work > 0 {
+        d["max_work"] = json!(v.max_work);
+    }
+    // An upgraded entry: what the upgrade did, and what it then quarantined.
     if !v.upgraded.is_empty() {
         d["upgraded"] = json!(v.upgraded);
         d["quarantined"] = json!(v.quarantined.iter().map(|q| q.entry).collect::<Vec<_>>());
@@ -314,19 +403,24 @@ pub fn seal(v: &mut Verdict, prev: &str, bytes: &[u8]) {
     }
 }
 
-/// The result of a replay: the rebuilt state and world, a line per entry, the entries accepted by another gate version
-/// that the current rules would decide differently, and whether the world is in the format-1 log (read-only).
+/// The result of a replay: the rebuilt state and world, a line per entry, the entries that are not reproduced, and
+/// whether the world was replayed under the earlier rules (format 1, read-only).
 pub struct Replayed {
     pub state: StateFile,
     pub world: World,
     pub log: Vec<String>,
     pub diffs: Vec<Differs>,
     pub legacy: bool,
+    /// For `upgrade`, the verdicts that this gate derives in the current format where they are not the recorded ones.
+    verdicts: Vec<Verdict>,
 }
 
-/// An entry accepted by another gate version that the current rules would class or decide differently: its number,
-/// that version, and the differences.
+/// An entry that replay does not reproduce (in format 1, that the current rules would class or decide differently): its
+/// number, the version that accepted it, and the differences.
 pub type Differs = (u32, String, Vec<String>);
+
+/// Why a state is not rebuilt from a log that replay does not reproduce.
+pub const REBUILD_DIFFERS: &str = "this gate does not reproduce the log (loreproof replay WORLD lists the differences), so state.json is not rebuilt from it; a world whose entries an older gate decided differently is brought forward with loreproof replay WORLD --write --upgrade";
 
 impl Store {
     pub fn new(dir: &Path) -> Store {
@@ -341,7 +435,9 @@ impl Store {
     /// Entry numbers present in the log, which must be 1..=N without gaps.
     pub fn entries(&self) -> Result<Vec<u32>, String> {
         let p = self.dir.join("log");
-        let mut ns: Vec<u32> = fs::read_dir(&p).map_err(io(&p))?.filter_map(|e| e.ok()?.file_name().to_str()?.parse().ok()).collect();
+        let names: Vec<_> =
+            fs::read_dir(&p).map_err(io(&p))?.map(|e| e.map(|e| e.file_name())).collect::<Result<_, _>>().map_err(io(&p))?;
+        let mut ns: Vec<u32> = names.iter().filter_map(|n| n.to_str()?.parse().ok()).collect();
         ns.sort();
         if ns.iter().enumerate().any(|(i, &n)| n != i as u32 + 1) {
             return Err("the log has a gap in its entry numbers".into());
@@ -352,35 +448,50 @@ impl Store {
     pub fn read_entry(&self, n: u32) -> Result<(Vec<u8>, Verdict), String> {
         let d = self.entry_dir(n);
         let bytes = fs::read(d.join("contribution.lore")).map_err(io(&d))?;
-        let vp = d.join("verdict.json");
-        let v: Verdict =
-            serde_json::from_slice(&fs::read(&vp).map_err(io(&vp))?).map_err(|e| format!("entry {n}: verdict.json is malformed: {e}"))?;
+        Ok((bytes, self.read_verdict(n)?))
+    }
+    fn read_verdict(&self, n: u32) -> Result<Verdict, String> {
+        let vp = self.entry_dir(n).join("verdict.json");
+        let malformed = |e: serde_json::Error| format!("entry {n}: verdict.json is malformed: {e}");
+        let v: Value = serde_json::from_slice(&fs::read(&vp).map_err(io(&vp))?).map_err(malformed)?;
+        format_of(n, &v)?;
+        let v: Verdict = serde_json::from_value(v).map_err(malformed)?;
         if v.entry != n {
             return Err(format!("entry {n}: its verdict.json names entry {}", v.entry));
         }
-        Ok((bytes, v))
+        Ok(v)
+    }
+    /// Refuses a world this gate must not touch: one with a symbolic link in it, or in a log format newer than it knows
+    /// (a newer gate appends its entries, so the last entry says).
+    pub fn refuse_unsafe(&self) -> Result<(), String> {
+        refuse_links(&self.dir, true)?;
+        if self.exists() {
+            self.legacy()?;
+        }
+        Ok(())
     }
     /// Whether the log is in format 1, written before the chain covered decision records (spec 2): such a world is
-    /// replayed read-only until it is upgraded. A world any entry of which is still in format 1 is (an interrupted
-    /// upgrade leaves one so, and running the upgrade again completes it).
+    /// replayed read-only until it is upgraded. The first and the last entry say; replay refuses a log of both formats.
     pub fn legacy(&self) -> Result<bool, String> {
-        // An upgrade rewrites entries in order, so the first and the last say whether any entry is still in format 1.
         let ns = self.entries()?;
+        let mut legacy = false;
         for n in ns.first().into_iter().chain(ns.last()).copied() {
             let vp = self.entry_dir(n).join("verdict.json");
             let v: Value = serde_json::from_slice(&fs::read(&vp).map_err(io(&vp))?)
                 .map_err(|e| format!("entry {n}: verdict.json is malformed: {e}"))?;
-            if v.get("format").and_then(|f| f.as_u64()).unwrap_or(1) < 2 {
-                return Ok(true);
-            }
+            legacy |= format_of(n, &v)? < 2;
         }
-        Ok(false)
+        Ok(legacy)
     }
 
     /// The attestation chain, verified: every record names the hash of the one before and its own hash is right.
     pub fn attestations(&self) -> Result<Vec<Attestation>, String> {
         let p = self.dir.join("attest.log");
-        let Ok(text) = fs::read_to_string(&p) else { return Ok(vec![]) };
+        let text = match fs::read_to_string(&p) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+            Err(e) => return Err(io(&p)(e)),
+        };
         let mut out: Vec<Attestation> = vec![];
         for (i, line) in text.lines().filter(|l| !l.trim().is_empty()).enumerate() {
             let a: Attestation = serde_json::from_str(line).map_err(|e| format!("attest.log record {}: malformed: {e}", i + 1))?;
@@ -407,8 +518,13 @@ impl Store {
         let mut out = vec![];
         for n in self.entries()? {
             let d = self.entry_dir(n).join("attestations");
-            let Ok(rd) = fs::read_dir(&d) else { continue };
-            let mut files: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
+            let rd = match fs::read_dir(&d) {
+                Ok(rd) => rd,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(io(&d)(e)),
+            };
+            let paths: Vec<PathBuf> = rd.map(|e| e.map(|e| e.path())).collect::<Result<_, _>>().map_err(io(&d))?;
+            let mut files: Vec<PathBuf> = paths.into_iter().filter(|p| p.extension().is_some_and(|x| x == "json")).collect();
             files.sort();
             for f in files {
                 let mut v: Value = serde_json::from_slice(&fs::read(&f).map_err(io(&f))?).map_err(io(&f))?;
@@ -419,11 +535,62 @@ impl Store {
         Ok(out)
     }
 
-    /// Takes the world's exclusive lock, waiting a bounded time, and reconciles what an interrupted writer left (spec 2,
-    /// crash safety): temporary files are removed; a `state.json` that is missing, written by another gate version, or
-    /// behind the log or the attestation chain is rebuilt by replay; a pending record without its metadata is removed;
-    /// and a pending record whose contribution is already in the log is marked accepted, so it is never applied twice.
+    /// Takes the world's exclusive lock and reconciles what an interrupted writer left (spec 2, crash safety): temporary
+    /// files are removed; a `state.json` that is missing, written by another gate version, or not that of the log and the
+    /// attestation chain is rebuilt by replay; a pending record without its metadata is removed; and a pending record
+    /// whose contribution is already in the log is marked accepted, so it is never applied twice.
     pub fn lock(&self) -> Result<WorldLock, String> {
+        let mut lk = self.acquire()?;
+        if !self.exists() {
+            return Ok(lk);
+        }
+        if let Some(why) = self.stale_state()? {
+            let r = self.replay().map_err(|e| format!("rebuilding state.json from the log failed: {e}"))?;
+            if !r.legacy && !r.diffs.is_empty() {
+                return Err(format!("{why}: {REBUILD_DIFFERS}"));
+            }
+            write_atomic(&self.dir.join("state.json"), state_json(&r.state).as_bytes())?;
+            lk.notices.push(format!("{why}; rebuilt from the log by {} before this command", pipeline::GATE));
+        }
+        lk.notices.extend(self.reconcile_pending()?);
+        Ok(lk)
+    }
+
+    /// Why `state.json` is not the cache of this log, if it is not: it is a cache, so it is compared with the log's chain
+    /// and rebuilt. One ahead of the log or of the attestation chain is refused: entries or records that it knows of are
+    /// gone, and continuing would give their places to others.
+    pub fn stale_state(&self) -> Result<Option<String>, String> {
+        let Ok(st) = self.read_state() else { return Ok(Some("state.json was missing or unreadable".into())) };
+        let ns = self.entries()?;
+        let (head, legacy) = (ns.len() as u32, self.legacy()?);
+        let records = if legacy { st.attestations } else { self.attestations()?.len() };
+        if st.head > head || st.attestations > records {
+            return Err(format!(
+                "state.json is ahead of the log: it records head {} and {} attestations, and the log has {head} entries and attest.log {records} records. Restore what is missing; only if the log is right as it is, remove state.json, which is a cache, and rebuild it with loreproof replay WORLD --write",
+                st.head, st.attestations
+            ));
+        }
+        let chain = if head == 0 { ZERO.to_string() } else { self.read_verdict(head)?.chain_sha256 };
+        Ok(if st.head < head {
+            Some(format!("state.json was at head {}, behind the log", st.head))
+        } else if st.chain_sha256 != chain {
+            Some("state.json was not this log's (another chain hash at the same head)".into())
+        } else if st.attestations < records {
+            Some("state.json was behind the attestation chain".into())
+        } else if st.gate != pipeline::GATE {
+            Some(format!(
+                "state.json was written by {}",
+                if st.gate.is_empty() { "an earlier gate (no version recorded)".to_string() } else { st.gate.clone() }
+            ))
+        } else {
+            None
+        })
+    }
+
+    /// Takes the world's exclusive lock, waiting a bounded time, and removes the temporary files of a killed writer;
+    /// nothing else is reconciled.
+    pub fn acquire(&self) -> Result<WorldLock, String> {
+        self.refuse_unsafe()?;
         let p = self.dir.join(".lock");
         let mut f = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(&p).map_err(io(&p))?;
         let wait = Duration::from_secs(crate::just::settings::lock_wait());
@@ -436,7 +603,8 @@ impl Store {
                     let holder = fs::read_to_string(&p).unwrap_or_default();
                     return Err(format!(
                         "{LOCKED} ({}) and was not released within {} s (--lock-wait SECONDS waits longer)",
-                        holder.trim(),
+                        // What the file says is whatever last wrote it: shown without control characters, and briefly.
+                        holder.trim().chars().filter(|c| !c.is_control()).take(80).collect::<String>(),
                         wait.as_secs()
                     ));
                 }
@@ -448,40 +616,24 @@ impl Store {
             .and_then(|_| f.rewind())
             .and_then(|_| writeln!(f, "pid {} since unix time {since}", std::process::id()))
             .map_err(io(&p))?;
-        let mut notices = vec![];
-        for d in [self.dir.clone(), self.dir.join("log"), self.pending_dir()] {
-            for e in fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(".tmp-")) {
+        // Only names the gate itself gives (`tmp_of`): anything else in the world directory is left alone.
+        type Named = fn(&str) -> bool;
+        let mine: [(PathBuf, Named); 3] = [
+            (self.dir.clone(), |x| ["state.json", "attest.log", ".gitattributes"].contains(&x)),
+            (self.dir.join("log"), |x| x.len() >= 6 && x.bytes().all(|b| b.is_ascii_digit())),
+            (self.pending_dir(), is_pending_id),
+        ];
+        for (d, of) in mine {
+            for e in fs::read_dir(&d).into_iter().flatten().flatten().filter(|e| is_tmp(&e.file_name().to_string_lossy(), of)) {
                 let _ = fs::remove_dir_all(e.path()).or_else(|_| fs::remove_file(e.path()));
             }
         }
-        if !self.exists() {
-            return Ok(WorldLock { _file: f, notices });
-        }
-        let st = self.read_state().ok();
-        let why = match &st {
-            None => Some("state.json was missing".to_string()),
-            Some(st) if st.gate != pipeline::GATE => Some(format!(
-                "state.json was written by {}",
-                if st.gate.is_empty() { "an earlier gate (no version recorded)".to_string() } else { st.gate.clone() }
-            )),
-            Some(st) if self.entries()?.len() as u32 != st.head => Some(format!("state.json was at head {}, behind the log", st.head)),
-            Some(st) if !self.legacy()? && self.attestations()?.len() != st.attestations => {
-                Some("state.json was behind the attestation chain".into())
-            }
-            Some(_) => None,
-        };
-        if let Some(why) = why {
-            let r = self.replay().map_err(|e| format!("rebuilding state.json from the log failed: {e}"))?;
-            write_atomic(&self.dir.join("state.json"), state_json(&r.state).as_bytes())?;
-            notices.push(format!("{why}; rebuilt from the log by {} before this command", pipeline::GATE));
-        }
-        notices.extend(self.reconcile_pending()?);
-        Ok(WorldLock { _file: f, notices })
+        Ok(WorldLock { _file: f, notices: vec![] })
     }
 
     /// Reconciles pending records with the log (spec 2): a record whose metadata is missing was never completely written
     /// and is removed; an open record whose contribution the log already has is marked accepted.
-    fn reconcile_pending(&self) -> Result<Vec<String>, String> {
+    pub fn reconcile_pending(&self) -> Result<Vec<String>, String> {
         let pd = self.pending_dir();
         let mut notices = vec![];
         for id in self.pending_ids()? {
@@ -518,25 +670,26 @@ impl Store {
     /// state. A log entry beyond the head `state.json` records is ignored here; any command that changes the world
     /// rebuilds `state.json` first (`lock`), and `replay` reads the whole log.
     pub fn load(&self) -> Result<(World, StateFile), String> {
+        self.refuse_unsafe()?;
         let st = self.read_state()?;
+        let other = || "state.json does not match the log: run loreproof replay".to_string();
         let mut w = empty_world();
-        for n in self.entries()?.into_iter().filter(|&n| n <= st.head) {
+        let entries = self.entries()?;
+        if st.head > 0 && entries.contains(&st.head) && self.read_verdict(st.head)?.chain_sha256 != st.chain_sha256 {
+            return Err(other());
+        }
+        for n in entries.into_iter().filter(|&n| n <= st.head) {
             let d = self.entry_dir(n);
             let bytes = fs::read(d.join("contribution.lore")).map_err(io(&d))?;
             let c = contrib::parse("contribution.lore", &bytes).map_err(|e| format!("entry {n}: {e}"))?;
-            let author = st
-                .entries
-                .get(n as usize - 1)
-                .filter(|e| e.entry == n)
-                .map(|e| e.author.clone())
-                .ok_or("state.json does not match the log: run loreproof replay")?;
+            let author = st.entries.get(n as usize - 1).filter(|e| e.entry == n).map(|e| e.author.clone()).ok_or_else(other)?;
             let (_, probs) = w.canon.apply(n, &author, &c);
             if let Some(p) = probs.first() {
                 return Err(format!("entry {n}: {}", p.message));
             }
         }
         if w.canon.head() != st.head {
-            return Err("state.json does not match the log: run loreproof replay".into());
+            return Err(other());
         }
         for e in &st.entries {
             w.canon.entries[e.entry as usize - 1].status = e.status;
@@ -610,7 +763,8 @@ impl Store {
     }
 
     /// Appends an accepted outcome as the next log entry and rewrites `state.json`. `pending` names the pending record
-    /// it was approved from, so that a crash before that record is updated is reconciled (`lock`).
+    /// it was approved from, so that a crash before that record is updated is reconciled (`lock`). An error means that
+    /// the entry is not in the log; once it is, whatever fails after it is a note of the outcome (spec 2).
     pub fn append(
         &self,
         out: &mut Outcome,
@@ -618,7 +772,9 @@ impl Store {
         artifacts: &[(ArtifactRec, Vec<u8>)],
         pending: Option<&str>,
     ) -> Result<Verdict, String> {
-        let prev = if self.dir.join("state.json").exists() { self.read_state()?.chain_sha256 } else { ZERO.into() };
+        // The previous hash is the log's own, never that of the cache.
+        let last = if self.exists() { self.entries()?.last().copied() } else { None };
+        let prev = last.map_or(Ok(ZERO.to_string()), |n| self.read_verdict(n).map(|v| v.chain_sha256))?;
         let atts = self.attestations()?;
         let mut v = out.verdict.clone().ok_or("nothing to append")?;
         v.pending = pending.unwrap_or_default().to_string();
@@ -628,14 +784,17 @@ impl Store {
         fs::create_dir_all(self.dir.join("log")).map_err(io(&self.dir))?;
         create_dir_atomic(&self.entry_dir(v.entry), |d| {
             write_artifacts(d, artifacts)?;
-            fs::write(d.join("contribution.lore"), bytes).map_err(io(d))?;
-            write_atomic(&d.join("verdict.json"), json(&v).as_bytes())
+            write_synced(&d.join("contribution.lore"), bytes)?;
+            write_synced(&d.join("verdict.json"), json(&v).as_bytes())
         })?;
         let world = out.world.as_mut().ok_or("nothing to append")?;
         if let Some(e) = world.canon.entries.last_mut() {
             e.pending = v.pending.clone();
         }
-        write_atomic(&self.dir.join("state.json"), json(&Self::state_file(world, &v.chain_sha256, atts.len())).as_bytes())?;
+        let state = json(&Self::state_file(world, &v.chain_sha256, atts.len()));
+        if let Err(e) = write_atomic(&self.dir.join("state.json"), state.as_bytes()) {
+            out.notes.push(format!("entry {} is in the log; state.json could not be written ({e}): {AFTER}", v.entry));
+        }
         out.verdict = Some(v.clone());
         Ok(v)
     }
@@ -644,18 +803,21 @@ impl Store {
         self.dir.join("pending")
     }
 
-    /// The pending ids present, temporary directories left out, in numeric order.
+    /// The pending ids present, in numeric order; anything else in `pending/` is not the gate's and is left alone.
     fn pending_ids(&self) -> Result<Vec<String>, String> {
         let pd = self.pending_dir();
         if !pd.exists() {
             return Ok(vec![]);
         }
-        let mut ids: Vec<String> = fs::read_dir(&pd)
-            .map_err(io(&pd))?
-            .filter_map(|e| e.ok()?.file_name().to_str().map(str::to_string))
-            .filter(|i| !i.starts_with('.'))
-            .collect();
-        ids.sort_by_key(|i| i.trim_start_matches('p').parse::<u32>().unwrap_or(0));
+        let mut ids = vec![];
+        for e in fs::read_dir(&pd).map_err(io(&pd))? {
+            let e = e.map_err(io(&pd))?;
+            let name = e.file_name().to_string_lossy().into_owned();
+            if is_pending_id(&name) && e.file_type().map_err(io(&pd))?.is_dir() {
+                ids.push(name);
+            }
+        }
+        ids.sort_by_key(|i| i[1..].parse::<u32>().unwrap_or(0));
         Ok(ids)
     }
 
@@ -671,7 +833,7 @@ impl Store {
     ) -> Result<String, String> {
         let pd = self.pending_dir();
         fs::create_dir_all(&pd).map_err(io(&pd))?;
-        let n = self.pending_ids()?.iter().filter_map(|i| i.trim_start_matches('p').parse::<u32>().ok()).max().unwrap_or(0) + 1;
+        let n = self.pending_ids()?.iter().filter_map(|i| i[1..].parse::<u32>().ok()).max().unwrap_or(0) + 1;
         let id = format!("p{n}");
         let meta = PendingMeta {
             id: id.clone(),
@@ -689,18 +851,23 @@ impl Store {
         };
         create_dir_atomic(&pd.join(&id), |d| {
             write_artifacts(d, artifacts)?;
-            fs::write(d.join("contribution.lore"), bytes).map_err(io(d))?;
-            fs::write(d.join("meta.json"), json(&meta)).map_err(io(d))
+            write_synced(&d.join("contribution.lore"), bytes)?;
+            write_synced(&d.join("meta.json"), json(&meta).as_bytes())
         })?;
         Ok(id)
     }
 
     pub fn read_meta(&self, id: &str) -> Result<PendingMeta, String> {
-        if !contrib::is_ident(id) {
+        if !is_pending_id(id) {
             return Err(format!("{id} is not a pending id"));
         }
         let p = self.pending_dir().join(id).join("meta.json");
-        serde_json::from_slice(&fs::read(&p).map_err(|_| format!("no pending contribution {id}"))?).map_err(io(&p))
+        let m: PendingMeta = serde_json::from_slice(&fs::read(&p).map_err(|_| format!("no pending contribution {id}"))?).map_err(io(&p))?;
+        // The id names the directory that `write_meta` writes to.
+        if m.id != id {
+            return Err(format!("{}: its id is {:?}, not the name of its directory", p.display(), m.id));
+        }
+        Ok(m)
     }
     pub fn write_meta(&self, m: &PendingMeta) -> Result<(), String> {
         write_atomic(&self.pending_dir().join(&m.id).join("meta.json"), json(m).as_bytes())
@@ -714,22 +881,44 @@ impl Store {
     /// Re-establishes the whole state from every entry in the log (spec 2), whatever head `state.json` records: both
     /// chains are verified, and every entry runs through the same pipeline as a submission with its recorded witnesses
     /// and approvals, which derives again its class, the entries it quarantines, makes stale and restores, and every
-    /// status; nothing is copied from a verdict beyond its decision record. An entry recorded by this gate version must
-    /// reproduce its verdict exactly, and its approvals must suffice for its class; one recorded by another version is
-    /// re-established (chain, consistency under its witnesses) and what the current rules decide differently is listed.
+    /// status; nothing is copied from a verdict beyond its decision record, and nothing in it selects what is checked.
+    /// Whatever is not reproduced, an approval that does not suffice for the class included, is listed (`diffs`).
     /// A world in the format-1 log is replayed under the earlier rules: its recorded quarantines are applied and its
     /// verdicts, which the chain does not cover, are not compared.
     pub fn replay(&self) -> Result<Replayed, String> {
-        let legacy = self.legacy()?;
-        let atts: Vec<Attestation> = if legacy { vec![] } else { self.attestations()? };
+        self.refuse_unsafe()?;
+        self.replay_as(self.legacy()?, None)
+    }
+
+    /// Replays the log, under the earlier rules when `legacy`. With `upgrade`, the note an upgraded entry carries, the
+    /// verdicts this gate derives are kept, in the current format, where they are not the recorded ones.
+    fn replay_as(&self, legacy: bool, upgrade: Option<&str>) -> Result<Replayed, String> {
+        let format_one = self.legacy()?;
+        let atts: Vec<Attestation> = match (legacy, format_one) {
+            (true, _) => vec![],
+            (false, true) => chained(&self.legacy_attestations()?),
+            (false, false) => self.attestations()?,
+        };
         let mut world = empty_world();
         if legacy {
             world.canon.verdicts = tellings_of(&self.legacy_attestations()?);
         }
-        let budget = crate::just::settings::search_budget() as u64;
+        let entries = self.entries()?;
+        // What no verdict reads is left out entry by entry and computed once, at the end, under the last entry's search
+        // budget; when entries were verified with different budgets it is computed where it was, so that the state is the
+        // one the log was written with.
+        let budgets = entries.iter().map(|&n| self.read_verdict(n).map(|v| v.search_budget)).collect::<Result<BTreeSet<_>, _>>()?;
+        let defer = budgets.len() < 2;
+        let (work, budget) = (crate::just::settings::max_work(), crate::just::settings::search_budget() as u64);
         let (mut prev, mut applied, mut log, mut diffs) = (ZERO.to_string(), 0usize, vec![], vec![]);
-        for n in self.entries()? {
+        let (mut verdicts, mut new_prev) = (vec![], ZERO.to_string());
+        for n in entries {
             let (bytes, rec) = self.read_entry(n)?;
+            if (rec.format < 2) != format_one {
+                return Err(format!(
+                    "entry {n}: the log has entries of format 1 and of a later format (an interrupted upgrade, or an edited log): restore it from a copy"
+                ));
+            }
             let c = contrib::parse("contribution.lore", &bytes).map_err(|e| format!("entry {n}: {e}"))?;
             let arts = artifacts_in(&c, &self.entry_dir(n).join("artifacts")).map_err(|e| format!("entry {n}: {e}"))?;
             if rec.content_sha256 != sha256_hex(&bytes) {
@@ -741,7 +930,7 @@ impl Store {
                 }
             }
             let mut sealed = rec.clone();
-            sealed.artifacts = if rec.format < 2 { rec.artifacts.clone() } else { arts.iter().map(|a| a.0.clone()).collect() };
+            sealed.artifacts = if format_one { rec.artifacts.clone() } else { arts.iter().map(|a| a.0.clone()).collect() };
             seal(&mut sealed, &prev, &bytes);
             if rec.previous_chain_sha256 != prev || rec.chain_sha256 != sealed.chain_sha256 || rec.decision_sha256 != sealed.decision_sha256
             {
@@ -749,35 +938,38 @@ impl Store {
                     "entry {n}: the hash chain is broken (the contribution, its artifacts or its decision record changed)"
                 ));
             }
-            // The attestations recorded before this entry was accepted, in order (spec 2).
-            if rec.format >= 2 {
-                if rec.attestations < applied || rec.attestations > atts.len() {
+            // The attestations recorded before this entry was accepted, in order (spec 2); those of a format-1 world, all
+            // of them before entry 1, as the earlier rules applied them.
+            if !legacy {
+                let upto = if format_one { atts.len() } else { rec.attestations };
+                if upto < applied || upto > atts.len() {
                     return Err(format!(
-                        "entry {n}: its decision record names {} attestations, out of order with the attestation chain",
-                        rec.attestations
+                        "entry {n}: its decision record names {upto} attestations, out of order with the attestation chain"
                     ));
                 }
-                let head = if rec.attestations == 0 { ZERO } else { atts[rec.attestations - 1].sha256.as_str() };
-                if head != rec.attestations_sha256 {
+                let head = if upto == 0 { ZERO } else { atts[upto - 1].sha256.as_str() };
+                if !format_one && head != rec.attestations_sha256 {
                     return Err(format!("entry {n}: its decision record names another head of the attestation chain"));
                 }
-                world = self.attest_into(world, &atts[applied..rec.attestations])?;
-                applied = rec.attestations;
+                world = self.attest_into(world, &atts[applied..upto], defer)?;
+                applied = upto;
             }
-            let replayed_legacy = rec.format < 2 || !rec.upgraded.is_empty();
-            let budget_now = if rec.format >= 2 && rec.search_budget > 0 { rec.search_budget } else { budget };
-            crate::just::settings::set(None, Some(budget_now), None);
+            // The recorded settings never weaken the checks: they are taken as given only above the defaults.
+            crate::just::settings::set(
+                Some(rec.max_work.max(work).max(loreproof_kernel::DEFAULT_MAX_WORK)),
+                Some(rec.search_budget.max(crate::just::settings::DEFAULT_SEARCH)),
+                None,
+            );
             let input = Input {
                 contrib: &c,
                 author: &rec.author,
                 approvals: &rec.approvals,
                 artifacts: arts.iter().map(|a| a.0.clone()).collect(),
-                replay: Some(Replay { verdict: &rec, legacy: replayed_legacy, defer: true }),
+                replay: Some(Replay { verdict: &rec, legacy, defer }),
                 date: &rec.submitted,
                 texts: texts_of(&arts),
             };
             let out = pipeline::run(&world, input);
-            crate::just::settings::set(None, Some(budget), None);
             let version = if rec.gate.is_empty() { "an earlier gate (no version recorded)".to_string() } else { rec.gate.clone() };
             if out.decision != Decision::Accepted {
                 let mut why: Vec<String> = out.problems.iter().map(|p| p.message.clone()).collect();
@@ -786,34 +978,46 @@ impl Store {
                 why.extend(out.notes.clone());
                 return Err(format!("entry {n}: the kernel does not re-establish it: {}", why.join("; ")));
             }
+            // What replay takes as given besides the author, the approvals and the witnesses, and what only informs.
             let mut v = out.verdict.clone().expect("accepted outcomes carry a verdict");
-            v.format = rec.format;
-            v.attestations = rec.attestations;
-            v.attestations_sha256.clone_from(&rec.attestations_sha256);
-            v.pending.clone_from(&rec.pending);
-            v.upgraded.clone_from(&rec.upgraded);
-            if rec.format < 2 {
-                v.search_budget = rec.search_budget;
-            }
+            (v.format, v.max_work, v.pending) = (rec.format, rec.max_work, rec.pending.clone());
+            (v.gate, v.kernel, v.upgraded) = (rec.gate.clone(), rec.kernel.clone(), rec.upgraded.clone());
+            (v.attestations, v.attestations_sha256) = (rec.attestations, rec.attestations_sha256.clone());
             seal(&mut v, &prev, &bytes);
-            let mut differs = out.replay_diff.clone();
-            if !replayed_legacy && v != rec {
-                differs.push(format!("the recomputed verdict differs in: {}", differing(&v, &rec)));
-            }
-            if rec.gate == pipeline::GATE && !replayed_legacy && !differs.is_empty() {
-                return Err(format!("entry {n}: replay does not reproduce it: {}", differs.join("; ")));
-            }
-            if rec.gate == pipeline::GATE && !replayed_legacy {
-                log.push(format!("entry {n}: hash chain ok, kernel checks ok, authority ok, verdict reproduced"));
-            } else {
-                let how = if rec.format < 2 {
-                    "format 1: the chain covers the contribution only"
-                } else {
-                    "decision record covered by the chain"
-                };
-                log.push(format!("entry {n}: hash chain ok ({how}), kernel checks ok (accepted by {version})"));
+            let by = if rec.gate == pipeline::GATE { String::new() } else { format!(" (accepted by {version})") };
+            if legacy {
+                log.push(format!(
+                    "entry {n}: hash chain ok (format 1: the chain covers the contribution only), kernel checks ok (accepted by {version})"
+                ));
                 if !out.replay_diff.is_empty() {
                     diffs.push((n, version, out.replay_diff.clone()));
+                }
+            } else {
+                let mut differs = out.replay_diff.clone();
+                if v != rec {
+                    differs.push(format!("the recomputed verdict differs in: {}", differing(&v, &rec)));
+                }
+                log.push(if differs.is_empty() {
+                    format!("entry {n}: hash chain ok, kernel checks ok, authority ok, verdict reproduced{by}")
+                } else {
+                    format!("entry {n}: replay does not reproduce it{by}: hash chain ok, kernel checks ok, differs")
+                });
+                if let Some(note) = upgrade {
+                    if format_one {
+                        (v.format, v.attestations) = (pipeline::FORMAT, atts.len());
+                        v.attestations_sha256 = atts.last().map_or(ZERO.to_string(), |a| a.sha256.clone());
+                    }
+                    if v != rec {
+                        v.upgraded = note.to_string();
+                    }
+                    seal(&mut v, &new_prev, &bytes);
+                    new_prev.clone_from(&v.chain_sha256);
+                    if v != rec {
+                        verdicts.push(v);
+                    }
+                }
+                if !differs.is_empty() {
+                    diffs.push((n, version, differs));
                 }
             }
             prev = rec.chain_sha256.clone();
@@ -823,19 +1027,20 @@ impl Store {
             }
         }
         if !legacy {
-            world = self.attest_into(world, &atts[applied..])?;
+            world = self.attest_into(world, &atts[applied..], defer)?;
             applied = atts.len();
         }
         // What no verdict reads was left out entry by entry; it is computed once, for the state (`Replay::defer`).
         if world.canon.head() > 0 {
             world = pipeline::restatus(&world, false)?;
         }
-        Ok(Replayed { state: Self::state_file(&world, &prev, applied), world, log, diffs, legacy })
+        crate::just::settings::set(Some(work), Some(budget), None);
+        Ok(Replayed { state: Self::state_file(&world, &prev, applied), world, log, diffs, legacy, verdicts })
     }
 
     /// The world with attestation records added in order (spec 11.2): a reviewer's telling verdict is an input to the
     /// statuses, which are derived again.
-    fn attest_into(&self, mut world: World, records: &[Attestation]) -> Result<World, String> {
+    fn attest_into(&self, mut world: World, records: &[Attestation], defer: bool) -> Result<World, String> {
         let vs = tellings_of(&records.iter().map(|a| a.record.clone()).collect::<Vec<_>>());
         if vs.is_empty() {
             return Ok(world);
@@ -847,50 +1052,48 @@ impl Store {
         if world.canon.texts.is_empty() {
             self.load_texts(&mut world)?;
         }
-        pipeline::restatus(&world, true)
+        pipeline::restatus(&world, defer)
     }
 
-    /// Rewrites a format-1 world in the current format (spec 2, `replay --write --upgrade`), after a replay of it under
-    /// the earlier rules succeeded. Every decision as recorded (author, approvals, class, witnesses, and the quarantines
-    /// the earlier rules applied) becomes the decision record of a format-2 entry, which says that it was upgraded and that
-    /// the chain covers it as found, not as verified when it was accepted; the attestations under the entries become the
-    /// attestation chain, all of them before entry 1, as the earlier rules applied them. Running it again after an
-    /// interruption completes it.
+    /// Brings a world forward (spec 2, `replay --write --upgrade`): a world in format 1, and one whose entries an older
+    /// gate decided differently. Every entry is verified again from its contribution, author, approvals and witnesses
+    /// under the current rules, and each verdict that comes out otherwise is replaced by the one derived, in the current
+    /// format, with a note that it was. The attestations under the entries of a format-1 world become the attestation
+    /// chain, all of them before entry 1, as the earlier rules applied them. Nothing is written unless every entry
+    /// re-establishes; what no rewriting can mend, such as an approval that does not suffice, replay goes on reporting.
     pub fn upgrade(&self) -> Result<Vec<String>, String> {
-        let records = self.legacy_attestations()?;
-        let mut prev = ZERO.to_string();
-        let mut chain = vec![];
-        for r in &records {
-            let sha256 = attestation_hash(&prev, r);
-            chain.push(Attestation { previous_sha256: prev.clone(), record: r.clone(), sha256: sha256.clone() });
-            prev = sha256;
+        self.refuse_unsafe()?;
+        let format_one = self.legacy()?;
+        let from = if format_one { "upgraded from format 1" } else { "upgraded" };
+        let what = if format_one {
+            "this decision record was not covered by the chain when the entry was accepted; the chain covers it as found, and"
+        } else {
+            "the verdict was not the one this gate derives, and"
+        };
+        let note = format!("{from} by {} on {}: {what} everything derived was derived again", pipeline::GATE, today());
+        let r = self.replay_as(false, Some(&note))?;
+        if format_one {
+            let text: String =
+                chained(&self.legacy_attestations()?).iter().map(|a| serde_json::to_string(a).expect("serializable") + "\n").collect();
+            write_atomic(&self.dir.join("attest.log"), text.as_bytes())?;
         }
-        let text: String = chain.iter().map(|a| serde_json::to_string(a).expect("serializable") + "\n").collect();
-        write_atomic(&self.dir.join("attest.log"), text.as_bytes())?;
-        let note = format!(
-            "upgraded from format 1 by {} on {}: this decision record was not covered by the chain when the entry was accepted; the chain covers it as found",
-            pipeline::GATE,
-            today()
-        );
-        let budget = crate::just::settings::search_budget() as u64;
-        let mut prev = ZERO.to_string();
         let mut lines = vec![];
-        for n in self.entries()? {
-            let (bytes, mut v) = self.read_entry(n)?;
-            if v.upgraded.is_empty() {
-                v.upgraded = note.clone();
-                v.search_budget = budget;
-            }
-            v.format = pipeline::FORMAT;
-            v.attestations = chain.len();
-            v.attestations_sha256 = chain.last().map_or(ZERO.to_string(), |a| a.sha256.clone());
-            seal(&mut v, &prev, &bytes);
-            write_atomic(&self.entry_dir(n).join("verdict.json"), json(&v).as_bytes())?;
-            prev = v.chain_sha256.clone();
-            lines.push(format!("entry {n}: rewritten in format {} (decision record covered as found)", pipeline::FORMAT));
+        for v in &r.verdicts {
+            write_atomic(&self.entry_dir(v.entry).join("verdict.json"), json(v).as_bytes())?;
+            lines.push(format!("entry {}: rewritten in format {}", v.entry, pipeline::FORMAT));
         }
         Ok(lines)
     }
+}
+
+/// The attestation chain of records in order.
+fn chained(records: &[Value]) -> Vec<Attestation> {
+    let mut out: Vec<Attestation> = vec![];
+    for r in records {
+        let prev = out.last().map_or(ZERO.to_string(), |x| x.sha256.clone());
+        out.push(Attestation { sha256: attestation_hash(&prev, r), previous_sha256: prev, record: r.clone() });
+    }
+    out
 }
 
 /// The fields in which two verdicts differ.

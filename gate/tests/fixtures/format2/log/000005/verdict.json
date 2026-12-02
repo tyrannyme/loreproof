@@ -1,0 +1,60 @@
+{
+  "format": 2,
+  "entry": 5,
+  "title": "Rule",
+  "author": "owner",
+  "base": 4,
+  "summary": "A telling rule and a revision.",
+  "content_sha256": "6989b80dd66370cd2096199bbc6054b59c242d0b7e2f9d4c70469c21ec8fa337",
+  "previous_chain_sha256": "3b5c63ee578de2078642283676c24eca2d08f1e5782b5f9a3920b7a59e9895b7",
+  "chain_sha256": "9f4910fdb2905b838202d28ee96dd728b36362d791fb9e6147b5f78280755f4d",
+  "decision_sha256": "8b2f946badda833927e32f5d9d51524bb2c7599c1b5418cae9ccc2fe8bc8f52a",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "submitted": "2026-12-02",
+  "search_budget": 64,
+  "max_work": 2000000000,
+  "attestations": 1,
+  "attestations_sha256": "1aa221a2d151131a166d904bbae1169a416e15e6efe9e0076a7038a0c44e2c78",
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "approvals": [],
+  "class": "C",
+  "class_reasons": [
+    {
+      "class": "C",
+      "line": 7,
+      "statement": "@telling no_names",
+      "reason": "adds a telling rule (the owner's)"
+    },
+    {
+      "class": "B",
+      "line": 11,
+      "statement": "badge(alda).",
+      "reason": "retracts a fact (a revision)"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?year": "10"
+      }
+    },
+    {
+      "continuity": "winter",
+      "parent": "trunk",
+      "witness": {
+        "?year": "10"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

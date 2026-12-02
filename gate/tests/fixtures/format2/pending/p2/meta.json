@@ -1,0 +1,34 @@
+{
+  "id": "p2",
+  "author": "agent:ann",
+  "title": "Winter",
+  "submitted_at_head": 3,
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 7,
+      "statement": "@continuity winter from trunk",
+      "reason": "new continuity"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "r(corin).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "quarantine": [],
+  "stale": [],
+  "approvals": [
+    {
+      "by": "steward:sue",
+      "class": "B",
+      "assurance": "attested",
+      "note": ""
+    }
+  ],
+  "state": "accepted",
+  "notes": [],
+  "entry": 4
+}

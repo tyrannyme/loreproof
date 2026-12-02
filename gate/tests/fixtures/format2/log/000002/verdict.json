@@ -1,0 +1,61 @@
+{
+  "format": 2,
+  "entry": 2,
+  "title": "Badge",
+  "author": "agent:ann",
+  "base": 1,
+  "summary": "New vocabulary, which a steward approves.",
+  "content_sha256": "785a7130cbd7e66f9b1469b8bb8208822b3fab71935b64fe11a3638e643d79c4",
+  "previous_chain_sha256": "d9cf949a006b9916f92fcbb427e7a0c9c645f59343ca22729c04b45add2df5e9",
+  "chain_sha256": "40c88b60085a07c4ea09a22043cf8f3c5282ee171ee1de51dc72a9075a13c604",
+  "decision_sha256": "b36e743d477396d7b2b2067990d81affe5dbe512aaad87b79ee1720174d8bf19",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "submitted": "2026-12-02",
+  "search_budget": 64,
+  "max_work": 2000000000,
+  "attestations": 0,
+  "attestations_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "pending": "p1",
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "approvals": [
+    {
+      "by": "steward:sue",
+      "class": "B",
+      "assurance": "attested",
+      "note": ""
+    }
+  ],
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 8,
+      "statement": "pred badge(person).",
+      "reason": "new predicate badge"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "badge(alda).",
+      "reason": "fact of badge (the predicate itself is new in this contribution)"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?year": "10"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}

@@ -996,7 +996,8 @@ fn gate(args: &[&str]) -> Out {
     let bin = std::env::var("LP_VERDICTS_BIN").unwrap_or_else(|_| env!("CARGO_BIN_EXE_loreproof").to_string());
     let small = SMALL.with(|s| *s.borrow());
     let mut args: Vec<&str> = args.to_vec();
-    if small {
+    // Release builds do not have the option.
+    if small && cfg!(debug_assertions) {
         args.push("--small-limits");
     }
     let o = std::process::Command::new(bin).args(&args).output().expect("run loreproof");

@@ -263,6 +263,11 @@ pub struct Verdict {
     /// of the statuses of proposals, so replay uses it again; 0 in format 1.
     #[serde(default)]
     pub search_budget: u64,
+    /// The work budget of each of its kernel checks (`--max-work`). It decides only whether the checks finish, never what
+    /// they find (a check that runs out decides nothing), so replay gives each check at least this much; 0 for an entry
+    /// written before it was recorded.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub max_work: u64,
     /// The attestation chain when it was accepted (spec 2): how many records, and the hash of the last.
     #[serde(default)]
     pub attestations: usize,
@@ -332,6 +337,9 @@ pub struct Outcome {
     /// In replay: what the current rules would class or decide differently from the recorded verdict.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub replay_diff: Vec<String>,
+    /// A check ran out of its work budget, so nothing was decided (spec 5.6).
+    #[serde(skip)]
+    pub exhausted: bool,
     #[serde(skip)]
     pub verdict: Option<Verdict>,
     #[serde(skip)]
@@ -340,6 +348,10 @@ pub struct Outcome {
 
 fn format_one() -> u32 {
     1
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 /// The log format this gate writes (spec 2).
@@ -625,7 +637,7 @@ pub(crate) fn violations_of(
                     extra.push(diagnose(m, v));
                 }
                 list.push(a.clone());
-                let free = !flags.flags(v.pred, v.row).map_or(true, |f| f.witness_dependent);
+                let free = !flags.flags(v.pred, v.row).inspect_err(just::spent).map_or(true, |f| f.witness_dependent);
                 let j = justify(m, v.pred, v.row);
                 let names =
                     j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();
@@ -706,7 +718,25 @@ fn rejected(head: u32) -> Outcome {
 /// the witness that will be stored (`final_check`), the derived statuses are computed (`statuses::derive`), and the
 /// class, approvals and verdict decide the outcome (`decide`). In replay the recorded witnesses are checked instead of
 /// searched for, and what the current rules would decide differently is listed (`Outcome::replay_diff`).
+///
+/// A check that ran out of its work budget, in any stage, has no verdict: nothing is decided from it (no status, class
+/// or witness), and the outcome is a rejection that says so (spec 5.6). The work budget therefore never changes what is
+/// accepted or recorded.
 pub fn run(world: &World, input: Input) -> Outcome {
+    just::begin();
+    let mut out = stages(world, input);
+    if just::exhausted() {
+        let m = "too expensive to check: the work budget ran out in a check that the verdict rests on, so nothing was decided (--max-work)";
+        if !out.problems.iter().any(|p| p.message.contains("too expensive to check")) {
+            out.problems.push(Problem { line: 0, message: m.into() });
+        }
+        out.decision = Decision::Rejected;
+        (out.exhausted, out.verdict, out.world) = (true, None, None);
+    }
+    out
+}
+
+fn stages(world: &World, input: Input) -> Outcome {
     let mut out = rejected(world.canon.head());
     let Some(mut ap) = just::timed("apply", || apply(world, &input, &mut out)) else { return out };
     let Some((evals, ended)) = just::timed("views", || revise(&mut ap, &input, &mut out)) else { return out };
@@ -1172,7 +1202,7 @@ fn under_canon(world: &World, ap: &Applied, ev: &ContEval, base: &str, cert: &Ce
         let sure: Vec<String> = u
             .violations
             .iter()
-            .filter(|v| left(v) && flags.flags(v.pred, v.row).is_ok_and(|x| !x.witness_dependent))
+            .filter(|v| left(v) && flags.flags(v.pred, v.row).inspect_err(just::spent).is_ok_and(|x| !x.witness_dependent))
             .map(|v| v.atom.clone())
             .collect();
         // With choices, the check reports violations by constraint across the combinations, so none is set aside.
@@ -1287,6 +1317,7 @@ fn decide(world: &World, ap: Applied, ck: Checked, st: Statuses, input: &Input, 
         gate: GATE.to_string(),
         submitted: input.date.to_string(),
         search_budget: settings::search_budget() as u64,
+        max_work: settings::max_work(),
         rules_sha256: crate::store::sha256_hex(cand.rules_text().as_bytes()),
         approvals: input.approvals.to_vec(),
         class,

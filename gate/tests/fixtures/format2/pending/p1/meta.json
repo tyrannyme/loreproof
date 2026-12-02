@@ -1,0 +1,34 @@
+{
+  "id": "p1",
+  "author": "agent:ann",
+  "title": "Badge",
+  "submitted_at_head": 1,
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 8,
+      "statement": "pred badge(person).",
+      "reason": "new predicate badge"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "badge(alda).",
+      "reason": "fact of badge (the predicate itself is new in this contribution)"
+    }
+  ],
+  "quarantine": [],
+  "stale": [],
+  "approvals": [
+    {
+      "by": "steward:sue",
+      "class": "B",
+      "assurance": "attested",
+      "note": ""
+    }
+  ],
+  "state": "accepted",
+  "notes": [],
+  "entry": 2
+}

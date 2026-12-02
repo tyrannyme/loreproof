@@ -1,0 +1,9 @@
+@contribution
+title: Badge
+author: agent:ann
+base: 1
+summary: New vocabulary, which a steward approves.
+
+@in trunk
+pred badge(person).
+badge(alda).

@@ -20,11 +20,15 @@ state.json reproduced byte for byte
 
 Exit status 0. `replay` reads every entry in `log/`, whatever head `state.json` records, and trusts nothing in `state.json`. For each entry, in order, it:
 
-- verifies the hash chain: each entry's hash covers the previous entry's, the contribution's bytes, every artifact, and the entry's *decision record* (author, approvals, class, the witness of every continuity, the gate version, and the head of the attestation chain, which has a chain of its own in `attest.log`);
+- verifies the hash chain: each entry's hash covers the previous entry's, the contribution's bytes, every artifact, and the entry's *decision record* (author, approvals, class, the witness of every continuity, the gate version, the search and work budgets, and the head of the attestation chain, which has a chain of its own in `attest.log`);
 - runs the entry through the same pipeline as a submission, with the witnesses and approvals it recorded: every kernel check again, so every accepted state is again shown to break no stated constraint, in every branch, under every reachable choice; its class again, checking that the recorded approvals suffice for it; the revision loop again, comparing what it quarantined, made stale and restored; and the status of every expectation and of the entry's own claim sets again (what no verdict reads, such as other entries' open proposals, is computed once at the end, for `state.json`);
-- requires the result to be the recorded verdict, field for field, and finally rebuilds `state.json` and compares it byte for byte.
+- requires the result to be the recorded verdict, field for field, and finally rebuilds `state.json` and compares it.
 
-An entry accepted by another gate version is still re-verified; if the current rules would have classed or decided it differently, replay lists it and changes nothing. A world written before the chain covered decision records (before gate 0.9.0, "format 1") is replayed read-only, with a notice; `replay --write --upgrade` rewrites its log in the current format. (The live trial's world in [`eval/trial/`](../eval/trial/README.md) is one, and shows such a list.) `replay --write` rewrites `state.json` from the log, which is also how to recover a missing one.
+Whatever is not reproduced is listed as `differs`, and the exit status is 1. Nothing written in a record changes what is checked: the gate version it names only appears in the messages (`accepted by ...`).
+
+An entry that an older gate decided differently therefore differs. `replay --write --upgrade` brings such a world forward, and nothing else does: it derives every verdict again under the current rules and replaces those that came out otherwise, each with a note that it did. It accepts whatever the log holds that the kernel re-establishes, so use it only on a world you trust, and on a copy or under version control, since an interruption leaves the log half rewritten. Approvals that do not suffice under the current rules stay listed afterwards. A world written before the chain covered decision records (before gate 0.9.0, "format 1") is replayed read-only, with a notice and a list of what the current rules would decide differently, and exit status 0; `--write --upgrade` rewrites it in the current format, and from then on it is checked like any other. (The live trial's world in [`eval/trial/`](../eval/trial/README.md) is in format 1.) `replay --write` rewrites `state.json` from a log that it reproduces, which is also how to recover a missing one.
+
+A received world is safe to open: the gate refuses one that holds a symbolic link, or that a newer gate wrote in a format it does not know.
 
 ## 2. What a broken log looks like
 
@@ -75,12 +79,12 @@ loreproof replay audit-copy # exit 1
 error: replay failed: entry 3: the hash chain is broken (the contribution, its artifacts or its decision record changed)
 ```
 
-The approvals are part of the decision record, so the edit breaks the chain. Someone who also recomputes every hash gets past the chain but not past replay, which computes the entry's class again and checks the recorded approvals against it: `steward:wren` is the same party as `agent:wren`, so replay fails with `the current rules would leave it pending`. What no replay can catch is a log rewritten consistently, with approvals that the rules accept, by someone who can write the directory.
+The approvals are part of the decision record, so the edit breaks the chain. Someone who also recomputes every hash gets past the chain but not past replay, which computes the entry's class again and checks the recorded approvals against it: `steward:wren` is the same party as `agent:wren`, so replay lists the entry as `differs`, with `the current rules would leave it pending`, and exits 1, whatever gate version the edited record names. What no replay can catch is a log rewritten consistently, with approvals that the rules accept, by someone who can write the directory: that includes approvals invented under another name, a log cut short together with its `state.json`, and a log presented in format 1, which the notice says is not covered.
 
 So, after a replay that passes, you know:
 
-- **Re-established**: the log is internally consistent; every accepted state breaks no rule that was written at the time; every recorded approval suffices for the class the rules give its entry; what each entry quarantined, made stale and restored follows from the log; every `proved` result has a certificate the kernel accepts.
-- **Not established**: who submitted, approved or attested anything (identities are asserted, never authenticated; `@by` attributions too); that the copy you hold is the one the world's owner holds; that the rules are adequate; that anything `attested` is right.
+- **Re-established** (current format): the log is internally consistent; every accepted state breaks no rule that was written at the time; every recorded approval suffices for the class this gate's rules give its entry; what each entry quarantined, made stale and restored follows from the log; every `proved` result has a certificate the kernel accepts.
+- **Not established**: who submitted, approved or attested anything (identities are asserted, never authenticated; `@by` attributions too); that the copy you hold is the one the world's owner holds, or is complete at its end; that the rules are adequate; that anything `attested` is right.
 
 ## 4. Make the history itself trustworthy
 
@@ -93,7 +97,11 @@ What the tool cannot give, version control and a record kept elsewhere can:
 
 - **`the contribution's SHA-256 does not match its verdict`**: the contribution file changed after it was accepted. Restore it from version control; do not run `--write`.
 - **`the hash chain is broken`**: a contribution, an artifact or a decision record (who approved, at what class, under which witnesses) changed after it was accepted. Restore it from version control; do not run `--write`.
-- **`replay does not reproduce it`**: the entry's verdict says something its log does not give: an edited list of what it quarantined or made stale, or an approval that does not suffice for its class. Restore the verdict from version control.
-- **`state.json differs from the state rebuilt from the whole log`** (exit 1): the cache is stale or was edited, or the world was written by another gate version. If the log replays cleanly, `replay --write` rebuilds it; every command that changes a world also rebuilds it when the gate version differs or the log is ahead of it.
+- **`replay does not reproduce it`**, with the entry listed as `differs`: the entry's verdict says something its log does not give: an edited list of what it quarantined or made stale, an approval that does not suffice for its class, or what an older gate decided under other rules. Restore the verdict from version control; for an older world that you trust, see `--upgrade` above.
+- **`state.json differs from the state rebuilt from the whole log`** (exit 1): the cache is stale or was edited. If the log replays cleanly, `replay --write` rebuilds it; every command that changes a world also rebuilds it when the gate version differs, the log is ahead of it or its chain hash is not the log's.
+- **`state.json is ahead of the log`** (exit 2): entries or attestations that the cache knows of are gone. Restore them from version control. Only if the log is right as it is, remove `state.json` and run `replay --write`.
+- **`is a symbolic link`** (exit 2): the gate follows none in a world directory. If you made it, replace it with what it points to; if you received it, do not use the world.
+- **`is in log format N`** (exit 2): a newer gate wrote the world. Use that one.
+- **Every contribution's SHA-256 fails in a fresh clone**: git converted line endings. Add a `.gitattributes` with `* -text` to the world directory (`init` writes one) and check the files out again.
 - **`the log has a gap in its entry numbers`**: an entry directory was deleted. Restore it from version control; a log is append-only.
-- **Entries listed as decided differently by the current rules**: not an error. The world was built by an older gate whose rules about classes were different; replay says what would change and changes nothing.
+- **Entries of a format-1 world listed as decided differently by the current rules**: not an error. The world was built by an older gate whose rules were different; replay says what would change and changes nothing.

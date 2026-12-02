@@ -406,13 +406,20 @@ fn a_format_one_world_is_read_only_until_upgraded() {
     let f = file(s, "late", "agent:ann", "@in trunk\nentity late_comer : person.\n");
     let o = submit(w, &f, "agent:ann");
     assert!(o.code == 2 && o.has("--upgrade"), "{}{}", o.stdout, o.stderr);
+    // The upgrade derives every verdict again; what the current rules do not allow, such as entries accepted without the
+    // approval their class needs now, replay goes on reporting.
     let o = lp(&["replay", w, "--write", "--upgrade"]);
-    assert!(o.code == 0 && o.has("upgraded"), "{}{}", o.stdout, o.stderr);
+    assert!(o.code == 1 && o.has("upgraded"), "{}{}", o.stdout, o.stderr);
     let v = read(&verdict_path(w, 1));
     assert_eq!(v["format"], 2);
     assert!(v["upgraded"].as_str().unwrap().contains("covers it as found"));
-    let o = lp(&["replay", w]);
-    assert!(o.code == 0 && o.has("state.json reproduced byte for byte"), "{}{}", o.stdout, o.stderr);
+    let differs = |o: &Out| -> Vec<u64> {
+        assert_eq!(o.code, 1, "{}{}", o.stdout, o.stderr);
+        o.json()["would_differ"].as_array().unwrap().iter().map(|x| x["entry"].as_u64().unwrap()).collect()
+    };
+    let o = lp(&["replay", w, "--json"]);
+    assert_eq!(differs(&o), [4, 8, 9, 21, 22, 25]);
+    assert_eq!(o.json()["state_reproduced"], true);
     ok(&submit(w, &f, "agent:ann"), 0);
-    ok(&lp(&["replay", w]), 0);
+    assert_eq!(differs(&lp(&["replay", w, "--json"])), [4, 8, 9, 21, 22, 25]);
 }

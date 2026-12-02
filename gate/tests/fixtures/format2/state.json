@@ -1,0 +1,81 @@
+{
+  "head": 5,
+  "chain_sha256": "9f4910fdb2905b838202d28ee96dd728b36362d791fb9e6147b5f78280755f4d",
+  "attestations": 2,
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "continuities": [
+    {
+      "name": "trunk",
+      "parent": null,
+      "created_by": 0
+    },
+    {
+      "name": "winter",
+      "parent": "trunk",
+      "created_by": 4
+    }
+  ],
+  "entries": [
+    {
+      "entry": 1,
+      "title": "Coombe",
+      "author": "owner",
+      "status": "active",
+      "date": "2026-12-02"
+    },
+    {
+      "entry": 2,
+      "title": "Badge",
+      "author": "agent:ann",
+      "status": "active",
+      "date": "2026-12-02",
+      "pending": "p1"
+    },
+    {
+      "entry": 3,
+      "title": "Tale",
+      "author": "agent:bob",
+      "status": "active",
+      "date": "2026-12-02"
+    },
+    {
+      "entry": 4,
+      "title": "Winter",
+      "author": "agent:ann",
+      "status": "active",
+      "date": "2026-12-02",
+      "pending": "p2"
+    },
+    {
+      "entry": 5,
+      "title": "Rule",
+      "author": "owner",
+      "status": "active",
+      "date": "2026-12-02"
+    }
+  ],
+  "witness": {
+    "trunk": {
+      "?year": "10"
+    },
+    "winter": {
+      "?year": "10"
+    }
+  },
+  "feasible": {},
+  "expectations": [
+    {
+      "entry": 1,
+      "index": 1,
+      "continuity": "trunk",
+      "expectation": "born(corin,?year).",
+      "holds": true,
+      "assurance": "proved",
+      "certificate": "proof expect_1_1: born(corin,?year).\n  1: fact born(corin,?year).\nqed.\n"
+    }
+  ],
+  "claims": [],
+  "reasons": []
+}

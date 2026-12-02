@@ -2,6 +2,7 @@
 //! the comparison with what the contribution declared is mechanical.
 use crate::canon::ClaimSet;
 use crate::contrib::{Claim, ClaimLine, Section, Src, Stance, Standing};
+use crate::just::{self, settings};
 use crate::pipeline::World;
 use crate::store::{self, Store};
 use crate::text::{quoted, Text};
@@ -40,14 +41,26 @@ pub fn attest(
         Section::Artifact { path, stance, .. } if path == artifact => Some(stance.clone()),
         _ => None,
     });
+    // The path names a file in the world: the contribution's own, whatever its verdict records.
+    if stance.is_none() {
+        return Err(format!("entry {n} has no artifact {artifact}"));
+    }
     let mut s = format!("attestation of entry {n}, artifact {artifact} ({}), by {who}, at head {}\n", art.stance, world.canon.head());
     let mut rec = json!({
         "entry": n, "artifact": artifact, "artifact_sha256": art.sha256, "reviewer": who, "assurance": "attested",
         "head": world.canon.head(),
         "note": "The extraction is a judgement by the reviewer; only the comparison is mechanical."
     });
+    // What is recorded rests on no option of this command: the search budget is the last entry's, and a check that runs
+    // out of its work budget ends the command.
+    let budget = st.read_entry(world.canon.head())?.1.search_budget.max(settings::DEFAULT_SEARCH);
+    settings::set(None, Some(budget), None);
     if let Some(file) = file {
+        just::begin();
         let (text, results, cont) = compare(world, n, stance.as_ref(), c, file, cont)?;
+        if just::exhausted() {
+            return Err("too expensive to check: the work budget ran out (--max-work); nothing is recorded".into());
+        }
         s += &text;
         rec["continuity"] = json!(cont);
         rec["results"] = json!(results);
@@ -87,8 +100,8 @@ pub fn attest(
         s += "assurance: attested. Whether the artifact honours a rule's meaning is the reviewer's judgement.\n";
     }
     // The attestation chain (spec 2): a reviewer's telling verdict is an input to the statuses, which are derived again as
-    // replay derives them.
-    st.append_attestation(rec.clone())?;
+    // replay derives them, before the record is written: once it is, the command has done what it was asked.
+    let mut state = st.read_state()?;
     if telling.is_some() {
         let mut w = world.clone();
         w.canon.verdicts.extend(store::tellings_of(std::slice::from_ref(&rec)));
@@ -96,18 +109,15 @@ pub fn attest(
             st.load_texts(&mut w)?;
         }
         let w = crate::pipeline::restatus(&w, false)?;
-        let state = st.read_state()?;
-        store::write_atomic(
-            &st.dir.join("state.json"),
-            store::state_json(&Store::state_file(&w, &state.chain_sha256, state.attestations + 1)).as_bytes(),
-        )?;
+        state = Store::state_file(&w, &state.chain_sha256, state.attestations);
         if changed {
             s += &format!("entry {n} is now {}\n", w.canon.status(n).word());
         }
-    } else {
-        let mut state = st.read_state()?;
-        state.attestations += 1;
-        store::write_atomic(&st.dir.join("state.json"), store::state_json(&state).as_bytes())?;
+    }
+    state.attestations += 1;
+    st.append_attestation(rec.clone())?;
+    if let Err(e) = store::write_atomic(&st.dir.join("state.json"), store::state_json(&state).as_bytes()) {
+        s += &format!("note: the attestation is recorded; state.json could not be written ({e}): {}\n", store::AFTER);
     }
     Ok((s, rec))
 }

@@ -1,0 +1,10 @@
+@contribution
+title: Tale
+author: agent:bob
+base: 2
+summary: A fact with an artifact.
+
+@in trunk
+q(alda).
+
+@artifact tale.md stance narration

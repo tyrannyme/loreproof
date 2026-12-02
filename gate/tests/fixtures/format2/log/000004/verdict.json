@@ -1,0 +1,68 @@
+{
+  "format": 2,
+  "entry": 4,
+  "title": "Winter",
+  "author": "agent:ann",
+  "base": 3,
+  "summary": "A branch, which a steward approves.",
+  "content_sha256": "734e29b05755a408336f436ca8ca50d466f0c9984a892159c2416a6cc8707bca",
+  "previous_chain_sha256": "3dd1fd642217740c9db63cf233006045d41cc626a6b6c560b71756918fd0d7cf",
+  "chain_sha256": "3b5c63ee578de2078642283676c24eca2d08f1e5782b5f9a3920b7a59e9895b7",
+  "decision_sha256": "5a8ee7139b6ecaabefb723904ac6bcc73326a678ba1941216a7a58a7099f1845",
+  "kernel": "loreproof-kernel (kernel spec 2.0)",
+  "gate": "loreproof 0.9.0",
+  "submitted": "2026-12-02",
+  "search_budget": 64,
+  "max_work": 2000000000,
+  "attestations": 1,
+  "attestations_sha256": "1aa221a2d151131a166d904bbae1169a416e15e6efe9e0076a7038a0c44e2c78",
+  "pending": "p2",
+  "rules_sha256": "528cdeec4a79fb1f1e581713084ce08efe2b8d0fcede96635db2f2e07830b925",
+  "approvals": [
+    {
+      "by": "steward:sue",
+      "class": "B",
+      "assurance": "attested",
+      "note": ""
+    }
+  ],
+  "class": "B",
+  "class_reasons": [
+    {
+      "class": "B",
+      "line": 7,
+      "statement": "@continuity winter from trunk",
+      "reason": "new continuity"
+    },
+    {
+      "class": "A",
+      "line": 9,
+      "statement": "r(corin).",
+      "reason": "fact of an existing predicate"
+    }
+  ],
+  "continuities": [
+    {
+      "continuity": "trunk",
+      "parent": null,
+      "witness": {
+        "?year": "10"
+      }
+    },
+    {
+      "continuity": "winter",
+      "parent": "trunk",
+      "witness": {
+        "?year": "10"
+      }
+    }
+  ],
+  "expectations": [],
+  "claims": [],
+  "proofs": [],
+  "artifacts": [],
+  "narrowing": [],
+  "quarantined": [],
+  "stale": [],
+  "restored": []
+}
