@@ -4,7 +4,7 @@ parameters) the median, minimum and maximum wall time and peak memory, the exit 
 
     aggregate.py [--print EXP]
 
-Set BENCH_MACHINE to a short description of the machine, and BENCH_DIR, LOREPROOF_BIN and LPK_BIN as for bench.py.
+Set BENCH_MACHINE to a short description of the machine, and BENCH_DIR and the *_BIN variables as for bench.py.
 With BENCH_DIR set, the results are written there instead of over eval/bench/results.json.
 """
 import json
@@ -34,10 +34,14 @@ def groups(recs):
     for (exp, label, params), rs in g.items():
         w = [r["wall"] for r in rs]
         m = [r["rss_mb"] for r in rs if r["rss_mb"] is not None]
+        cpu = [r["user"] + r["sys"] for r in rs if r.get("user") is not None]
         row = {"exp": exp, "op": label, "params": json.loads(params), "n": len(rs),
                "wall_median": statistics.median(w), "wall_min": min(w), "wall_max": max(w),
+               "spread": round((max(w) - min(w)) / statistics.median(w), 3) if statistics.median(w) else 0,
+               "cpu_median": statistics.median(cpu) if cpu else None,
                "rss_mb_median": statistics.median(m) if m else None, "rss_mb_max": max(m) if m else None,
-               "rc": sorted({r["rc"] for r in rs}), "out_bytes": rs[-1]["out_bytes"]}
+               "rc": sorted({r["rc"] for r in rs}), "verdicts": sorted({r.get("verdict", "") for r in rs}),
+               "as_named": all(r.get("ok", True) for r in rs), "out_bytes": rs[-1]["out_bytes"]}
         for k in ("accepted", "failed", "per_s", "log_entries"):
             if k in rs[-1]:
                 row[k] = [r[k] for r in rs]
@@ -77,8 +81,10 @@ def main():
         if f.startswith("prof-") and f.endswith(".json"):
             with open(os.path.join(bench, f)) as h:
                 profiles[f[:-5]] = json.load(h)
-    binaries = [os.environ.get("LOREPROOF_BIN", "target/release/loreproof"), os.environ.get("LPK_BIN", "target/release/lpk")]
+    binaries = [os.environ.get(v, d) for v, d in (("LOREPROOF_BIN", "target/release/loreproof"), ("LPK_BIN", "target/release/lpk"),
+                                                  ("LPX_BIN", "target/release/lpx"), ("OLD_LOREPROOF_BIN", "not used"))]
     res = {"machine": os.environ.get("BENCH_MACHINE", "not recorded"), "binaries": binaries,
+           "versions": os.environ.get("BENCH_VERSIONS", "not recorded"),
            "caps": "ulimit -v 12000000; nice -n 19; timeout 600", "summary": groups(recs), "log_series": log_series(recs),
            "profiles": profiles, "records": recs}
     with open(OUT, "w") as f:

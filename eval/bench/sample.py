@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """A poor man's sampling profiler (no perf on this machine): runs a command under the same caps as bench.py and
-takes a stack with eu-stack every INTERVAL seconds, then reports, for chosen gate and kernel functions, the share
-of samples whose stack contains them (inclusive), and the most common innermost gate/kernel frames.
+takes a stack of every thread with eu-stack every INTERVAL seconds, then reports, for each gate, kernel and explainer
+module and function, the share of samples in which some thread's stack contains it (inclusive), and the most
+common innermost gate/kernel frames.
 
     sample.py [--interval 0.05] [--out FILE.json] -- CMD...
 
@@ -14,16 +15,9 @@ import subprocess
 import sys
 import time
 
-MARKERS = [
-    "loreproof::store::Store::load", "loreproof::store::Store::replay", "loreproof::store::Store::append",
-    "loreproof::store::Store::lock", "loreproof::pipeline::run", "loreproof::pipeline::eval_cont", "loreproof::pipeline::load",
-    "loreproof::search::Search::run", "loreproof::search::Graph::solve", "loreproof::just::check", "loreproof::just::justify",
-    "loreproof::claims::statuses", "loreproof::claims::hypothetical", "loreproof::prover::certificate",
-    "loreproof::report::diagnose", "loreproof::query::why_not_lines", "loreproof::canon::Canon::build", "loreproof::canon::Canon::apply",
-    "loreproof::authority::classify", "loreproof::contrib::parse", "loreproof_kernel::load", "loreproof_kernel::check",
-    "loreproof_kernel::verify", "loreproof_kernel::eval", "loreproof_kernel::syntax", "loreproof_kernel::justify",
-    "serde_json", "sha2", "loreproof::store::state_json", "loreproof::store::Store::state_file",
-]
+# Inclusive shares are reported per module (`loreproof::claims`, `loreproof_kernel::eval`, ...) and per function, for
+# every gate, kernel and explainer function seen; a stack counts once per module and once per function.
+CRATES = ("loreproof::", "loreproof_kernel::", "loreproof_explain::", "lpx::", "lpk::", "rayon", "std::thread")
 
 
 def frames(text):
@@ -68,17 +62,27 @@ def main():
     names = sorted({f for st in stacks for f in st})
     dem = subprocess.run(["c++filt"], input="\n".join(names), capture_output=True, text=True).stdout.splitlines()
     clean = {n: re.sub(r"\[[0-9a-f]+\]|[<>]", "", d) for n, d in zip(names, dem)}
+    mods, funcs = collections.Counter(), collections.Counter()
     for st in stacks:
         fs = [clean.get(f, f) for f in st]
         samples += 1
-        joined = "\n".join(fs)
-        for mk in MARKERS:
-            if mk in joined:
-                incl[mk] += 1
+        seen_m, seen_f = set(), set()
+        for f in fs:
+            name = re.sub(r"\s*\(.*$|::h[0-9a-f]{16}$", "", f)
+            if not any(name.startswith(c) or ("<" + c) in name for c in CRATES):
+                continue
+            parts = name.split("::")
+            seen_m.add("::".join(parts[:2]))
+            seen_f.add(name[:120])
+        for m in seen_m:
+            mods[m] += 1
+        for f in seen_f:
+            funcs[f] += 1
         own = next((f for f in fs if "loreproof" in f), fs[0])
         inner[own[:140]] += 1
     res = {"cmd": cmd, "wall": round(time.time() - t0, 2), "samples": samples,
-           "inclusive": {k: round(v / samples, 3) for k, v in incl.most_common()} if samples else {},
+           "modules": {k: round(v / samples, 3) for k, v in mods.most_common()} if samples else {},
+           "functions": {k: round(v / samples, 3) for k, v in funcs.most_common(40)} if samples else {},
            "innermost": [(k, round(v / samples, 3)) for k, v in inner.most_common(15)] if samples else []}
     text = json.dumps(res, indent=1)
     if outp:
