@@ -217,6 +217,8 @@ To build from source on any of the three, install Rust with [rustup](https://rus
 
 CI runs on Linux, macOS and Windows for every push to `main` and every pull request: the release build, `cargo test`, the reference implementation's hand-worked cases, and all three scenario sequences with replay and the concurrency test (formatting and lints run once, on Linux). The quick start itself is not run by CI. Release binaries are built natively, each on a runner of its own platform and architecture, Linux aarch64 and macOS Intel included.
 
+For 0.9.0, the following were also run by hand from a fresh clone on Linux (x86_64), macOS (Apple silicon) and Windows 11 (x86_64), and passed on each (on Windows the recipes test and one hand-worked case are skipped, as [CONTRIBUTING.md](CONTRIBUTING.md#the-checks) says): `cargo build --release --locked`, `cargo test --locked`, the hand-worked cases, the scenario suite (218 of 218 rows, the three replays reproduced, the concurrency test), `loreproof replay` of the trial world, the quick start and [Unknowns and choices](#unknowns-and-choices) as written (in bash on Linux, in zsh on macOS, and in Windows PowerShell 5.1 and PowerShell 7 with the changes below) and SETUP.md's five-minute check. Each scenario world's `state.json` and last verdict came out byte for byte the same on all three. On Windows, clones made with `core.autocrlf` `true` and `false` were both tested and checked out identical files. Linux aarch64 and macOS Intel are release targets but were not run by hand.
+
 ### Windows (PowerShell)
 
 The quick start works in PowerShell with three changes. Put the binaries on the path with:
