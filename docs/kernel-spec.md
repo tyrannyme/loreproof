@@ -1,6 +1,6 @@
 # Loreproof kernel specification
 
-Version 1.5 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
+Version 2.0 (see section 7 for what changed since 1.0). This document is the contract for the kernel (`kernel/`, Rust) and for the independent reference implementation (`oracle/`, Python). Each is written from this document alone, and the two are compared by differential testing. Where they disagree, one of them or this document is wrong.
 
 ## 1. What the kernel is
 
@@ -87,6 +87,8 @@ By default, distinct entity names denote distinct things. `same e1 = e2.` says t
 
 ### 2.7 Static checks
 
+The static checks apply to a view however it was built. An implementation that offers a programming interface besides the command line must apply every check of this section, and the shape rules of the grammar (what may appear where, the form of a sum), to a view assembled through that interface exactly as to one read from files: nothing later may rely on a property that only the parser establishes.
+
 A view is *well-formed* when all of these hold. Otherwise the kernel reports an error and evaluates nothing. Error codes are in section 5.
 
 1. It parses (`parse`). `parse` covers everything the grammar of sections 2.1 to 2.4 excludes: malformed tokens and statements, a reserved word used as a name, `_` or an unknown in a rule head, an unknown in a rule body, an empty entity domain.
@@ -118,18 +120,7 @@ The view is **consistent under the witness** when it is well-formed, the witness
 
 ### 3.4 Explanations
 
-For each violation the kernel also reports one *justification*: the constraint and its variable binding, and for each body literal, recursively:
-
-- for a positive atom of a base predicate, the source fact or facts (written as in the view, unknowns unsubstituted) that the witness maps to it;
-- for a positive atom of a derived predicate, one rule instance that derives it, with its own body justified the same way;
-- for a negated atom, the ground pattern found absent, and whether a closure in the view covers it (a closure covers a pattern when, in every column, the closure has `_` or the same constant as the pattern);
-- for a guard, the instantiated comparison.
-
-Which of several possible derivations is reported is unspecified. The reported one must be valid. Justifications are produced only for JSON output; computing the status and the list of violations must not build them.
-
-A derived atom that was already expanded earlier in the same output, in this violation's tree or in the tree of a violation listed before it, is not expanded again; it appears as a `seen` node (5.3). The whole output therefore has at most one expanded node per distinct derived atom, its size is linear in the size of the model, and implementations must build it without recursion depth proportional to the derivation depth.
-
-Each violation carries two derived flags: `witness_dependent` (the constraint body contains an unknown; or some fact node in its justification has no source free of unknowns, since a fact that is also stated literally holds whatever the witness; or some absent pattern in its justification could be present under another witness. For a pattern of a base predicate that is the case when a fact of the view that contains an unknown may match it, in the sense of 4.2 rule 2. For a pattern of a derived predicate `d` it is the case when any fact of the view that contains an unknown belongs to a base predicate that `d` depends on, directly or through other derived predicates, positively or negatively: a deliberately coarse test, since it ignores the pattern. The justification here means the full derivation, looking through `seen` nodes. The flag is sound in one direction: when it is false, the same violation occurs under every valid witness for which the check completes, for the same choice assignment. In a view with `unreachable` statements whose bodies depend on an unknown, another witness may make that assignment unreachable, in which case the violation is skipped with it; the flag says nothing about reachability) and `open_absences` (the list of absent patterns not covered by a closure).
+Explanations of violations (justification trees, the flags `witness_dependent`, `choice_dependent` and `open_absences`, and JSON output) are not part of the kernel since version 2.0. They are specified in `docs/explain-spec.md` and produced, untrusted, by a separate program from the kernel's model. Computing the status and the violations builds no explanation and records no derivations.
 
 ### 3.5 Choices
 
@@ -142,8 +133,6 @@ Choice assignments are processed in a fixed order so that two implementations re
 The number of choice assignments is the product of the domain sizes. If it exceeds 1,000,000, a check of every assignment ends with the error `resource` before evaluating anything; the limit does not apply with `--choices`, which evaluates one. The work budget (5.2) is shared across all assignments, and each assignment evaluated counts as at least one unit of work whatever else an implementation counts, so the budget always bounds the enumeration.
 
 `--choices FILE` restricts a check to one assignment. The file has the form of a witness file and must assign every choice exactly once, within its domain, and nothing else; anything else is the error `witness`. As for a witness file, one that does not parse is `parse`, one that cannot be read is `io`, and an out-of-range literal is `overflow`. Defects are reported in this order: the view, the witness, the choices file, the assignment limit. The status then refers to that assignment alone, and the output says so (5.2). If that assignment is not reachable, the status is `unreachable`, and the output lists each satisfied `unreachable` head in place of violations. It exists for exploring and explaining; only a check without `--choices` establishes consistency.
-
-Each violation carries a third flag, `choice_dependent` (always present, `false` in a view without choices), defined exactly as `witness_dependent` is in 3.4 with "choice" in place of "unknown". When it is false, the same violation is reported under every choice assignment for which the check completes.
 
 An implementation may evaluate once whatever cannot differ between assignments (a predicate none of whose facts, directly or through the rules that derive it, involves a choice), provided the result is the same as evaluating everything afresh for each assignment.
 
@@ -212,7 +201,7 @@ For every witness that is valid for the view and every choice assignment, under 
 Binary name `lpk`.
 
 ```
-lpk check [--witness FILE] [--choices FILE] [--dump] [--json] [--max-work N] FILE...
+lpk check [--witness FILE] [--choices FILE] [--dump] [--max-work N] FILE...
 lpk verify-proof --proof FILE [--choices FILE] FILE...
 ```
 
@@ -238,7 +227,7 @@ fact p(a1,...,an)             (only with --dump: every fact of the model, base a
 
 Error codes: `parse`, `name`, `type`, `unsafe`, `unstratified`, `witness`, `overflow`, `resource`, `unreachable`, `io`. `MESSAGE` is free text on one line and should name the file, the line and the offending item; any control character in it (for instance from a file name) is replaced by `?`.
 
-**Work budget.** Rules are written by contributors, and a rule with many body atoms can demand work exponential in its width. `check` therefore counts candidate bindings examined during evaluation and stops with the error `resource` when the count exceeds the budget: `--max-work N`, default 2,000,000,000. What exactly is counted is implementation-defined, so the budget is a safety limit, not part of the semantics: a view that ends in `resource` has no verdict. Memory use must stay proportional to the size of the model plus the input, not to the number of bindings examined. Static checks and proof checking must take time polynomial of low degree in the input size, and near-linear for stratification. With `status error`, nothing else is printed.
+**Work budget.** Rules are written by contributors, and a rule with many body atoms can demand work exponential in its width. `check` therefore counts candidate bindings examined during evaluation and stops with the error `resource` when the count exceeds the budget: `--max-work N`, default 2,000,000,000. What exactly is counted is implementation-defined, so the budget is a safety limit, not part of the semantics: a view that ends in `resource` has no verdict. Memory use must stay proportional to the size of the model plus the input, not to the number of bindings examined nor to the number of ways a fact can be derived. Work that grows faster than linearly in the size of a rule (planning a rule's evaluation) or that is repeated for every choice assignment (setting an evaluation up) counts against the budget like any other. Static checks and proof checking must take time polynomial of low degree in the input size, and near-linear for stratification. With `status error`, nothing else is printed.
 
 The `choices` line is `choices all` when every choice assignment was checked and none yielded a violation. Otherwise it names the one assignment that the status, the violations and the facts are for: the first violating assignment in the order of 3.5, or the assignment given with `--choices`. Its form is the choices in bytewise order of name, each as `?name=value`, joined by commas without spaces. On a view that declares a choice, `--dump` requires `--choices`; without it the command is a usage error.
 
@@ -246,31 +235,7 @@ Two implementations agree on an input when their `status` and `choices` lines ar
 
 ### 5.3 `check --json` output
 
-One JSON object in place of the text output:
-
-```
-{"status": "...",
- "choices": "all" | {"?a": "1", "?b": "x"},      (only when the view declares a choice and the status is not error)
- "reachable": "N", "assignments": "M",            (only with "choices": "all" when the view has an unreachable statement)
- "unreachable": ["u(v1,...)"],                    (only with status unreachable)
- "errors": [{"code": "...", "message": "..."}],
- "violations": [{"constraint": "c", "args": ["v1", ...], "atom": "c(v1,...)",
-                 "witness_dependent": false, "choice_dependent": false, "open_absences": ["p(a,_)"],
-                 "why": NODE}],
- "facts": ["p(a,b)", ...]}            (only with --dump)
-```
-
-A `NODE` is one of:
-
-```
-{"kind": "constraint" | "rule", "atom": "...", "binding": {"X": "a", ...}, "body": [NODE, ...]}
-{"kind": "fact", "atom": "p(a,3)", "sources": ["p(a,?u)"]}      (atoms are shown with the witness and the choice assignment applied; sources as written)
-{"kind": "absent", "pattern": "p(a,_)", "closed": true}
-{"kind": "guard", "text": "3 + 16 <= 20"}
-{"kind": "seen", "atom": "..."}
-```
-
-Every JSON value is a string, an array or an object, except the two booleans shown. `errors` and `violations` are always present, empty when there are none. `facts` is present exactly when `--dump` was given, and is empty when the status is `error`.
+Removed in version 2.0. JSON output, with explanations, is specified in `docs/explain-spec.md`.
 
 ### 5.4 `verify-proof` output
 
@@ -331,3 +296,11 @@ After the system was used on a large body of existing lore built from conflictin
 
 - **`same` (2.3, 2.6).** Two names for one thing. Before this, a being known under several names had to be entered as several entities, and nothing that was true of one transferred to the others.
 - **Offset terms (2.3, 4.2, 5.1).** A date relative to an unknown, so that "year 668 of an era" does not have to assume how long the earlier eras lasted.
+
+### From 1.5 to 2.0
+
+After a second audit of the kernel, at the size it had reached:
+
+- **Explanations left the kernel (3.4, 5.3).** They are specified in `docs/explain-spec.md` and produced by a separate, untrusted program. The kernel now does only what acceptance rests on. This removed about a seventh of the trusted code and the largest resource hazard the audit found: recording a derivation for every derived fact let a 389 KB view exhaust memory while using a forty-thousandth of the work budget.
+- **Static checks on every path (2.7).** A view assembled through the programming interface is checked like one read from files. The audit found that statements built without the parser could reach evaluation in forms the grammar forbids, and that one such form made a check and a proof disagree.
+- **Budget (5.2).** Planning and per-assignment set-up count as work.
