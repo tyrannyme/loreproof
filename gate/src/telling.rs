@@ -1,4 +1,4 @@
-//! Telling rules (system spec 14): rules about how the world is told, not about the world. No formal check reads prose,
+//! Telling rules (system spec 11.1): rules about how the world is told, not about the world. No formal check reads prose,
 //! so there are two layers, labelled differently. The mechanical layer (`checked`) searches artifacts for forbidden
 //! phrases and establishes only that the text does not contain them; the judgement layer (`attested`) records a
 //! reviewer's verdict on each rule for one artifact.
@@ -40,13 +40,13 @@ pub fn hits(rules: &[&Telling], texts: &[(String, String)]) -> Vec<(String, usiz
     out
 }
 
-/// Whether a reviewer may overrule a `broken` verdict (spec 14): a steward or the owner.
+/// Whether a reviewer may overrule a `broken` verdict (spec 11.2): a steward or the owner.
 pub fn overrules(reviewer: &str) -> bool {
     reviewer == "owner" || reviewer.starts_with("steward:")
 }
 
 /// The verdict in force for each (entry, artifact, rule): the latest recorded, except that a `broken` verdict stands
-/// until a steward or the owner records another one (spec 14); another reviewer's verdict does not clear it. (An entry
+/// until a steward or the owner records another one (spec 11.2); another reviewer's verdict does not clear it. (An entry
 /// that is superseded is out of view, which ends its verdicts too.)
 pub fn latest_verdicts(canon: &Canon) -> Vec<&TellingVerdict> {
     let mut out: Vec<&TellingVerdict> = vec![];

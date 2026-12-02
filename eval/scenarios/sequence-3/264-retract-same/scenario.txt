@@ -2,7 +2,7 @@ title: Retracting a `same`
 submitter: agent:bex
 role: contributor
 category: same
-tests: retracting a statement of another entry is a revision (class B). Once the names are two again, Mira's seat (genesis) and the hooded reeve's seat (263) violate two_holders; by section 9 the most recently accepted other contribution that owns a source fact is quarantined: 263. 262 (the retracted `same` and an entity) stays
+tests: retracting a statement of another entry is a revision (class B). Once the names are two again, Mira's seat (genesis) and the hooded reeve's seat (263) violate two_holders; by section 10.1 the most recently accepted other contribution that owns a source fact is quarantined: 263. 262 (the retracted `same` and an entity) stays
 depends: 263
 expect: pending-steward
 class: B

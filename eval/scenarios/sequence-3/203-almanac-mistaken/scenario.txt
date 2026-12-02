@@ -2,8 +2,8 @@ title: Untenable alone although no line is refuted; `mistaken` by untenability
 submitter: agent:cato
 role: contributor
 category: hypotheses
-tests: section 16: "an account that no single line condemns can still be untenable as a whole": each line is `open`, the two together contradict dead_actor; the report names both lines
-tests: section 6: `mistaken` requires a refuted line or untenability with a certificate; here the untenability is proved, so the standing is satisfied and the contribution is accepted
+tests: section 6.4: "an account that no single line condemns can still be untenable as a whole": each line is `open`, the two together contradict dead_actor; the report names both lines
+tests: section 6.3: `mistaken` requires a refuted line or untenability with a certificate; here the untenability is proved, so the standing is satisfied and the contribution is accepted
 depends: 201 202
 expect: accepted
 class: A

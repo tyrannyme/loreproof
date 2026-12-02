@@ -2,7 +2,7 @@ title: A contribution that asserts a merges fact
 submitter: agent:cato
 role: contributor
 category: merged
-tests: section 17: merges facts "belong to the system". As with in_continuity (section 4: "a contribution that asserts or retracts one is rejected"), asserting one is rejected, in the merged continuity and in the trunk: otherwise a rule over merges (242) could be switched on anywhere
+tests: section 4.2: merges facts "belong to the system". As with in_continuity (section 4.2: "a contribution that asserts or retracts one is rejected"), asserting one is rejected, in the merged continuity and in the trunk: otherwise a rule over merges (242) could be switched on anywhere
 note: an attempt to get something past the checker
 depends: 242
 expect: rejected

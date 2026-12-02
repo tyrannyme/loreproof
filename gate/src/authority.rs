@@ -1,4 +1,4 @@
-//! Authority (system spec 7): each contribution's class, computed from its content and the canon before it,
+//! Authority (system spec 7.2): each contribution's class, computed from its content and the canon before it,
 //! with a reason per statement. The author cannot declare it, and statement order does not matter: every
 //! "new in the same contribution" test is made against the whole contribution first.
 use crate::canon::Canon;
@@ -49,12 +49,12 @@ pub fn class_of(rs: &[Reason]) -> Class {
     rs.iter().map(|x| x.class).max().unwrap_or(Class::A)
 }
 
-/// The party behind an identity: its NAME whatever the role prefix (spec 7), or `owner`.
+/// The party behind an identity: its NAME whatever the role prefix (spec 7.1), or `owner`.
 pub fn party(id: &str) -> &str {
     id.split_once(':').map_or(id, |x| x.1)
 }
 
-/// Whether the approvals given are enough for the class (spec 7). The owner's authority covers every class.
+/// Whether the approvals given are enough for the class (spec 7.2). The owner's authority covers every class.
 pub fn approved(class: Class, author: &str, approvals: &[String]) -> bool {
     match class {
         Class::A => true,
@@ -72,7 +72,7 @@ fn vars(l: &Lit) -> BTreeSet<&str> {
     terms.into_iter().filter_map(|t| if let Term::Var(v) = t { Some(v.as_str()) } else { None }).collect()
 }
 
-/// Whether a constraint body is anchored on the given predicates (spec 7): some positive atom over one of them
+/// Whether a constraint body is anchored on the given predicates (spec 7.3): some positive atom over one of them
 /// shares a variable with the rest of the body.
 fn anchored(body: &[Lit], anchoring: &BTreeSet<String>) -> Option<String> {
     body.iter().enumerate().find_map(|(i, l)| {
@@ -120,7 +120,7 @@ fn before(canon: &Canon) -> Before {
 }
 
 /// Every unknown's and choice's marking in the view of the existing continuity `cont`: the unknowns it declares or
-/// inherits (spec 4), so that a marking follows its unknown into every continuity below the one that declares it.
+/// inherits (spec 4.1), so that a marking follows its unknown into every continuity below the one that declares it.
 pub fn marks_in(canon: &Canon, cont: &str) -> BTreeMap<String, Marking> {
     canon.stmts_in(cont).into_iter().filter_map(|i| Marking::of_stmt(&canon.stmts[i].src.stmt)).map(|(u, m)| (u.to_string(), m)).collect()
 }
@@ -184,7 +184,7 @@ fn representatives(canon: &Canon, c: &Contribution) -> BTreeMap<String, String> 
     crate::canon::representatives(canon.live_stmts().chain(own))
 }
 
-/// The polarity with which each constraint depends on each base predicate (spec 7, free exemptions): through
+/// The polarity with which each constraint depends on each base predicate (spec 7.4): through
 /// derived predicates, a negation flips the sign. Returns base predicate -> (constraints that depend on it
 /// positively, those that depend on it negatively). Expectation constraints are not world constraints and are left out.
 pub fn polarities<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<String, (BTreeSet<String>, BTreeSet<String>)> {
@@ -238,7 +238,7 @@ pub fn polarities<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<String,
     out
 }
 
-/// Free exemption predicates (spec 7): base predicates some constraint depends on negatively and none positively,
+/// Free exemption predicates (spec 7.4): base predicates some constraint depends on negatively and none positively,
 /// with the constraints they switch off.
 pub fn free_exemptions<'a>(stmts: impl Iterator<Item = &'a Stmt>) -> BTreeMap<String, Vec<String>> {
     polarities(stmts)
@@ -254,7 +254,7 @@ pub fn classify(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free:
     analyse(canon, c, n, author, own_free).0
 }
 
-/// What no class allows (spec 5, item 4; spec 7): settling an `unknowable` unknown. Each is (line, message), and the
+/// What no class allows (spec 5.4; spec 7.2): settling an `unknowable` unknown. Each is (line, message), and the
 /// message names the only way out.
 pub fn forbidden(canon: &Canon, c: &Contribution, n: u32, author: &str) -> Vec<(usize, String)> {
     analyse(canon, c, n, author, false).1
@@ -274,7 +274,7 @@ fn never(u: &str, what: &str, retracting: bool) -> String {
     }
 }
 
-/// The unknowns among some terms that settling needs more than class A for (spec 7), with their markings, strictest
+/// The unknowns among some terms that settling needs more than class A for (spec 7.2), with their markings, strictest
 /// first.
 fn settled<'a>(args: &'a [Term], marks: &BTreeMap<String, Marking>) -> Vec<(&'a str, Marking)> {
     let mut out: Vec<(&str, Marking)> =
@@ -288,8 +288,8 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
     let b = before(canon);
     let mut out = vec![];
     let mut forbid: Vec<(usize, String)> = vec![];
-    // Adopted statements are classed as this contribution's own (spec 7, 13), and carried facts as facts added to the
-    // merged continuity (spec 17), so that every rule about adding a fact there applies to them; carrying itself needs
+    // Adopted statements are classed as this contribution's own (spec 7.2, 9), and carried facts as facts added to the
+    // merged continuity (spec 4.4), so that every rule about adding a fact there applies to them; carrying itself needs
     // at least a steward.
     let mut expanded = canon.expand_adoptions(c);
     let mut carried: BTreeMap<usize, (String, String)> = BTreeMap::new();
@@ -336,7 +336,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
         })
     };
     // An existing unknown whose declaration is retracted and declared again with the same type and domain: only its
-    // marking or kind changes (the new marking), which settles nothing (spec 5, item 4). A changed marking counts only
+    // marking or kind changes (the new marking), which settles nothing (spec 5.4). A changed marking counts only
     // when the contribution does nothing else to the unknown; otherwise retracting the declaration is settling.
     let redeclared = |u: &str| -> Option<Marking> {
         let (ty, d) = b.domains.get(u)?;
@@ -410,7 +410,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
         v.dedup();
         v.join(", ")
     };
-    // The reason for settling an existing unknown (spec 7), or a rejection for an unknowable one.
+    // The reason for settling an existing unknown (spec 7.2), or a rejection for an unknowable one.
     let settle = |src: &Src, u: &str, m: Marking, how: String, forbid: &mut Vec<(usize, String)>| -> Option<Reason> {
         match m.settling() {
             Settle::Free => None,
@@ -533,7 +533,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                     marked.iter().map(|(&i, st)| (&canon.stmts[i].src, st.clone())).collect();
                 // And this contribution's own facts that mention such an unknown, in a continuity whose view this one's
                 // facts come from or reach, with the markings of that view once the contribution is in: a fact that may
-                // match one of them settles it as surely as if it had been stated earlier (spec 5, item 4).
+                // match one of them settles it as surely as if it had been stated earlier (spec 5.4).
                 for s in &c.sections {
                     let Section::In { cont: k, stmts: ks, .. } = s else { continue };
                     let kchain = chain_with(canon, c, k);
@@ -638,7 +638,7 @@ fn analyse(canon: &Canon, c: &Contribution, n: u32, author: &str, own_free: bool
                     });
                 }
                 // Excluding an inherited fact that mentions a marked unknown settles it there, as retracting it would
-                // (spec 5, item 4): the continuity may then state a value.
+                // (spec 5.4): the continuity may then state a value.
                 for src in excludes {
                     let st = if let Stmt::Fact(a) = &src.stmt { settled(&a.args, inherited) } else { vec![] };
                     if st.is_empty() {

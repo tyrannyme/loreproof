@@ -2,7 +2,7 @@ title: The Masque guests adopted
 submitter: agent:juno
 role: contributor
 category: proposals
-tests: section 13 and 7: adoption needs at least a steward. Without the needed approval: the author's own steward identity and a plain agent are refused (the same party; not a steward); with it, a different steward approves and the statements enter canon
+tests: sections 9 and 7.2: adoption needs at least a steward. Without the needed approval: the author's own steward identity and a plain agent are refused (the same party; not a steward); with it, a different steward approves and the statements enter canon
 tests: the proposal is no longer open; adopted statements keep the proposal's provenance (proposed by agent:mira on 2026-11-28) and gain the adoption's (agent:juno)
 depends: 155
 expect: pending-steward

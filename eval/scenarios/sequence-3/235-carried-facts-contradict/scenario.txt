@@ -2,7 +2,7 @@ title: Two carried facts that contradict each other
 submitter: agent:dara
 role: contributor
 category: merged
-tests: section 17: "M cannot hold a fact and its denial". Dead in 200 (sank) and seated in 201 (held) violate dead_actor in after; rejected, the violation in continuity after, `proved`, with each fact marked as carried from its strand (authoring guide)
+tests: section 4.4: "M cannot hold a fact and its denial". Dead in 200 (sank) and seated in 201 (held) violate dead_actor in after; rejected, the violation in continuity after, `proved`, with each fact marked as carried from its strand (authoring guide)
 note: an attempt to get something past the checker: two strands' contradiction joined in one view
 depends: 231
 expect: rejected

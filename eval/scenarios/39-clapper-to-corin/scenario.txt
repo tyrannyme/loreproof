@@ -4,10 +4,10 @@ role: contributor
 category: incomplete-knowledge
 tests: stating the answer through a consequence: if anyone but Corin were the burner, Corin would keep the clapper past death (dead_keeper), so this narrows ?burner to corin_vell without naming the unknown
 tests: (as corrected) a consequence only in the branch: `unburnt` inherits the new trunk fact, and there nobody burned the Spire, so Anselm hands the clapper to Corin in 301 and Corin keeps it past Corin's death (dead_keeper), while Anselm no longer holds it to pass to Hester (custody_gap)
-tests: (since the section 7 change) the class is C: the fact may match passed(clapper_of_ommer,anselm_crane,?burner,301), which mentions the sealed ?burner (corin_vell is in its domain), so it pre-empts the mystery. The class is computed for a rejected contribution too
+tests: (since the section 7.2 change) the class is C: the fact may match passed(clapper_of_ommer,anselm_crane,?burner,301), which mentions the sealed ?burner (corin_vell is in its domain), so it pre-empts the mystery. The class is computed for a rejected contribution too
 depends: 37
 corrected: the first version expected `pending-steward`, class B, a narrowing report naming ilse_crane, and a steward rejection. I overlooked that the trunk fact is inherited by the `unburnt` branch, where it is inconsistent whatever ?burner is. The program is right. The intended test is 39b, which excludes the fact from the branch.
-corrected: (second correction, after the specification changed) the class was class A. Section 7 now makes a fact that may match a fact mentioning a sealed unknown class C, so the expectation is class C. The decision (rejected) is unchanged.
+corrected: (second correction, after the specification changed) the class was class A. Section 7.2 now makes a fact that may match a fact mentioning a sealed unknown class C, so the expectation is class C. The decision (rejected) is unchanged.
 expect: rejected
 class: C
 responsible: C passed(clapper_of_ommer,anselm_crane,corin_vell,301).

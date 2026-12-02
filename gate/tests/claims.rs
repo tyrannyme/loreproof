@@ -1,4 +1,4 @@
-//! Stage 4: subjective claim sets (system spec 6).
+//! Stage 4: subjective claim sets (system spec 6.2).
 mod common;
 use common::*;
 use serde_json::Value;

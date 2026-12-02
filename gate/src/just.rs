@@ -2,7 +2,7 @@
 //! built by a fresh `Justifier` (so it is complete), with every node also in symbolic form: the terms as written,
 //! unknowns by name. The kernel's `written` forms keep only the unknowns that the rule text itself contains; a
 //! variable bound from a fact such as `happened(e, p, ?t)` still carries the witness value there, so the gate
-//! substitutes the symbolic binding instead. No output presents a witness value as a fact (system spec 5).
+//! substitutes the symbolic binding instead. No output presents a witness value as a fact (system spec 13.1).
 use loreproof_kernel::check::{RAtom, RLit, Ty, View, T};
 use loreproof_kernel::justify::Guard;
 use loreproof_kernel::syntax::Stmt;
@@ -20,7 +20,7 @@ pub mod settings {
     pub fn max_work() -> u64 {
         MAX_WORK.load(Ordering::Relaxed)
     }
-    /// Kernel checks per witness search of a continuity (system spec 5, step 3; default 64).
+    /// Kernel checks per witness search of a continuity (system spec 5.6, step 3; default 64).
     pub fn search_budget() -> usize {
         SEARCH.load(Ordering::Relaxed) as usize
     }
@@ -44,7 +44,7 @@ pub fn witness_text(view: &View, map: &BTreeMap<String, String>) -> Option<Strin
 /// A choice assignment as (choice, value text), bytewise by name: the kernel's `Model::choices`.
 pub type Assignment = Vec<(String, String)>;
 
-/// The most choice combinations over which the gate reports exactly (system spec 5, item 5): a violation with the
+/// The most choice combinations over which the gate reports exactly (system spec 13.4): a violation with the
 /// combinations it occurs under, a read with what holds under every reachable one. Above it, the kernel's
 /// `choice_dependent` flag decides, and the output says that it is approximate.
 pub const EXACT: u64 = 4096;
@@ -59,7 +59,7 @@ pub fn has_unreachable(view: &View) -> bool {
     view.preds.iter().any(|p| p.unreachable)
 }
 
-/// "N of M": the reachable choice combinations out of all of them, as verdicts state them (spec 5, item 5).
+/// "N of M": the reachable choice combinations out of all of them, as verdicts state them (spec 5.5).
 pub fn reachable_text(reachable: u64, of: u64) -> String {
     format!("{reachable} of {of}")
 }
@@ -168,7 +168,7 @@ pub fn world(_: &Model, v: &Violation) -> bool {
     is_world(v)
 }
 
-/// A world violation of kind `contradiction`: its justification relies on no open absence (spec 5, item 1).
+/// A world violation of kind `contradiction`: its justification relies on no open absence (spec 5.1).
 pub fn contradiction(m: &Model, v: &Violation) -> bool {
     is_world(v) && Justifier::new(m).flags(v.pred, v.row).open_absences.is_empty()
 }
@@ -205,7 +205,7 @@ pub fn check_kind<'v>(view: &'v View, w: &BTreeMap<String, String>, hard: Hard) 
     }
 }
 
-/// Whether a violation is a world violation rather than an expectation failure (spec 4).
+/// Whether a violation is a world violation rather than an expectation failure (spec 4.1).
 pub fn is_world(v: &Violation) -> bool {
     !v.constraint.starts_with("expect_")
 }
@@ -494,7 +494,7 @@ impl Just {
         }
         (guards, syms)
     }
-    /// What the witness search may vary for this justification (spec 5, step 3): the guards over unknowns (node
+    /// What the witness search may vary for this justification (spec 5.6, step 3): the guards over unknowns (node
     /// indices), and the unknowns of `open_parts`. Choices are never varied: every value of a choice must be served.
     pub fn responsible(&self, view: &View) -> (Vec<usize>, Vec<usize>) {
         let (guards, syms) = self.open_parts(view);

@@ -2,6 +2,6 @@ title: A contradiction that holds for every admissible start
 submitter: agent:dara
 role: contributor
 category: offsets
-tests: Bryn died in 160; the Lamp Fair is in ?lamp_era + 12 >= 162 for every start in [150, 170]. dead_actor holds whatever the start: rejected, `proved` (section 5: a contradiction by bounds alone is proved; kernel 4.2 counts the offset term as its symbol plus 12)
+tests: Bryn died in 160; the Lamp Fair is in ?lamp_era + 12 >= 162 for every start in [150, 170]. dead_actor holds whatever the start: rejected, `proved` (section 5.7: a contradiction by bounds alone is proved; kernel 4.2 counts the offset term as its symbol plus 12)
 expect: rejected
 constraint: dead_actor assurance=proved

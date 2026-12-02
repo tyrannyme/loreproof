@@ -1,4 +1,4 @@
-//! Material for people: the review packet (system spec 7) and the repair plan (spec 9).
+//! Material for people: the review packet (system spec 7.6) and the repair plan (spec 10.2).
 use crate::authority::Class;
 use crate::canon::{Canon, Status};
 use crate::contrib::{self, Section};
@@ -221,7 +221,7 @@ pub fn repair_plan(world: &World, n: u32) -> Result<(String, Value), String> {
             let mut canon: Canon = world.canon.clone();
             canon.entries[n as usize - 1].status = Status::Active;
             let w2 = World { canon, derived: world.derived.clone() };
-            // A fact it carried into a merged continuity that its strand no longer holds (spec 17).
+            // A fact it carried into a merged continuity that its strand no longer holds (spec 4.4).
             for (i, why) in w2.canon.broken_carries().into_iter().filter(|(i, _)| w2.canon.stmts[*i].owner == n) {
                 s += &format!("  in {}, line {}: {why}\n", w2.canon.stmts[i].cont, w2.canon.stmts[i].src.line);
                 items.push(json!({"continuity": w2.canon.stmts[i].cont, "carried": why}));

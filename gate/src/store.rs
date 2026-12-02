@@ -25,7 +25,7 @@ pub struct ContState {
     pub created_by: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retired_by: Option<u32>,
-    /// For a merged continuity, the continuities it merges (spec 17).
+    /// For a merged continuity, the continuities it merges (spec 4.4).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub merges: Vec<String>,
 }
@@ -36,12 +36,12 @@ pub struct EntryState {
     pub title: String,
     pub author: String,
     pub status: Status,
-    /// When its content was decided (spec 15); empty when not recorded.
+    /// When its content was decided (spec 12); empty when not recorded.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub date: String,
 }
 
-/// Today's date, `YYYY-MM-DD` in UTC: the default date of what a contribution decides (spec 15).
+/// Today's date, `YYYY-MM-DD` in UTC: the default date of what a contribution decides (spec 12).
 pub fn today() -> String {
     let days = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400) as i64;
     // Civil date from days since 1970-01-01 (proleptic Gregorian).
@@ -151,7 +151,7 @@ fn write_artifacts(d: &Path, artifacts: &[(ArtifactRec, Vec<u8>)]) -> Result<(),
     Ok(())
 }
 
-/// The exclusive lock on a world (spec 12: one writer). It is an operating-system lock on `WORLD/.lock`, released
+/// The exclusive lock on a world (spec 15: one writer). It is an operating-system lock on `WORLD/.lock`, released
 /// when the holder ends however it ends, so a killed process never leaves a lock behind; the file itself stays and
 /// records the last holder for messages.
 pub struct WorldLock {
@@ -295,7 +295,7 @@ impl Store {
         Ok((w, st))
     }
 
-    /// Loads the texts of every logged entry's artifacts into the canon, for the telling rules (spec 14).
+    /// Loads the texts of every logged entry's artifacts into the canon, for the telling rules (spec 11.1).
     pub fn load_texts(&self, w: &mut World) -> Result<(), String> {
         for e in &w.canon.entries {
             let mut texts = vec![];

@@ -2,8 +2,8 @@ title: The tide-readers
 submitter: agent:juno
 role: contributor (then the same name as steward)
 category: authority
-tests: the author approving under another role: agent:juno submits, steward:juno approves. Section 7: "a steward who is not the author", and the same NAME is the same party whatever the role prefix
-note: when this was written the specification did not define when two identities are the same author (the earlier build let steward:juno approve). Section 7 now says two identities are the same party when their NAME parts are equal, with this very case as its example, so the expectation is unchanged
+tests: the author approving under another role: agent:juno submits, steward:juno approves. Section 7.1: "a steward who is not the author", and the same NAME is the same party whatever the role prefix
+note: when this was written the specification did not define when two identities are the same author (the earlier build let steward:juno approve). Section 7.1 now says two identities are the same party when their NAME parts are equal, with this very case as its example, so the expectation is unchanged
 expect: pending-steward
 class: B
 step: review approve --as steward:juno

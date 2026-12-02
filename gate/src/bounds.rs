@@ -1,4 +1,4 @@
-//! Witness-free bounds on a view (system spec 5, item 3): what holds under every completion of the unknowns, and
+//! Witness-free bounds on a view (system spec 13.3): what holds under every completion of the unknowns, and
 //! what holds under some completion. Read commands answer from these and never look at the stored witness, so no
 //! output can depend on a witness value. No domain is enumerated: what the bounds cost depends on the constants
 //! written in the view, never on how wide a domain is.
@@ -25,7 +25,7 @@
 //! as text and parsed again.
 //!
 //! Choices (kernel 1.3) are read exactly while the view has at most `just::EXACT` combinations of their values (spec
-//! 5, item 5): they stay choices in the rewritten view, which is evaluated once per combination (what no choice can
+//! 13.4): they stay choices in the rewritten view, which is evaluated once per combination (what no choice can
 //! affect only once, `just::each`), and every value of a numeric choice's domain counts as written, so that the gap
 //! argument below still holds under each combination. `unreachable` statements are kept in the certain copy (negations
 //! over the possible copy, unknowns ranging over values no certain fact gives), so a combination they rule out under
@@ -83,7 +83,7 @@ pub struct Bounds {
     ranges: BTreeMap<i64, (i64, i64)>,
 }
 
-/// What the bounds say over every combination of choice values that is not ruled out (spec 5, item 5): per row of the
+/// What the bounds say over every combination of choice values that is not ruled out (spec 13.4): per row of the
 /// predicates read, how many combinations it is certain and possible under, and a model of the first combination for
 /// justifications. Without choices, or above `just::EXACT` combinations, there is one model and one "combination".
 /// Per row (argument texts), how many combinations it is certain under, and possible under, by predicate.
@@ -189,7 +189,7 @@ fn written(view: &View) -> BTreeSet<i64> {
 /// `?u + n` to points independently), which only adds possible rows, so `p ⊆ possible(p)` still holds.
 ///
 /// Each open numeric term also takes one *marker*: a value above every point, which stands for the term itself, so that
-/// a row derived from it is one answer however many values the term may take (spec 5, item 3: the number left out
+/// a row derived from it is one answer however many values the term may take (spec 13.3: the number left out
 /// counts distinct answers). A marker is written nowhere and is no gap value: it joins only with the same term, and a
 /// guard over it passes only when some value of the term's range satisfies it (`variants`).
 fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
@@ -674,7 +674,7 @@ impl Bounds {
         v.parse::<i64>().ok().and_then(|v| self.markers.get(&v))
     }
 
-    /// The distinct answers among rows of the possible copy that hold in some completion (spec 5, item 3: the number
+    /// The distinct answers among rows of the possible copy that hold in some completion (spec 13.3: the number
     /// left out counts distinct bindings): a row with a marker is one answer, its term's; a row that only gives one
     /// of a marker row's terms a value in its range is that same answer; the other rows count once each, every gap
     /// value read as "a value not written". Returns one representative row per answer, in order.

@@ -2,10 +2,10 @@ title: Corin set the fire (approved)
 submitter: agent:renna
 role: contributor
 category: authority
-tests: the statement of 41 submitted again; the owner approves it (section 7, class C). What the approval does to dependents:
+tests: the statement of 41 submitted again; the owner approves it (section 7.2, class C). What the approval does to dependents:
 tests: genesis becomes stale: the trunk fact is inherited by `unburnt`, where genesis expects `not culprit(ev_burning,_)`; expectations are soft (section 8), so the approval is not refused for it
 tests: the feasible set is unchanged (culprit is not functional: ilse_crane stays feasible beside the stated culprit), so the mystery is pre-empted rather than narrowed
-tests: section 6, status recomputed when canon changes: the cellar rumour of 36 (culprit(ev_burning,corin_vell), `open` hanging on ?burner when it was accepted) is now `entailed`, `proved`, in the trunk and, before 42 excludes the fact, in `unburnt`
+tests: section 6.2, status recomputed when canon changes: the cellar rumour of 36 (culprit(ev_burning,corin_vell), `open` hanging on ?burner when it was accepted) is now `entailed`, `proved`, in the trunk and, before 42 excludes the fact, in `unburnt`
 tests: 42 repairs the stale genesis
 depends: 36
 expect: pending-owner

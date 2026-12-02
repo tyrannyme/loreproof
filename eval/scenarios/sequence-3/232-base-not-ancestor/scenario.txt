@@ -2,7 +2,7 @@ title: A base that is not an ancestor of the strands
 submitter: owner
 role: owner
 category: merged
-tests: section 17: "B, the base, must be an ancestor of every Ei (or equal to it)". `sank` is not an ancestor of `fled` or `held`, so even the owner's contribution is rejected
+tests: section 4.4: "B, the base, must be an ancestor of every Ei (or equal to it)". `sank` is not an ancestor of `fled` or `held`, so even the owner's contribution is rejected
 expect: rejected
 step: run status
 lacks: crossway

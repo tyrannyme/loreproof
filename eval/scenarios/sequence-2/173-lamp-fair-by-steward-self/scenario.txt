@@ -2,8 +2,8 @@ title: The lamp fair, attributed to the author's other role
 submitter: agent:oskar
 role: contributor
 category: provenance
-tests: attributing to steward:oskar, the same NAME under another role: section 7 makes two identities the same party when their NAME parts are equal, so this is "themselves": accepted, shown as attributed to steward:oskar on 2026-11-03
-note: section 15 does not say whether "themselves" follows section 7's same-party rule; this follows it
+tests: attributing to steward:oskar, the same NAME under another role: section 7.1 makes two identities the same party when their NAME parts are equal, so this is "themselves": accepted, shown as attributed to steward:oskar on 2026-11-03
+note: section 12 does not say whether "themselves" follows section 7.1's same-party rule; this follows it
 depends: 170
 expect: accepted
 class: A

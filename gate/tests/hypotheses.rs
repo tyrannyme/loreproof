@@ -1,4 +1,4 @@
-//! Hypothesis views (system spec 16): supposing claim sets true, `accounts` and `suppose`.
+//! Hypothesis views (system spec 6.4): supposing claim sets true, `accounts` and `suppose`.
 mod common;
 use common::*;
 use std::collections::BTreeMap;
@@ -81,7 +81,7 @@ fn accounts_reports_singles_clashing_pairs_and_exact_families() {
     assert_eq!(texts, ["at(oswin,mill,50)", "not at(oswin,mill,50)"], "{}", o.stdout);
     // The requirement of a `not` line is what c_oswin violates.
     assert!(j["pairs"][1]["contradictions"][0].as_str().unwrap().contains("`not at(oswin,mill,50)`"), "{}", o.stdout);
-    // Families per dispute (spec 16): a and b clash, c and d clash, and e, f and g are pairwise compatible but not
+    // Families per dispute (spec 6.4): a and b clash, c and d clash, and e, f and g are pairwise compatible but not
     // all three, a clash of three. Each dispute's families are listed on their own, never multiplied across disputes.
     let ds = j["disputes"].as_array().unwrap();
     let got: Vec<(Vec<String>, Vec<Vec<String>>)> =

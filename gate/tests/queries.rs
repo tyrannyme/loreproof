@@ -1,4 +1,4 @@
-//! Stage 5: queries (system spec 11), and stage 7: sealed unknowns (spec 5).
+//! Stage 5: queries (system spec 14), and stage 7: sealed unknowns (spec 5.4).
 mod common;
 use common::*;
 

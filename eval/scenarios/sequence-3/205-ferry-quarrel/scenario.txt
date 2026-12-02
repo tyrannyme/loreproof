@@ -2,7 +2,7 @@ title: Untenable, `checked`: every candidate tried
 submitter: agent:dara
 role: contributor
 category: hypotheses
-tests: section 16: untenable is `checked` "when a contradiction that does not hang on the witness is found"; the requirement fails for each of the two candidates of ?ferry_keeper, which the witness search tries in full (section 5: an entity-valued unknown responsible, try its other candidates), so it does not hang on the witness, and no certificate exists
+tests: section 6.4: untenable is `checked` "when a contradiction that does not hang on the witness is found"; the requirement fails for each of the two candidates of ?ferry_keeper, which the witness search tries in full (section 5.6: an entity-valued unknown responsible, try its other candidates), so it does not hang on the witness, and no certificate exists
 tests: the lines responsible are both `not` lines; each line alone is `open`
 known-difference: a
 expect: accepted

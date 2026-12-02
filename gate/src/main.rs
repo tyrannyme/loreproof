@@ -1,4 +1,4 @@
-//! `loreproof`: the canon store and the command line that agents use (system spec 11).
+//! `loreproof`: the canon store and the command line that agents use (system spec 14).
 //! Exit statuses: 0 accepted or check passed; 1 rejected; 3 parked as pending; 2 usage or malformed input.
 #![forbid(unsafe_code)]
 
@@ -322,7 +322,7 @@ fn current_world(store: &Store) -> Result<(pipeline::World, Option<String>), Don
     Ok((w, Some("state.json was written by another gate version; this dry run used the state rebuilt from the log (submit rebuilds it on disk; so does loreproof replay WORLD --write)".to_string())))
 }
 
-/// Loads the artifact texts of the log when the contribution adds a telling rule that they may break (spec 14).
+/// Loads the artifact texts of the log when the contribution adds a telling rule that they may break (spec 11.1).
 fn with_texts(store: &Store, world: &mut pipeline::World, c: &contrib::Contribution) -> Result<(), Done> {
     let adds = c.sections.iter().any(|s| matches!(s, contrib::Section::Telling { .. }));
     if adds && world.canon.texts.is_empty() {
@@ -397,7 +397,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             if c.author != author {
                 return Err(fail(format!("the contribution's author field is '{}' but it is submitted as '{author}'", c.author), 2));
             }
-            // A submission holds the world's lock from reading the head to writing the result (spec 12).
+            // A submission holds the world's lock from reading the head to writing the result (spec 15).
             let lk = if cmd == "submit" { Some(lock(&store)?) } else { None };
             let (mut world, rebuilt) =
                 if cmd == "submit" { (world_of(&store)?, lk.as_ref().and_then(|l| l.rebuilt.clone())) } else { current_world(&store)? };
@@ -576,7 +576,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
             s += &format!("pending: {pending}\n");
             let mut sj = serde_json::to_value(&st).unwrap_or_default();
             if let Some(o) = sj.as_object_mut() {
-                // The stored witness is an audit record, not an answer about the world (spec 5, item 3).
+                // The stored witness is an audit record, not an answer about the world (spec 13.1).
                 o.remove("witness");
             }
             done(s, json!({"state": sj, "pending": pending}), 0)
@@ -874,7 +874,7 @@ fn run(raw: &[String]) -> Result<Done, Done> {
     }
 }
 
-/// The text of `accounts` (spec 16).
+/// The text of `accounts` (spec 6.4).
 fn accounts_text(acc: &hypo::Accounts) -> String {
     let mut s =
         format!("accounts in {} (each claim set supposed true: hypotheses, not canon; nothing here enters canon)\n", acc.continuity);
@@ -920,7 +920,7 @@ fn accounts_text(acc: &hypo::Accounts) -> String {
     s
 }
 
-/// `suppose S ... [--query BODY]` (spec 16): every line says that it holds under the hypothesis and names the claim
+/// `suppose S ... [--query BODY]` (spec 6.4): every line says that it holds under the hypothesis and names the claim
 /// sets supposed; no answer carries an assurance word.
 fn suppose(world: &pipeline::World, cont: &str, names: &[String], body: Option<&str>, prove: bool) -> Result<(String, Value), String> {
     let sp = hypo::Space::new(&world.canon, cont)?;

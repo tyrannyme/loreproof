@@ -1,10 +1,31 @@
 # Loreproof system specification
 
-Version 1, first milestone. The kernel (`docs/kernel-spec.md`) decides two things: whether a flat world view has violations under a witness, and whether a proof certificate is valid. This document specifies everything around it: the canon store, contributions, continuities, subjective claim sets, incomplete knowledge, authority, revisions, and the command line that agents use. The program is `loreproof`, in the crate `gate/`.
+Version 2.0. The kernel (`docs/kernel-spec.md`) decides two things: whether a flat world view has violations under a witness, and whether a proof certificate is valid. This document specifies everything around it: the canon store, contributions, continuities, incomplete knowledge, subjective claim sets, authority, expectations, proposals, revisions, telling rules, provenance, reporting, and the command line that agents use. The program is `loreproof`, in the crate `gate/`.
 
 Nothing in this layer may weaken what the kernel establishes. Every accept decision is backed by a kernel check that anyone can repeat with `loreproof replay`.
 
-## 1. Assurance vocabulary
+Version 2.0 states the rules of version 1 once each, grouped by subject. Section 16 maps each section of version 1 to where its content now is, and lists the places where version 1 said one thing twice in different terms.
+
+## 1. Concepts
+
+### 1.1 Terms
+
+Each term is specified in the section named.
+
+| Term | Meaning | Section |
+|---|---|---|
+| World | A directory holding canon: a log of accepted contributions, each an **entry**, and the contributions awaiting approval. | 2 |
+| Contribution | One text file of directives and kernel statements, written by an author against a head. | 3 |
+| Continuity | A branch of the world. A continuity is created from a parent and inherits its view; a merged continuity brings several back together. | 4 |
+| View | The flat set of kernel statements of one continuity at one state: what the kernel checks. | 4.1 |
+| Unknown | A value that exists and is not known, with a domain and at most one marking. | 5.2, 5.3 |
+| Choice | A value that is chosen, not unknown. Everything must hold for every reachable combination of choice values. | 5.5 |
+| Witness | Values for the unknowns of a view. The witness stored for a continuity is evidence that a completion of its unknowns exists; it is not canon and is never shown. | 5.6, 13.1 |
+| Claim set | What someone in the world believes, says or wrote. Its content is never part of a view. | 6 |
+| Class | A, B or C: whose approval a contribution needs, computed from its content. | 7 |
+| Expectation | Something a contribution's artifacts rely on being true. | 8 |
+
+### 1.2 Assurance vocabulary
 
 Every statement the system makes about a claim carries exactly one of these words, in every output format. They are never merged or paraphrased.
 
@@ -15,7 +36,11 @@ Every statement the system makes about a claim carries exactly one of these word
 | `attested` | A reviewing agent judged it. Not a formal result. | A recorded review. |
 | `unreviewed` | Nobody and nothing has examined it. | Default. |
 
+### 1.3 Consistency
+
 "Consistent" always means `checked`: at least one completion of the unknowns exists in which no world constraint is violated.
+
+A state is **consistent** when, for every continuity, a witness is stored under which the view has no world violations (4.1 defines world violations). No accepted state is ever inconsistent.
 
 ## 2. Canon store
 
@@ -31,11 +56,13 @@ A world is a directory:
 ```
 
 - The **head** is the number of the last log entry. Entry 1 is the genesis contribution, accepted with owner authority.
-- Each `verdict.json` records: entry number; the SHA-256 of the contribution bytes chained with the previous entry's hash; the kernel version; the SHA-256 of the canonical text of all rules and constraints in force; author; the authorities that approved it; the class (section 7) with reasons; per continuity, the witness used; the assurance word for each expectation and claim; and the contributions it made stale.
-- A contribution has a **status**: `active`, `stale` (section 8), `quarantined` (its facts are out of the active view, section 9), or `superseded`.
-- `loreproof replay` rebuilds the state from entry 1, re-running every kernel check with the recorded witnesses and verifying the hash chain. It must reach the same state. It is the audit path and trusts nothing in `state.json`. Each verdict records the version of the gate that produced it; replay re-establishes consistency and the chain for every entry whatever version accepted it, and separately lists entries that the current version's rules would have classed or decided differently, without changing them.
+- Each `verdict.json` records: entry number; the SHA-256 of the contribution bytes chained with the previous entry's hash; the kernel version; the SHA-256 of the canonical text of all rules and constraints in force; author; the authorities that approved it; the class (section 7) with reasons; per continuity, the witness used; the assurance word for each expectation and claim; and the contributions it made stale. Each verdict also records the version of the gate that produced it.
+- A contribution has a **status**: `active`; `stale` (section 8); `quarantined` (its facts are out of the active view, section 10); `superseded`; or `retired` (its continuity was retired, 4.3).
+- `loreproof replay` rebuilds the state from entry 1, re-running every kernel check with the recorded witnesses and verifying the hash chain. It must reach the same state. It is the audit path and trusts nothing in `state.json`. Replay re-establishes consistency and the chain for every entry whatever version of the gate accepted it, and separately lists entries that the current version's rules would have classed or decided differently, without changing them.
 
 ## 3. Contribution format
+
+### 3.1 The file
 
 One text file. Lines starting with `@` are directives handled by this layer; everything between directives is kernel-language text (or proof or witness text) passed to the kernel's parser unchanged. A `%!` comment immediately before a constraint is its human-readable message, with `{Var}` placeholders for the constraint's head variables.
 
@@ -68,61 +95,112 @@ qed.
 @artifact stories/salt-road.md stance narration
 ```
 
-Directives:
+### 3.2 Directives
 
 | Directive | Body | Meaning |
 |---|---|---|
 | `@contribution` | `key: value` lines: `title`, `author`, `base` (the head it was written against), `summary`, and optionally `date` (`YYYY-MM-DD`, when the content was decided, if not when it was submitted) | Required, first. |
 | `@in C` | Kernel statements | Added to continuity `C`. Sorts, predicates, rules and constraints are allowed only in `trunk` and apply to every continuity. Entities, unknowns, facts and closures may be added to any continuity. |
 | `@exclude` | Facts | Directly after an `@in C` for a non-trunk `C`: facts inherited from ancestors that `C`'s view leaves out. Each must exist in an ancestor's view. |
-| `@continuity C from P` | none | Creates continuity `C` whose view inherits `P`'s. |
-| `@continuity M from B merges E1, E2, ...` | none | Creates a merged continuity (section 17): `M` inherits `B`, which must be an ancestor of every `Ei`, and may carry facts from each `Ei`. |
-| `@carry E` | Facts | In a contribution to a merged continuity `M`: facts of `E`'s view, one of the continuities `M` merges, that also hold in `M`. |
 | `@retract C` | Kernel statements | Removes those statements (matched on canonical text) from `C`. Replacing something is a retraction plus an addition in the same contribution. |
 | `@supersedes N` | none | This contribution replaces contribution `N` entirely: all of `N`'s statements are retracted. |
+| `@continuity C from P` | none | Creates continuity `C` whose view inherits `P`'s. |
+| `@continuity M from B merges E1, E2, ...` | none | Creates a merged continuity (4.4): `M` inherits `B`, which must be an ancestor of every `Ei`, and may carry facts from each `Ei`. |
+| `@carry E` | Facts | In a contribution to a merged continuity `M`: facts of `E`'s view, one of the continuities `M` merges, that also hold in `M` (4.4). |
+| `@retire C` | none | Retires continuity `C` and its descendants (4.3). |
 | `@expect C` | Lines `atom.` or `not atom.`; terms are constants, unknowns, and `_` (in `not` lines only) | Things the contribution's artifacts rely on being true in `C` (section 8). |
-| `@claims S in C standing X` | Entity declarations and claim lines (section 6): `atom.`, `not atom.`, `atom or atom.`, `atom if atom, not atom.`, `same e1 = e2.`, `not same e1 = e2.`; atoms are ground and may mention unknowns and choices that `C`'s view declares, with offsets, but a claim set declares none of its own | A subjective claim set (section 6). `standing` is `accurate`, `mistaken` or `unsettled` and may be omitted (`unsettled`). |
-| `@witness C` | `?u = v.` lines | Proposed values for unknowns this contribution declares in `C`. Optional. |
+| `@claims S in C standing X` | Entity declarations and claim lines (6.2): `atom.`, `not atom.`, `atom or atom.`, `atom if atom, not atom.`, `same e1 = e2.`, `not same e1 = e2.`; atoms are ground and may mention unknowns and choices that `C`'s view declares, with offsets, but a claim set declares none of its own | A subjective claim set (section 6). `standing` is `accurate`, `mistaken` or `unsettled` and may be omitted (`unsettled`); see 6.3. |
+| `@witness C` | `?u = v.` lines | Proposed values for unknowns this contribution declares in `C`. Optional (5.6). |
 | `@proof C` | Proof certificates | Each is verified against `C`'s view. An invalid proof rejects the contribution. |
-| `@artifact PATH stance narration` or `@artifact PATH stance in-world S` | none | A file under the contribution's `artifacts/` directory. `narration` means the artifact speaks as fact, so what it asserts must appear in the `@in` and `@expect` sections. `in-world S` means it is a document inside the world whose content is claim set `S`. |
-| `@proposed C` | Kernel statements, as for `@in C` | A proposal (section 13): statements offered for `C` that are not canon. They are not part of any view. |
-| `@adopts N` | none | Moves every proposed statement of entry `N` into canon, as if this contribution's `@in` sections contained them. |
-| `@telling NAME` | `text:` one line; then zero or more `forbid: PHRASE` lines | A rule about how the world is told, not about the world (section 14). |
-| `@by NAME on DATE` | none; may be followed by free text on the same line | Inside an `@in`, `@proposed` or `@claims` section: the statements that follow, up to the next `@by` or the end of the section, were decided by `NAME` on `DATE` (`YYYY-MM-DD`) (section 15). |
-| `@retire C` | none | Retires continuity `C` and its descendants (section 4). |
+| `@artifact PATH stance narration` or `@artifact PATH stance in-world S` | none | A file under the contribution's `artifacts/` directory. `narration` means the artifact speaks as fact, so what it asserts must appear in the `@in` and `@expect` sections. `in-world S` means it is a document inside the world whose content is claim set `S` (6.1). |
+| `@proposed C` | Kernel statements, as for `@in C` | A proposal (section 9): statements offered for `C` that are not canon. They are not part of any view. |
 | `@proposed-retract C` | Kernel statements | Part of a proposal: statements of `C` that adopting the proposal would retract. Nothing is retracted until then. |
+| `@adopts N` | none | Moves every proposed statement of entry `N` into canon, as if this contribution's `@in` sections contained them (section 9). |
+| `@telling NAME` | `text:` one line; then zero or more `forbid: PHRASE` lines | A rule about how the world is told, not about the world (section 11). |
+| `@by NAME on DATE` | none; may be followed by free text on the same line | Inside an `@in`, `@proposed` or `@claims` section: the statements that follow, up to the next `@by` or the end of the section, were decided by `NAME` on `DATE` (`YYYY-MM-DD`) (section 12). |
 
-## 4. Views
+## 4. Continuities and views
 
-The view of continuity `C` at a state is: the system prelude; every sort, predicate, rule and constraint in force; and the entities, unknowns, facts and closures of `C` and of its ancestors, from contributions that are `active` or `stale`, minus retracted statements and minus the exclusions declared for `C` or for an ancestor of `C` below the continuity that holds the fact.
+### 4.1 Views
 
-The system prelude declares `sort claimset.`, `pred claimset(claimset).`, `pred claim_from(claimset, time).`, `pred claim_until(claimset, time).` (when a claim set began and ceased to be held, with a constraint that the first is not after the second), `sort continuity.` and `pred in_continuity(continuity).` For each claim set `S` in `C` the view contains `entity S : claimset.` and the fact `claimset(S).` Every continuity is an entity of sort `continuity`, and the view of `C` contains `in_continuity(X).` for `C` itself and for each of its ancestors (these facts belong to the system: a contribution that asserts or retracts one is rejected), so a rule can say that something holds only in one ending, or everywhere below a branch point.
+The view of continuity `C` at a state is: the system prelude (4.2); every sort, predicate, rule and constraint in force; and the entities, unknowns, facts and closures of `C` and of its ancestors, from contributions that are `active` or `stale`, minus retracted statements and minus the exclusions declared for `C` or for an ancestor of `C` below the continuity that holds the fact. A merged continuity's view is defined in 4.4.
 
-A retired continuity (`@retire C`) is no longer evaluated and accepts no contributions; neither do its descendants. Its entries stay in the log with the status `retired`. Retiring is how a world drops an ending without pretending it never existed. World rules use ordinary predicates over these entities to say who holds a claim set, since when, and where they got it, and may constrain them like anything else.
+Expectations (section 8) are compiled into the view as constraints named `expect_<entry>_<index>`: `a.` becomes `constraint expect_N_i() :- not a.` and `not a.` becomes `constraint expect_N_i() :- a.` Violations of constraints with such names are **expectation failures**; all other violations are **world violations**.
 
-Expectations are compiled into the view as constraints named `expect_<entry>_<index>`: `a.` becomes `constraint expect_N_i() :- not a.` and `not a.` becomes `constraint expect_N_i() :- a.` Violations of constraints with such names are **expectation failures**; all other violations are **world violations**.
+### 4.2 System prelude
 
-A state is **consistent** when, for every continuity, a witness is stored under which the view has no world violations. No accepted state is ever inconsistent.
+The system prelude declares `sort claimset.`, `pred claimset(claimset).`, `pred claim_from(claimset, time).`, `pred claim_until(claimset, time).` (when a claim set began and ceased to be held, with a constraint that the first is not after the second), `sort continuity.`, `pred in_continuity(continuity).` and `pred merges(continuity, continuity).`
+
+- For each claim set `S` in `C` the view contains `entity S : claimset.` and the fact `claimset(S).` (6.1).
+- Every continuity is an entity of sort `continuity`, and the view of `C` contains `in_continuity(X).` for `C` itself and for each of its ancestors, so a rule can say that something holds only in one ending, or everywhere below a branch point.
+- A merged continuity `M`'s view contains `merges(M, Ei).` for each strand `Ei` (4.4), so a rule can refer to them.
+- The `in_continuity` and `merges` facts belong to the system: a contribution that asserts or retracts one is rejected.
+
+### 4.3 Retired continuities
+
+A retired continuity (`@retire C`) is no longer evaluated and accepts no contributions; neither do its descendants. Its entries stay in the log with the status `retired`. Retiring is how a world drops an ending without pretending it never existed. What a retired strand of a merged continuity keeps is in 4.4.
+
+### 4.4 Merged continuities
+
+Continuities are branches that stay apart. Some worlds have branches that come back together: several mutually exclusive courses of events are all held to have happened, and one history continues after them. A merged continuity states that, in a form that keeps the consistency guarantee meaningful.
+
+- `@continuity M from B merges E1, E2, ...` creates `M`. `B`, the base, must be an ancestor of every `Ei` (or equal to it). `M`'s view is: everything `M` would inherit as a child of `B`; plus the facts carried from the merged continuities with `@carry Ei`, each of which must be in `Ei`'s view when carried; plus what is added to `M` itself. `M` is checked like any continuity: it must be consistent under a witness of its own.
+- What is not carried stays in its strand. The merged continuities remain as they were, each consistent on its own; `M` does not inherit their contradictions, and canon about what came after belongs in `M`, not in `B`, so that it does not have to hold in every strand.
+- A carried fact may mention only entities and unknowns that `M`'s view declares. An unknown must be declared in `M` exactly as in the strand, marking included, so that its protection (5.3) crosses with it; a carried fact whose unknown is missing, or declared differently, is rejected with the declaration to add. The same holds for names: a carried fact must denote in `M` what it denotes in its strand, so the `same` statements that bear on the entities it mentions must agree between the two views, or the carry is rejected.
+- A carried fact is the strand's fact, not a copy: if it leaves the strand's view (retracted, quarantined or excluded there), the entry that carried it is quarantined in `M`, as an entry is whose justification is gone.
+- Retiring a strand does not remove its facts: a retired strand is closed to contributions and is no longer checked, but it remains what happened, and what was carried from it stands.
+- Creating a merged continuity is the owner's decision, and carrying further facts into one needs a steward (7.2).
+- `loreproof strands M 'BODY'` answers a rule body in `M` and in each strand, side by side.
+- What this does not give: `M` cannot hold a fact and its denial. If the setting insists that both are true in the one history, the two stay in their strands and `M` records only what does not conflict.
 
 ## 5. Incomplete knowledge
 
-Four distinct things, never conflated:
+Four distinct things, never conflated: silence, closure, bounded unknowns, and why something is unknown (5.1 to 5.4). A choice (5.5) is not unknown at all.
+
+### 5.1 Silence and closure
 
 1. **Silence.** A fact that is not in canon is unknown, not false. Predicates are open. A violation that depends on the absence of something open (the kernel's `open_absences` is not empty) is reported as `missing`: something required has not been recorded. Any other violation is a `contradiction`.
 2. **Closure.** `closed p(alda, _).` states that the listed facts matching the pattern are all there are. Only then is absence itself knowledge, and only then can a proof rely on it.
-3. **Bounded unknowns.** `unknown ?t : time in [300, 320].` or `unknown ?k : person in {a, b, c}.` A value exists and is not known. Imprecise dates are bounded unknowns; relative order is stated with `before`. The stored witness is evidence that a completion exists; it is not canon, and it is not shown. No command prints the value the witness gives any unknown, and no output may let it be inferred: base facts are shown with their unknowns; `query`, `brief`, `explain`, `why-not` and `prove` read every entity they are given through the view's `same` statements, so a question asked under any of a thing's names has one answer. `query`, `brief`, `explain` and `why-not` show an answer only when it holds for every admissible completion of the unknowns and every choice, and otherwise say only how many were left out and which unknowns or choices they hang on. The number left out counts distinct answers (distinct bindings of the question's variables) that hold for some admissible completion and not for all; an answer that holds for none is not an answer and is not counted. All read commands agree: what one of them shows as holding, another does not leave out. Whether an answer holds for every completion is decided without enumerating values, so the size of a domain never matters: an answer is shown when its justification involves no unknown or choice, or when a certificate for it is found (the certificate search of this section, which uses declared domains and `before` facts). In particular an answer that follows from an unknown's bounds must be shown: if a death is bounded before an event, what follows from that order is not uncertain; reports about claim sets and expectations use the same wording for every candidate value of an unknown. (The witness is recorded in each `verdict.json` so that `replay` can repeat the check; that file is an audit record, not an answer about the world.)
-4. **Why something is unknown.** An unknown carries at most one marking, and the three mean different things:
-   - `undecided`: nobody has decided yet. It is an invitation: a steward may approve a contribution that settles it.
-   - `sealed`: left open on purpose, for now. Only the owner may settle it.
-   - `unknowable`: canon must never state it ("the tale never says who rang the last peal"). No contribution that settles it is accepted at any class, the owner's included. The only way out is to retract the marking first, which is a relaxation the owner must approve on its own, so it cannot happen by oversight.
-   An unmarked unknown is simply a value nobody recorded. A marking protects the unknown in every continuity whose view contains it, including branches created later or by the same contribution. "Settling" means, for all three, anything after which canon, in any such continuity, says or relies on what the value is: excluding from a branch a fact that mentions the unknown; retracting a fact that mentions the unknown, or its declaration; adding a fact that may match a fact mentioning it (section 7); an expectation whose truth differs between the unknown's feasible values, whoever declared the unknown; and narrowing an entity-valued unknown to a single feasible candidate. Narrowing that leaves two or more candidates is not settling: for a `sealed` unknown it needs a steward, and for an `unknowable` one it is rejected like settling, since each candidate ruled out is something canon was never to state. Changing only the marking (retracting the declaration and declaring the same unknown again with the same type and domain and a different marking, in a contribution that does nothing else to it) is not settling either; it is the relaxation that section 7 puts at class C.
-5. **Choices.** `choice ?c : time in [1, 8].` declares a value that is chosen, not unknown: a player's decision, the order in which two chapters are met. Every constraint and every expectation must hold for every reachable combination of choice values (kernel specification 3.5), under one witness. The gate never searches for a "good" value of a choice. Choice values are not secrets and are always shown.
-   - **Dependent choices.** `unreachable NAME(...) :- BODY.` rules out combinations that cannot occur (the hour of a visit that is never made). Because it removes combinations from checking, adding, changing or removing one is a relaxation and belongs to the owner (section 7). Every verdict on a world with such statements says how many combinations are reachable out of how many, and a contribution that leaves none reachable is rejected.
-   - **Reporting.** While the number of combinations is at most 4,096, the gate reports exactly: a violation is described as occurring under every reachable combination, or under the listed ones (the first few, and the count); a read command shows an answer when it holds under every reachable combination, leaves out and counts an answer that holds under some, and does not mention one that holds under none. Above that number it falls back to the kernel's `choice_dependent` flag and says that it did.
-   - **Proof.** A contradiction that arises for particular choice values is `proved` when a certificate is accepted for that combination (kernel specification 4.4), and the report names the combination: "proved under ?t_visit=6".
-6. **Sealed unknowns in detail.** `sealed` marks a deliberate mystery. See section 7 for who may touch it. For a sealed entity-valued unknown, the gate computes, before and after each contribution, which candidates are still feasible (a witness exists with that candidate). A contribution that eliminates a candidate is reported as narrowing the mystery and needs steward approval; one that eliminates every candidate is rejected.
 
-### Witness search
+### 5.2 Bounded unknowns
+
+`unknown ?t : time in [300, 320].` or `unknown ?k : person in {a, b, c}.` A value exists and is not known. Imprecise dates are bounded unknowns; relative order is stated with `before`. The stored witness is evidence that a completion exists; it is not canon, and it is not shown (13.1).
+
+### 5.3 Markings
+
+An unknown carries at most one marking, and the three mean different things:
+
+- `undecided`: nobody has decided yet. It is an invitation: a steward may approve a contribution that settles it.
+- `sealed`: left open on purpose, for now; it marks a deliberate mystery. Only the owner may settle it.
+- `unknowable`: canon must never state it ("the tale never says who rang the last peal"). No contribution that settles it is accepted at any class, the owner's included. The only way out is to retract the marking first, which is a relaxation the owner must approve on its own, so it cannot happen by oversight.
+
+An unmarked unknown is simply a value nobody recorded. A marking protects the unknown in every continuity whose view contains it, including branches created later or by the same contribution.
+
+### 5.4 Settling
+
+"Settling" a marked unknown means, for all three markings, anything after which canon, in any continuity whose view contains the unknown, says or relies on what the value is:
+
+1. excluding from a branch a fact that mentions the unknown;
+2. retracting a fact that mentions the unknown, or its declaration;
+3. adding a fact that may match (kernel specification 4.2, rule 2) a fact mentioning it: stating `culprit(ev_burning, corin_vell).` beside `culprit(ev_burning, ?burner).` answers the mystery, or pre-empts it, without touching the unknown;
+4. an expectation whose truth differs between the unknown's feasible values, whoever declared the unknown (section 8 says which expectations are rejected outright);
+5. narrowing an entity-valued unknown to a single feasible candidate.
+
+**Narrowing.** For a marked entity-valued unknown, the gate computes, before and after each contribution, which candidates are still feasible (a witness exists with that candidate). A contribution that eliminates a candidate is reported as narrowing the unknown. Narrowing that leaves two or more candidates is not settling: for a `sealed` unknown it needs a steward, and for an `unknowable` one it is rejected like settling, since each candidate ruled out is something canon was never to state. Narrowing to a single candidate is settling. A contribution that eliminates every candidate is rejected.
+
+**Changing the marking.** Changing only the marking (retracting the declaration and declaring the same unknown again with the same type and domain and a different marking, in a contribution that does nothing else to it) is not settling; it is the relaxation that 7.2 puts at class C.
+
+Who may settle each kind of unknown is in 7.2.
+
+### 5.5 Choices
+
+`choice ?c : time in [1, 8].` declares a value that is chosen, not unknown: a player's decision, the order in which two chapters are met. Every constraint and every expectation must hold for every reachable combination of choice values (kernel specification 3.5), under one witness. The gate never searches for a "good" value of a choice. Choice values are not secrets and are always shown.
+
+- **Dependent choices.** `unreachable NAME(...) :- BODY.` rules out combinations that cannot occur (the hour of a visit that is never made). Because it removes combinations from checking, adding, changing or removing one is a relaxation and belongs to the owner (7.2). Every verdict on a world with such statements says how many combinations are reachable out of how many, and a contribution that leaves none reachable is rejected.
+- **Proof under one combination.** A contradiction that arises for particular choice values is `proved` when a certificate is accepted for that combination (kernel specification 4.4), and the report names the combination: "proved under ?t_visit=6".
+- **Reporting.** How violations and read commands report over choices is in 13.4.
+
+### 5.6 Witness search
 
 Each continuity has its own stored witness, covering every unknown in its view, inherited ones included; the same unknown may have different values in different continuities. A contribution's `@witness C` section only needs to give values for unknowns the contribution itself declares, and may give none.
 
@@ -134,87 +212,162 @@ Finding a witness is untrusted work; the kernel check of the result is what coun
 4. A kernel check that ends in the error `resource` (the work budget) has no verdict; the contribution is rejected as too expensive to check, with the rule or constraint that was being evaluated if known.
 5. If the budget runs out, the result is `no witness found`, reported as `checked: unresolved`, never as a proved contradiction. A contradiction is `proved` only with a certificate.
 
-### Certificate search
+### 5.7 Certificate search
 
 Whether a result is reported `proved` or only `checked` depends on whether the gate finds a certificate, so the search has a stated minimum. For a violation, an entailed claim-set fact, or an expectation, the gate must find a certificate whenever the reported justification uses no absence that a proof cannot use (kernel specification 4.2) and every guard over unknowns in it follows from the unknowns' declared domains together with the `before` facts of the view; it passes those `before` facts in `using`. In particular a contradiction that holds for every admissible date, by bounds and order alone, is `proved`. Beyond that minimum the search is best effort, and a `checked` result never means that no certificate exists.
 
-## 6. Subjective claim sets
+## 6. Subjective content
+
+### 6.1 Claim sets
 
 A claim set holds what someone in the world believes, says or wrote: a belief, a rumour, a legend, an in-world document. The design goal is that subjective content can never be used to get around a constraint.
 
-- **Non-interference.** Claim-set content is stored beside the view and is never part of any continuity's view. No rule or constraint can read it. There is no lifting mechanism in this version. The only things about a claim set that enter the view are its entity and whatever ordinary facts the author asserts about it (holder, time, source), which are subject to every world constraint like any other fact.
+- **Non-interference.** Claim-set content is stored beside the view and is never part of any continuity's view. No rule or constraint can read it. There is no lifting mechanism in this version. The only things about a claim set that enter the view are its entity (4.2) and whatever ordinary facts the author asserts about it (holder, time, source), which are subject to every world constraint like any other fact. World rules use ordinary predicates over these entities to say who holds a claim set, since when, and where they got it, and may constrain them like anything else.
+- **When it was held.** When a claim set began and ceased to be held is stated with the ordinary facts `claim_from(S, T).` and `claim_until(S, T).` in the continuity; reports show them.
 - **Alleged entities.** Entities declared inside a claim set exist only there. A fact in a continuity that names one is a kernel `name` error.
-- **Derived predicates.** A plain claim line may name a derived predicate. It is `entailed` when the atom holds for every admissible completion, never `refuted`, and otherwise `open`.
-- **Computed status.** For each content fact `f`, against the continuity `C` it lives in, the gate computes and reports:
-  - `alleged`: `f` names an entity declared only inside the claim set. Canon has no such thing, so the fact can be neither entailed nor refuted.
-  - `entailed`: `f` is in `C`'s model and that does not hang on a witness value. `proved` when a certificate is found; otherwise `checked`, which requires a justification that is not `witness_dependent`.
-  - `refuted`: adding `f` to `C`'s view yields a world violation of kind `contradiction`. `proved` when a certificate for the violation is found; otherwise `checked`, which requires that the violation is not `witness_dependent`, or that it persists after a witness search.
-  - `open`: none of the above. A fact that holds, or conflicts, only because of the value the stored witness happens to give an unknown is `open`, and the report says which unknown it hangs on. In particular a rumour that names one candidate of a sealed unknown is `open` whatever the witness contains.
-  Status is always computed, never taken from the author, and recomputed whenever canon changes.
-- **Claim lines.** Besides a plain fact, a claim set may hold:
-  - `not atom.` A negative belief. It is `entailed` when the atom, taken as a claim line of its own, would be `refuted` (canon contradicts it), or when the atom's absence is certain (a closure covers it and no fact may match, or the atom is derived and nothing it depends on is open or unknown). It is `refuted` when the atom is `entailed`, otherwise `open`.
-  - `atom or atom.` (two or more). `entailed` when any disjunct is, `refuted` when all are, otherwise `open`.
-  - `atom if atom, not atom.` A conditional, read as material implication, not as a counterfactual: `entailed` when the conclusion is `entailed`, and `entailed (vacuously)`, reported with those words, when the conclusion is not but some condition is `refuted`; `refuted` when every condition is `entailed` and the conclusion is `refuted`; otherwise `open`. A belief such as "if she had to look, she would stop" is recorded this way; whether the world would in fact have gone so is not something this version can decide, and a condition canon refutes makes the line `entailed` only in that thin sense.
-  When a claim set began and ceased to be held is stated with the ordinary facts `claim_from(S, T).` and `claim_until(S, T).` in the continuity; reports show them.
-  With choices in the view, a line is `entailed` or `refuted` only when that holds for every choice assignment; a line that canon contradicts for some choices only is `open`, since for the others the belief may be true.
-- **Identity lines.** A claim set may hold `same e1 = e2.`: this source takes the two names for one being. On its own such a line has no status; it takes effect when the claim set is supposed true (section 16). `not same e1 = e2.` is the denial: it is `refuted` when canon states the identity, and otherwise takes effect only under supposition, where it makes any hypothesis that joins the two names untenable.
-- **Dated and relative claims.** A claim line may mention an unknown that canon declares, with an offset: a source that dates a battle to year 668 of an era whose start canon leaves unknown says `happened(battle, ?first_era + 668).`, and a source that says a period lasted 150 years says so with `before` lines over canon's unknowns. Such a line is `entailed` or `refuted` only when that holds for every admissible value of the unknowns (a certificate, or a justification that does not hang on them); a line that is true for some values and false for others is `open`, and the report names the unknowns. A claim line never constrains canon's unknowns.
-- **Declared standing.** `accurate` requires every claim line to be `entailed`; `mistaken` requires at least one to be `refuted`, or the claim set as a whole to be `untenable` with a certificate (section 16); `unsettled` requires nothing. Standing is enforced in the continuity the claim set was declared in. A mismatch there rejects the contribution, and a later change in canon that breaks a declared standing makes the contribution `stale`.
 - **Inheritance.** A descendant continuity inherits its ancestors' claim sets (the entity, the `claimset` fact and the content) unless it excludes the `claimset` fact. Status is computed separately in each continuity that has the claim set, and may differ: a testimony that is `entailed` in the trunk can be `open` or `refuted` in a branch where the event never happened.
-- **Artifacts.** An artifact with stance `in-world S` may assert only the content of `S`. Generated output (`query`, `brief`, `render`) never includes claim-set content unless asked for explicitly, and then always attributed to the claim set with its computed status.
+- **Artifacts and output.** An artifact with stance `in-world S` may assert only the content of `S`. Generated output (`query`, `brief`, `render`) never includes claim-set content unless asked for explicitly, and then always attributed to the claim set with its computed status.
+
+### 6.2 Claim lines and their status
+
+Status is always computed, never taken from the author, and recomputed whenever canon changes.
+
+**Plain facts.** For each content fact `f`, against the continuity `C` it lives in, the gate computes and reports:
+
+- `alleged`: `f` names an entity declared only inside the claim set. Canon has no such thing, so the fact can be neither entailed nor refuted.
+- `entailed`: `f` is in `C`'s model and that does not hang on a witness value. `proved` when a certificate is found; otherwise `checked`, which requires a justification that is not `witness_dependent`.
+- `refuted`: adding `f` to `C`'s view yields a world violation of kind `contradiction`. `proved` when a certificate for the violation is found; otherwise `checked`, which requires that the violation is not `witness_dependent`, or that it persists after a witness search.
+- `open`: none of the above. A fact that holds, or conflicts, only because of the value the stored witness happens to give an unknown is `open`, and the report says which unknown it hangs on. In particular a rumour that names one candidate of a sealed unknown is `open` whatever the witness contains.
+
+**Derived predicates.** A plain claim line may name a derived predicate. It is `entailed` when the atom holds for every admissible completion, never `refuted`, and otherwise `open`.
+
+**Other claim lines.** Besides a plain fact, a claim set may hold:
+
+- `not atom.` A negative belief. It is `entailed` when the atom, taken as a claim line of its own, would be `refuted` (canon contradicts it), or when the atom's absence is certain (a closure covers it and no fact may match, or the atom is derived and nothing it depends on is open or unknown). It is `refuted` when the atom is `entailed`, otherwise `open`.
+- `atom or atom.` (two or more). `entailed` when any disjunct is, `refuted` when all are, otherwise `open`.
+- `atom if atom, not atom.` A conditional, read as material implication, not as a counterfactual: `entailed` when the conclusion is `entailed`, and `entailed (vacuously)`, reported with those words, when the conclusion is not but some condition is `refuted`; `refuted` when every condition is `entailed` and the conclusion is `refuted`; otherwise `open`. A belief such as "if she had to look, she would stop" is recorded this way; whether the world would in fact have gone so is not something this version can decide, and a condition canon refutes makes the line `entailed` only in that thin sense.
+- `same e1 = e2.` An identity line: this source takes the two names for one being. On its own such a line has no status; it takes effect when the claim set is supposed true (6.4).
+- `not same e1 = e2.` The denial of an identity: it is `refuted` when canon states the identity, and otherwise takes effect only under supposition, where it makes any hypothesis that joins the two names untenable.
+
+**Dated and relative claims.** A claim line may mention an unknown that canon declares, with an offset: a source that dates a battle to year 668 of an era whose start canon leaves unknown says `happened(battle, ?first_era + 668).`, and a source that says a period lasted 150 years says so with `before` lines over canon's unknowns. Such a line is `entailed` or `refuted` only when that holds for every admissible value of the unknowns (a certificate, or a justification that does not hang on them); a line that is true for some values and false for others is `open`, and the report names the unknowns. A claim line never constrains canon's unknowns.
+
+**Under choices.** With choices in the view, a line is `entailed` or `refuted` only when that holds for every choice assignment; a line that canon contradicts for some choices only is `open`, since for the others the belief may be true.
+
+### 6.3 Standing
+
+`accurate` requires every claim line to be `entailed`; `mistaken` requires at least one to be `refuted`, or the claim set as a whole to be `untenable` with a certificate (6.4); `unsettled` requires nothing. Standing is enforced in the continuity the claim set was declared in. A mismatch there rejects the contribution, and a later change in canon that breaks a declared standing makes the contribution `stale`.
+
+### 6.4 Hypotheses: supposing an account true
+
+Judging a claim set line by line answers "does canon settle this sentence", and where canon deliberately settles little, every line comes out `open`. The useful questions about a world built from conflicting sources are different: could this account be true at all, and which accounts could be true together. They are answered by supposing.
+
+- **Hypothesis view.** The hypothesis view of claim sets `S1, ..., Sn` in continuity `C` is `C`'s view plus their content, read as if asserted: plain lines over base predicates are added as facts, with the alleged entities the claim sets declare; `same` lines are added as `same` statements; a `not atom` line, and a plain line over a derived predicate, are added as requirements (a constraint that the atom does not, or does, hold); `or` and `if` lines are handled by trying their cases, up to 64 combinations in all, beyond which the result is `not evaluated`. A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it.
+- **Tenable.** A hypothesis is `tenable` when its view has a witness under which no world violation of kind `contradiction` occurs, for every reachable choice combination. Violations of kind `missing` do not make it untenable; they are listed as what the account leaves unsupported.
+- **Untenable.** It is `untenable` otherwise: `proved` when a certificate of a contradiction is accepted by the kernel against the hypothesis view; `checked` when a contradiction is found that does not hang on the witness, or when every case has been tried and each ends in a contradiction (every combination of candidates of the entity-valued unknowns the contradictions hang on, while those combinations number at most 4,096); and `unresolved` only when the witness search ran out without covering the cases. An untenable hypothesis is reported with the lines responsible: every claim line that appears in the justification of a contradiction, across all the cases tried and all the cases of `or` and `if` lines, grouped by claim set.
+- **Accounts.** `loreproof accounts` reports, for a continuity: each claim set alone, tenable or not (an account that no single line condemns can still be untenable as a whole); every pair of claim sets that cannot be true together, with the lines that clash; and the **families**, the maximal sets of claim sets that are tenable together.
+- **Families per dispute.** Sources that disagree usually disagree about separate matters, so families are reported per **dispute**: claim sets are grouped by the clashes that connect them, each group's families are listed on their own, and claim sets that clash with nothing are listed once as compatible with every family. (Listing families across unrelated disputes would multiply them: six readings of one matter and two each of two others are twenty-four combinations and three disputes.) The grouping must not depend on how the report is requested, and the report says that it does depend on how sources were divided into claim sets. Families are computed exactly while a dispute has at most 16 claim sets, and the report says so; a larger dispute gets singles and pairs only.
+- **Supposing.** `loreproof suppose S ... --query 'BODY'` answers a rule body in the hypothesis view. Every line of its output is marked as holding under the hypothesis, names the claim sets supposed, and is never given an assurance word that could be mistaken for a statement about canon.
+- **What it gives.** It shows which accounts are compatible with canon and with each other, and so which questions the sources really disagree on. It does not choose between tenable accounts.
 
 ## 7. Authority
 
+### 7.1 Identities
+
 The submitter's identity is supplied by the caller (`--as agent:NAME`, `--as steward:NAME`, `--as reviewer:NAME`, `--as owner`). Authenticating that identity is the job of whatever gateway runs the command; this version records it and enforces the rules below. Two identities are the same party when their `NAME` parts are equal, whatever the role prefix: `steward:juno` may not approve a contribution by `agent:juno`.
+
+### 7.2 Classes
 
 The gate computes each contribution's **class** from its content. The author cannot declare it. The class is the highest that any statement requires.
 
-**Class A, accepted automatically when valid:**
-- entity declarations; facts of existing predicates that are not `guarded`, match no closure and do not fall under class B or C below; `before` facts;
-- unmarked unknown declarations and facts that use them; choice declarations and facts that use them;
-- proposals (`@proposed`): they do not change canon;
-- claim sets; expectations; proofs; artifacts.
+- **Class A** is accepted automatically when valid.
+- **Class B** needs approval by a steward who is not the author.
+- **Class C** needs approval by the owner.
+- Some content is rejected at every class, the owner's included.
 
-**Class B, needs approval by a steward who is not the author:**
-- new sorts and predicates, together with rules whose head predicate is new in the same contribution and constraints that are *anchored* on the new vocabulary. A constraint is anchored when it has a positive body atom that depends on a base predicate new in the same contribution and shares a variable with the rest of the body. An atom of a new derived predicate depends on a new base predicate only if every rule for it has a positive body atom that does. So a constraint can fire only where a fact of the new vocabulary says so; a zero-argument switch, or a new derived predicate that merely renames existing ones, does not anchor anything and makes the constraint class C;
-- closures; facts of `guarded` predicates; facts matching an existing closure;
-- facts of a *free exemption* predicate, whether or not it is marked `guarded`. A base predicate is a free exemption when some constraint depends on it negatively (directly, or through derived predicates, counting the parity of negations) and no constraint depends on it positively. Asserting such a fact can only switch constraints off and brings no obligation of its own: `unbound(bell_cardo).` exempts a bell from the ringing rule and nothing checks it. Predicates like `attended` or `left`, which other constraints also check, are not free exemptions;
-- `undecided`, `sealed` and `unknowable` unknown declarations; any fact or `before` fact that mentions a sealed or unknowable unknown; any contribution that narrows a sealed unknown and leaves two or more feasible candidates (narrowing it to one is settling, class C; narrowing an `unknowable` unknown at all is rejected, section 5); narrowing an `undecided` unknown to a single candidate, which settles it;
-- settling an `undecided` unknown (section 5);
-- adopting a proposal (`@adopts`), at least; the class is otherwise that of the adopted statements;
-- a `same` statement between entities (it changes what every existing fact about either name means); carrying facts into a merged continuity (`@carry`);
-- turning an unknown into a choice or a choice into an unknown;
-- new continuities and exclusions;
-- retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it.
+| Area | Content | Class |
+|---|---|---|
+| Entities and facts | Entity declarations | A |
+| | Facts of existing predicates that are not `guarded`, match no closure and do not fall under class B or C in this table | A |
+| | `before` facts | A |
+| | Facts of `guarded` predicates | B |
+| | Facts matching an existing closure | B |
+| | Facts of a free exemption predicate (7.4), whether or not it is marked `guarded` | B |
+| | A `same` statement between entities (it changes what every existing fact about either name means) | B |
+| Vocabulary, rules and constraints | New sorts and predicates, together with rules whose head predicate is new in the same contribution and constraints that are anchored on the new vocabulary (7.3) | B |
+| | Closures | B |
+| | A constraint that is not anchored on new vocabulary (7.3) | C |
+| | A rule whose head predicate already exists (a foundational rule: it changes what existing vocabulary means or allows) | C |
+| | Retraction or replacement of any rule, constraint, closure, sort or predicate (a relaxation) | C |
+| | Retraction or replacement of a `guarded` marking (a relaxation) | C |
+| | Any change to the system prelude | C |
+| Unknowns and choices | Unmarked unknown declarations and facts that use them | A |
+| | Choice declarations and facts that use them | A |
+| | `undecided`, `sealed` and `unknowable` unknown declarations | B |
+| | Any fact or `before` fact that mentions a sealed or unknowable unknown | B |
+| | Turning an unknown into a choice or a choice into an unknown | B |
+| | Settling an `undecided` unknown (5.4), including narrowing it to a single candidate | B |
+| | Narrowing a sealed unknown that leaves two or more feasible candidates (5.4) | B |
+| | Settling a sealed unknown in any of the ways in 5.4, among them: retracting a fact that mentions it, or its declaration; adding a fact that may match (kernel specification 4.2, rule 2) an existing fact that mentions it; narrowing it to one candidate | C |
+| | Retraction or replacement of a `sealed` marking (a relaxation) | C |
+| | Retracting an `unknowable` marking (5.3) | C |
+| | Adding, changing or removing an `unreachable` statement (5.5) | C |
+| | Settling an `unknowable` unknown, or narrowing it at all (5.4) | rejected |
+| | Eliminating every feasible candidate of a marked unknown (5.4) | rejected |
+| Continuities | New continuities and exclusions | B |
+| | Carrying facts into a merged continuity (`@carry`) | B |
+| | Retiring a continuity | C |
+| | Creating a merged continuity (4.4): it declares that incompatible branches are jointly the past | C |
+| | Asserting or retracting an `in_continuity` or `merges` fact (4.2) | rejected |
+| Revisions | Retraction or supersession of facts, entities and unknowns (revisions), except an author superseding their own contribution when nothing else depends on it | B |
+| | A constraint that accepted content violates (7.5) | rejected at B; a revision at C |
+| Subjective content and reliance | Claim sets; expectations; proofs; artifacts | A |
+| Proposals | Proposals (`@proposed`): they do not change canon | A |
+| | Adopting a proposal (`@adopts`): at least B; the class is otherwise that of the adopted statements (section 9) | B at least |
+| Telling | Adding, changing or removing a telling rule (section 11) | C |
 
-**Class C, needs approval by the owner:**
-- a constraint that is not anchored on new vocabulary, or a rule whose head predicate already exists (a foundational rule: it changes what existing vocabulary means or allows);
-- retraction or replacement of any rule, constraint, closure, sort or predicate, or of a `guarded` or `sealed` marking (a relaxation);
-- resolving a sealed unknown: retracting a fact that mentions it, or its declaration; or adding a fact that may match (kernel specification 4.2, rule 2) an existing fact that mentions a sealed unknown, since stating `culprit(ev_burning, corin_vell).` beside `culprit(ev_burning, ?burner).` answers the mystery, or pre-empts it, without touching the unknown;
-- any change to the system prelude;
-- retiring a continuity; creating a merged continuity;
-- adding, changing or removing a telling rule (section 14);
-- retracting an `unknowable` marking;
-- adding, changing or removing an `unreachable` statement.
+### 7.3 Anchored constraints
 
-Settling an `unknowable` unknown is rejected at every class.
+A constraint is **anchored** on new vocabulary when it has a positive body atom that depends on a base predicate new in the same contribution and shares a variable with the rest of the body. An atom of a new derived predicate depends on a new base predicate only if every rule for it has a positive body atom that does. So a constraint can fire only where a fact of the new vocabulary says so; a zero-argument switch, or a new derived predicate that merely renames existing ones, does not anchor anything and makes the constraint class C.
 
-A contribution that adds a constraint which accepted content violates is rejected at class B. At class C, with the owner's approval, it is treated as a revision (section 9): the new rule wins and the entries that violate it are quarantined.
+### 7.4 Free exemptions
 
-A valid contribution of class B or C is stored under `pending/` and takes effect only when approved, at which point it is verified again against the current head. The owner's own submission is its own approval at every class and is applied at once, with one exception: a revision by the owner that would quarantine other entries is parked like anyone's, so that the list of what it removes is seen before it is confirmed. Reviewers get a **review packet** (`loreproof review-packet ID`): the statements by class with the reason for each, new predicates alongside existing predicates of the same signature or similar name (a new predicate that duplicates a constrained one is the simplest way around a constraint, and no formal check detects a synonym), new constraints with the existing predicates they reach and the number of current facts they touch (an anchored constraint still lets facts of the new predicate forbid things in the old vocabulary, which is usually the point and sometimes an abuse; the reviewer decides, and can require the new predicate to be `guarded`), and closures with what they would freeze. A steward's approval is an `attested` judgement and is recorded as such. A steward or the owner may reject a pending contribution of any class. A steward's approval of a class C contribution is recorded but does not release it, and the reply says that the owner's approval is still required.
+A base predicate is a **free exemption** when some constraint depends on it negatively (directly, or through derived predicates, counting the parity of negations) and no constraint depends on it positively. Asserting such a fact can only switch constraints off and brings no obligation of its own: `unbound(bell_cardo).` exempts a bell from the ringing rule and nothing checks it. Predicates like `attended` or `left`, which other constraints also check, are not free exemptions.
 
-## 8. Expectations and affected content
+### 7.5 A new constraint that accepted content violates
 
-An expectation is something an artifact relies on. Expectations are how the system knows what depends on what.
+A contribution that adds a constraint which accepted content violates is rejected at class B. At class C, with the owner's approval, it is treated as a revision (section 10): the new rule wins and the entries that violate it are quarantined.
+
+### 7.6 Pending contributions and review
+
+- A valid contribution of class B or C is stored under `pending/` and takes effect only when approved, at which point it is verified again against the current head.
+- The owner's own submission is its own approval at every class and is applied at once, with one exception: a revision by the owner that would quarantine other entries is parked like anyone's, so that the list of what it removes is seen before it is confirmed.
+- Reviewers get a **review packet** (`loreproof review-packet ID`): the statements by class with the reason for each; new predicates alongside existing predicates of the same signature or similar name (a new predicate that duplicates a constrained one is the simplest way around a constraint, and no formal check detects a synonym); new constraints with the existing predicates they reach and the number of current facts they touch (an anchored constraint still lets facts of the new predicate forbid things in the old vocabulary, which is usually the point and sometimes an abuse; the reviewer decides, and can require the new predicate to be `guarded`); and closures with what they would freeze.
+- A steward's approval is an `attested` judgement and is recorded as such. A steward's approval of a class C contribution is recorded but does not release it, and the reply says that the owner's approval is still required.
+- A steward or the owner may reject a pending contribution of any class.
+
+## 8. Expectations
+
+An expectation is something an artifact relies on. Expectations are how the system knows what depends on what. They are compiled into the view as constraints (4.1).
 
 - At submission, every expectation of the contribution must hold, or the contribution is rejected.
-- An expectation must not hang on the value of a `sealed` or `unknowable` unknown at all, even one the contribution declares itself (that would be settling it, section 5), nor on the value of any other unknown that the contribution does not itself declare. If it holds, or fails, only because of what the stored witness happens to give someone else's unknown, the contribution is rejected with the unknowns named: canon leaves that open, so an artifact cannot rely on it. (Otherwise `@expect culprit(ev_burning, corin_vell).` would be recorded as holding whenever the witness happened to say so.) An expectation that hangs only on the contribution's own unknowns is allowed and constrains them: the witness search must find values that satisfy it.
-- The kernel's `witness_dependent` flag is deliberately coarse and would condemn most expectations about states that persist, so this rule is decided by demonstration, not by the flag. The gate rejects an expectation only when it has found a second witness, valid and free of world violations, under which the expectation's truth differs. For every sealed entity-valued unknown the test is exhaustive: the expectation is evaluated under a witness for each feasible candidate. For other unknowns that the coarse flag names, the gate tries the ends of each one's feasible range and each other candidate, within the search budget. An expectation that survives is `checked`; the report says which unknowns were tried, and does not claim independence.
+- An expectation must not hang on the value of a `sealed` or `unknowable` unknown at all, even one the contribution declares itself (that would be settling it, 5.4), nor on the value of any other unknown that the contribution does not itself declare. If it holds, or fails, only because of what the stored witness happens to give someone else's unknown, the contribution is rejected with the unknowns named: canon leaves that open, so an artifact cannot rely on it. (Otherwise `@expect culprit(ev_burning, corin_vell).` would be recorded as holding whenever the witness happened to say so.) An expectation that hangs only on the contribution's own unknowns is allowed and constrains them: the witness search must find values that satisfy it.
+- The kernel's `witness_dependent` flag is deliberately coarse and would condemn most expectations about states that persist, so the rule above is decided by demonstration, not by the flag. The gate rejects an expectation only when it has found a second witness, valid and free of world violations, under which the expectation's truth differs. For every sealed entity-valued unknown the test is exhaustive: the expectation is evaluated under a witness for each feasible candidate. For other unknowns that the coarse flag names, the gate tries the ends of each one's feasible range and each other candidate, within the search budget. An expectation that survives is `checked`; the report says which unknowns were tried, and does not claim independence.
 - An expectation with a valid proof is `proved`: no addition can break it. Otherwise it is `checked`.
 - Expectations are **soft** toward others: a later valid contribution is not rejected for breaking someone else's `checked` expectation. Instead the owner of the broken expectation becomes `stale`, and the verdict of the breaking contribution lists it. (Nobody closes the world implicitly. To forbid additions, use a closure, which needs a steward.)
 - After every accepted contribution the gate re-evaluates all continuities, all expectations, all stored proofs and all claim-set standings, and updates statuses. A `stale` contribution whose expectations all hold again returns to `active`.
 
-## 9. Revisions
+## 9. Proposals
+
+A bible grows by suggestions that are accepted, changed or discarded. A proposal is a set of statements that is on record and not canon.
+
+- `@proposed C` statements are stored beside the view, like claim-set content, and never enter it. No rule, constraint or expectation can read them. A proposal may also propose removals with `@proposed-retract C`; its status is computed for the additions and removals together, and adopting it is then a revision (section 10).
+- For each proposal the gate computes, and recomputes whenever canon changes, whether adopting it now would be accepted: `adoptable`, or `conflicts` with the violations it would cause, shown as for a rejected contribution. `loreproof proposals` lists them. A proposal that conflicts is still accepted as a proposal; that it conflicts is the information.
+- A proposal is adopted by a contribution with `@adopts N`, which goes through the gate like any other with the adopted statements counted as its own, and needs at least a steward (7.2). Adopted statements keep the provenance of the proposal (who proposed, when) and gain that of the adoption.
+- A contribution may also `@supersedes N` a proposal to withdraw it.
+
+## 10. Revisions and repair
+
+### 10.1 Revisions
 
 An approved revision (a contribution with `@retract` or `@supersedes`, or an owner-approved contribution that adds rules or constraints) may contradict content accepted earlier. The revision wins; what depended on the old state is invalidated, never left silently inconsistent.
 
@@ -223,15 +376,77 @@ An approved revision (a contribution with `@retract` or `@supersedes`, or an own
 3. Otherwise repeat until no world violation remains: among the contributions other than the revision that own a source fact in some remaining violation's justification, quarantine the most recently accepted one. Quarantining removes its statements from the view, which may break other contributions' justifications or expectations; the loop continues.
 4. Accept the revision. Its verdict lists every contribution it quarantined or made stale, each with the violation or failed expectation and its justification.
 
-### Repair
+### 10.2 Repair
 
 `loreproof repair-plan N` gives, for a stale or quarantined contribution: each failed expectation or violation, its justification split into "yours" and "canon" facts with the owning entries, the open absences that would resolve a `missing` violation, and for a failed numeric guard with one operand from the contribution's own fact, the bound that value would need to satisfy. Mechanical repair that changes nothing an artifact asserts is done automatically: a new witness, or a new proof for an expectation that still holds. Anything that changes asserted content is done by an agent, who submits a contribution with `@supersedes N`; that goes through the gate like any other.
 
-## 10. Diagnostics
+## 11. Telling rules and attestation
 
-A rejection must let the author fix the contribution without guessing. Every world violation and every failed expectation is reported, never only the first kind found. For each violation: the constraint's name and message; the kind (`contradiction` or `missing`); whether it is `proved` or `checked`; whether it is `witness_dependent`; the justification tree; the source facts split into those from this contribution and those from canon with the entry that added each; the open absences; and, where computable, the bound a numeric value of the contribution would need. For a failed proof, the kernel's step and reason. For a class above A, the statements responsible. Output is human-readable by default and the same content as JSON with `--json`.
+### 11.1 Telling rules
 
-## 11. Commands
+Some rules are about the telling, not the world: nobody in any text says a certain name; no narrator judges the ending. No formal check can read prose, so these are handled in two layers, labelled differently: a mechanical layer (`checked`) here, and a judgement layer (`attested`) in 11.2.
+
+- A telling rule has a name, one line of text, and optionally phrases that no artifact may contain. Telling rules are global, like rules, and belong to the owner (class C, 7.2).
+- **Mechanical layer (`checked`).** At submission the gate searches every artifact of the contribution for each forbidden phrase, case-insensitively and on word boundaries. A match rejects the contribution, quoting the line. This establishes only that the text does not contain the phrase.
+- A new telling rule that existing artifacts break is accepted with the owner's approval and makes those entries `stale`; their facts stay in canon, since nothing is wrong with the world they describe.
+
+### 11.2 Attestation
+
+`attest` records a blind review of one artifact.
+
+- **Facts.** `--claims FILE` holds the facts a reviewer extracted from the artifact without seeing the contribution's own sections. The gate compares them mechanically with what the contribution declared: each extracted fact is `covered` (asserted by the contribution, or in the model), `uncovered` (the artifact says something the contribution did not declare), or `conflicting` (adding it would be a contradiction). The result is stored with the assurance word `attested` and the reviewer's name. The extraction is a judgement; only the comparison is mechanical, and the output says so.
+- **Telling rules (judgement layer, `attested`).** `attest --telling FILE` records a reviewer's verdict on each telling rule for one artifact: `upheld`, `broken` (with the sentence quoted) or `not applicable`. The file has one line per rule in force, `NAME: upheld`, `NAME: broken "QUOTATION"` or `NAME: not applicable`; every rule in force must be judged, and a quotation must occur in the artifact. A `broken` verdict makes the entry `stale`, with the rule and the quotation as the reason. A `broken` verdict stands until the entry is superseded or a steward or the owner records an overruling verdict; another reviewer's `upheld` does not clear it.
+- A reviewer may not attest an artifact of an entry they wrote (identities are compared by name, as in 7.1).
+
+## 12. Provenance
+
+Every statement in canon answers "who decided this, and when".
+
+- By default a statement is attributed to its contribution's author and to the contribution's `date`, or to the time of submission when no date is given.
+- `@by NAME on DATE` attributes the statements that follow it to a named decision. An author may attribute statements only to themselves; the owner may attribute to anyone, which is how an existing bible is imported with its history. Like every identity in this version, an attribution is asserted, not authenticated, and is displayed as "attributed to".
+- `explain`, `brief` and diagnostics show the attribution beside the entry and line. `loreproof history` shows, for a statement or everything about an entity: who decided it and when, and each later retraction or supersession with who decided that and when. Nothing is deleted from the log, so the history of a decision that was later changed stays answerable.
+
+## 13. Reporting and diagnostics
+
+### 13.1 What is never revealed
+
+- No command prints the value the witness gives any unknown, and no output may let it be inferred.
+- Base facts are shown with their unknowns.
+- Reports about claim sets and expectations use the same wording for every candidate value of an unknown.
+- Read commands show only what holds for every completion (13.3).
+- Nothing in a hypothesis report reveals a witness value: a hypothesis is tenable or not, and the report is the same whichever witness is stored (6.4).
+- The witness is recorded in each `verdict.json` so that `replay` can repeat the check; that file is an audit record, not an answer about the world.
+
+Choice values, by contrast, are shown (5.5).
+
+### 13.2 Names
+
+- `query`, `brief`, `explain`, `why-not` and `prove` read every entity they are given through the view's `same` statements, so a question asked under any of a thing's names has one answer.
+- The kernel reads every name of one thing as the bytewise smallest of them. The gate shows an entity under the name it was first declared with, followed by its other names; which name leads is presentation only.
+
+### 13.3 Read commands
+
+- `query`, `brief`, `explain` and `why-not` show an answer only when it holds for every admissible completion of the unknowns and every reachable combination of choices (13.4), and otherwise say only how many were left out and which unknowns or choices they hang on.
+- The number left out counts distinct answers (distinct bindings of the question's variables) that hold for some admissible completion and not for all; an answer that holds for none is not an answer and is not counted.
+- All read commands agree: what one of them shows as holding, another does not leave out.
+- Whether an answer holds for every completion is decided without enumerating values, so the size of a domain never matters: an answer is shown when its justification involves no unknown or choice, or when a certificate for it is found (the certificate search of 5.7, which uses declared domains and `before` facts).
+- In particular an answer that follows from an unknown's bounds must be shown: if a death is bounded before an event, what follows from that order is not uncertain.
+
+### 13.4 Reporting over choices
+
+While the number of combinations is at most 4,096, the gate reports exactly: a violation is described as occurring under every reachable combination, or under the listed ones (the first few, and the count); a read command shows an answer when it holds under every reachable combination, leaves out and counts an answer that holds under some, and does not mention one that holds under none. Above that number it falls back to the kernel's `choice_dependent` flag and says that it did. A contradiction proved for one combination is reported as in 5.5.
+
+### 13.5 Diagnostics
+
+A rejection must let the author fix the contribution without guessing. Every world violation and every failed expectation is reported, never only the first kind found.
+
+- For each violation: the constraint's name and message; the kind (`contradiction` or `missing`); whether it is `proved` or `checked`; whether it is `witness_dependent`; the justification tree; the source facts split into those from this contribution and those from canon with the entry that added each; the open absences; and, where computable, the bound a numeric value of the contribution would need.
+- For a failed proof, the kernel's step and reason.
+- For a class above A, the statements responsible.
+
+Output is human-readable by default and the same content as JSON with `--json`.
+
+## 14. Commands
 
 ```
 loreproof init WORLD GENESIS.lore            create a world from a genesis contribution (owner authority)
@@ -250,9 +465,9 @@ loreproof repair-plan WORLD N
 loreproof vocab WORLD [NAME]                 sorts, predicates with column types and markings, and the rules and constraints that mention NAME
 loreproof unknowns WORLD [--in C]            every unknown and choice with its domain and marking, and the facts and `before` facts that mention it (never a witness value)
 loreproof proposals WORLD                    every open proposal with its computed status
-loreproof accounts WORLD [--in C]            each claim set supposed true: tenable or not, and which can be true together (section 16)
-loreproof suppose WORLD S [S ...] [--in C] [--query 'BODY']   what follows if those claim sets were true (section 16)
-loreproof strands WORLD M 'BODY'             a rule body answered in a merged continuity and in each continuity it merges (section 17)
+loreproof accounts WORLD [--in C]            each claim set supposed true: tenable or not, and which can be true together (6.4)
+loreproof suppose WORLD S [S ...] [--in C] [--query 'BODY']   what follows if those claim sets were true (6.4)
+loreproof strands WORLD M 'BODY'             a rule body answered in a merged continuity and in each continuity it merges (4.4)
 loreproof telling WORLD                      the telling rules in force
 loreproof history WORLD 'ATOM' | ENTITY      who decided each matching statement and when, and what later retracted or superseded it
 loreproof diff WORLD C                       what continuity C excludes from and adds to its parent
@@ -261,71 +476,64 @@ loreproof attest WORLD N --artifact PATH --claims FILE [--telling FILE] --as rev
 loreproof replay WORLD                       rebuild and re-verify from the log
 ```
 
+`attest` is specified in 11.2.
+
 `coverage` reports, mechanically, where the rules leave canon unprotected. The kernel guarantees only that no stated constraint is violated, so everything no constraint reaches is accepted without question. For each base predicate and each of its columns it lists the constraints that can fire on a fact of that predicate (directly or through derived predicates), and it lists separately: predicates no constraint reaches at all; free exemption predicates; predicates with a time column and an entity column where no constraint relates that time to anything else known about that entity; predicates for which no constraint forbids two facts that differ in only one column (a missing uniqueness rule is the commonest gap); and unknowns that no constraint mentions. It is a list of questions for whoever owns the rules, not a verdict.
 
-`attest` records a blind review of one artifact. `FILE` holds the facts a reviewer extracted from the artifact without seeing the contribution's own sections. The gate compares them mechanically with what the contribution declared: each extracted fact is `covered` (asserted by the contribution, or in the model), `uncovered` (the artifact says something the contribution did not declare), or `conflicting` (adding it would be a contradiction). The result is stored with the assurance word `attested` and the reviewer's name. The extraction is a judgement; only the comparison is mechanical, and the output says so.
+## 15. Deliberate limits of this version
 
-## 12. Deliberate limits of this version
-
-- Identities are asserted by the caller, not authenticated.
-- The kernel reads every name of one thing as the bytewise smallest of them. The gate shows an entity under the name it was first declared with, followed by its other names; which name leads is presentation only.
+- Identities are asserted by the caller, not authenticated (7.1).
 - The guarantee is relative to the rules. A contribution that violates no stated constraint is accepted however implausible it is, including a second entity that duplicates an existing one under a new name. `coverage` shows where the rules are silent; it cannot show that they are adequate.
 - One writer: submissions are verified and applied one at a time against the current head. Two contributions written against the same base are each verified against the head at the moment they are applied, so the second sees the first.
 - Every check re-evaluates every continuity in full. There is no incremental evaluation.
-- Narrowing is detected only for sealed entity-valued unknowns, not for sealed numeric ones.
+- Narrowing is detected only for entity-valued unknowns, not for numeric ones.
 - A violation that relies on the absence of a derived fact is always classed `missing`, even when every base predicate beneath that derived fact is closed. So a claim can be `refuted` only through rules that use no negation over derived predicates.
 - Rules cannot invent values, so a state that persists over time is evaluated only at instants that some fact mentions. Worlds that need "what held at time T" for arbitrary T state the instants of interest as facts.
-- No lifting from claim sets into canon, no nested claim sets, no inference inside a claim set. A conditional claim is material implication, not a counterfactual.
+- No lifting from claim sets into canon, no nested claim sets, no inference inside a claim set. A conditional claim is material implication, not a counterfactual (6.2).
 - Choices are checked by enumeration and one witness must serve every choice, so choice domains must be small and a world in which what is unknown depends on what is chosen needs separate continuities.
-- A telling rule is checked mechanically only for its forbidden phrases. Whether an artifact honours its meaning is a reviewer's judgement.
+- A telling rule is checked mechanically only for its forbidden phrases. Whether an artifact honours its meaning is a reviewer's judgement (11.2).
 - The system can say which accounts cannot be true together; it cannot say which one is. A world in which a statement and its denial are both true is not something a consistency checker can hold in one view: it can only keep them in separate views (continuities, strands of a merged continuity, hypotheses).
-- Witness search is bounded; `no witness found` is not a proof of inconsistency.
+- Witness search is bounded; `no witness found` is not a proof of inconsistency (5.6).
 
-## 13. Proposals
+## 16. Changes from version 1
 
-A bible grows by suggestions that are accepted, changed or discarded. A proposal is a set of statements that is on record and not canon.
+Version 2.0 reorganises version 1 and states each rule once. Where version 1 stated a rule in two places in different terms, the later-written statement is kept.
 
-- `@proposed C` statements are stored beside the view, like claim-set content, and never enter it. No rule, constraint or expectation can read them. A proposal may also propose removals with `@proposed-retract C`; its status is computed for the additions and removals together, and adopting it is then a revision (section 9).
-- For each proposal the gate computes, and recomputes whenever canon changes, whether adopting it now would be accepted: `adoptable`, or `conflicts` with the violations it would cause, shown as for a rejected contribution. `loreproof proposals` lists them. A proposal that conflicts is still accepted as a proposal; that it conflicts is the information.
-- A proposal is adopted by a contribution with `@adopts N`, which goes through the gate like any other with the adopted statements counted as its own, and needs at least a steward. Adopted statements keep the provenance of the proposal (who proposed, when) and gain that of the adoption. A contribution may also `@supersedes N` a proposal to withdraw it.
+### 16.1 Where each section of version 1 is now
 
-## 14. Telling rules
+| Version 1 | Version 2.0 |
+|---|---|
+| 1. Assurance vocabulary | 1.2; the meaning of "consistent", 1.3 |
+| 2. Canon store | 2; the status `retired`, 2 and 4.3 |
+| 3. Contribution format | 3.1 (the file), 3.2 (directives) |
+| 4. Views, first paragraph | 4.1 |
+| 4, system prelude | 4.2; the claim-set entities, 4.2 and 6.1 |
+| 4, retired continuities | 4.3; what world rules say about claim sets, 6.1 |
+| 4, compiled expectations | 4.1 |
+| 4, consistent state | 1.3 |
+| 5, items 1 and 2 (silence, closure) | 5.1 |
+| 5, item 3 (bounded unknowns) | 5.2; what is never shown, 13.1; names, 13.2; read commands, 13.3 |
+| 5, item 4 (markings, settling) | 5.3 (markings), 5.4 (settling); classes, 7.2 |
+| 5, item 5 (choices) | 5.5; reporting over choices, 13.4 |
+| 5, item 6 (sealed unknowns in detail) | 5.4, narrowing |
+| 5, witness search | 5.6 |
+| 5, certificate search | 5.7 |
+| 6. Subjective claim sets | 6.1 (claim sets), 6.2 (claim lines and status), 6.3 (standing) |
+| 7. Authority | 7.1 (identities), 7.2 (classes), 7.3 (anchored constraints), 7.4 (free exemptions), 7.5 (constraints that accepted content violates), 7.6 (pending contributions and review) |
+| 8. Expectations and affected content | 8 |
+| 9. Revisions | 10.1 |
+| 9, repair | 10.2 |
+| 10. Diagnostics | 13.5 |
+| 11. Commands | 14; `attest`, 11.2 |
+| 12. Deliberate limits | 15; how names are shown, 13.2 |
+| 13. Proposals | 9 |
+| 14. Telling rules | 11.1; the judgement layer, 11.2 |
+| 15. Provenance | 12 |
+| 16. Hypotheses | 6.4; that a hypothesis reveals no witness value, 13.1 |
+| 17. Merged continuities | 4.4; the `merges` facts, 4.2; classes, 7.2 |
 
-Some rules are about the telling, not the world: nobody in any text says a certain name; no narrator judges the ending. No formal check can read prose, so these are handled in two layers, labelled differently.
+### 16.2 Statements that version 1 made twice in different terms
 
-- A telling rule has a name, one line of text, and optionally phrases that no artifact may contain. Telling rules are global, like rules, and belong to the owner (class C).
-- **Mechanical layer (`checked`).** At submission the gate searches every artifact of the contribution for each forbidden phrase, case-insensitively and on word boundaries. A match rejects the contribution, quoting the line. This establishes only that the text does not contain the phrase.
-- **Judgement layer (`attested`).** `attest --telling FILE` records a reviewer's verdict on each telling rule for one artifact: `upheld`, `broken` (with the sentence quoted) or `not applicable`. A reviewer may not attest an artifact of an entry they wrote (identities are compared by name, as in section 7). A `broken` verdict stands until the entry is superseded or a steward or the owner records an overruling verdict; another reviewer's `upheld` does not clear it. The file has one line per rule in force, `NAME: upheld`, `NAME: broken "QUOTATION"` or `NAME: not applicable`; every rule in force must be judged, and a quotation must occur in the artifact. A `broken` verdict makes the entry `stale`, with the rule and the quotation as the reason.
-- A new telling rule that existing artifacts break is accepted with the owner's approval and makes those entries `stale`; their facts stay in canon, since nothing is wrong with the world they describe.
-
-## 15. Provenance
-
-Every statement in canon answers "who decided this, and when".
-
-- By default a statement is attributed to its contribution's author and to the contribution's `date`, or to the time of submission when no date is given.
-- `@by NAME on DATE` attributes the statements that follow it to a named decision. An author may attribute statements only to themselves; the owner may attribute to anyone, which is how an existing bible is imported with its history. Like every identity in this version, an attribution is asserted, not authenticated, and is displayed as "attributed to".
-- `explain`, `brief` and diagnostics show the attribution beside the entry and line. `loreproof history` shows, for a statement or everything about an entity: who decided it and when, and each later retraction or supersession with who decided that and when. Nothing is deleted from the log, so the history of a decision that was later changed stays answerable.
-
-## 16. Hypotheses: supposing an account true
-
-Judging a claim set line by line answers "does canon settle this sentence", and where canon deliberately settles little, every line comes out `open`. The useful questions about a world built from conflicting sources are different: could this account be true at all, and which accounts could be true together. They are answered by supposing.
-
-- The **hypothesis view** of claim sets `S1, ..., Sn` in continuity `C` is `C`'s view plus their content, read as if asserted: plain lines over base predicates are added as facts, with the alleged entities the claim sets declare; `same` lines are added as `same` statements; a `not atom` line, and a plain line over a derived predicate, are added as requirements (a constraint that the atom does not, or does, hold); `or` and `if` lines are handled by trying their cases, up to 64 combinations in all, beyond which the result is `not evaluated`. A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it.
-- A hypothesis is **`tenable`** when its view has a witness under which no world violation of kind `contradiction` occurs, for every reachable choice combination. Violations of kind `missing` do not make it untenable; they are listed as what the account leaves unsupported. It is **`untenable`** otherwise: `proved` when a certificate of a contradiction is accepted by the kernel against the hypothesis view; `checked` when a contradiction is found that does not hang on the witness, or when every case has been tried and each ends in a contradiction (every combination of candidates of the entity-valued unknowns the contradictions hang on, while those combinations number at most 4,096); and `unresolved` only when the witness search ran out without covering the cases. An untenable hypothesis is reported with the lines responsible: every claim line that appears in the justification of a contradiction, across all the cases tried and all the cases of `or` and `if` lines, grouped by claim set.
-- `loreproof accounts` reports, for a continuity: each claim set alone, tenable or not (an account that no single line condemns can still be untenable as a whole); every pair of claim sets that cannot be true together, with the lines that clash; and the **families**, the maximal sets of claim sets that are tenable together. Sources that disagree usually disagree about separate matters, so families are reported per **dispute**: claim sets are grouped by the clashes that connect them, each group's families are listed on their own, and claim sets that clash with nothing are listed once as compatible with every family. (Listing families across unrelated disputes would multiply them: six readings of one matter and two each of two others are twenty-four combinations and three disputes.) The grouping must not depend on how the report is requested, and the report says that it does depend on how sources were divided into claim sets. Families are computed exactly while a dispute has at most 16 claim sets, and the report says so; a larger dispute gets singles and pairs only.
-- `loreproof suppose S ... --query 'BODY'` answers a rule body in the hypothesis view. Every line of its output is marked as holding under the hypothesis, names the claim sets supposed, and is never given an assurance word that could be mistaken for a statement about canon.
-- Nothing here reveals a witness value: a hypothesis is tenable or not, and the report is the same whichever witness is stored.
-- What this gives and what it does not: it shows which accounts are compatible with canon and with each other, and so which questions the sources really disagree on. It does not choose between tenable accounts.
-
-## 17. Merged continuities
-
-Continuities are branches that stay apart. Some worlds have branches that come back together: several mutually exclusive courses of events are all held to have happened, and one history continues after them. A merged continuity states that, in a form that keeps the consistency guarantee meaningful.
-
-- `@continuity M from B merges E1, E2, ...` creates `M`. `B`, the base, must be an ancestor of every `Ei` (or equal to it). `M`'s view is: everything `M` would inherit as a child of `B`; plus the facts carried from the merged continuities with `@carry Ei`, each of which must be in `Ei`'s view when carried; plus what is added to `M` itself. `M` is checked like any continuity: it must be consistent under a witness of its own.
-- What is not carried stays in its strand. The merged continuities remain as they were, each consistent on its own; `M` does not inherit their contradictions, and canon about what came after belongs in `M`, not in `B`, so that it does not have to hold in every strand.
-- The system prelude declares `pred merges(continuity, continuity).`, and `M`'s view contains `merges(M, Ei).` for each strand, so a rule can refer to them. These facts belong to the system: a contribution that asserts or retracts one is rejected.
-- A carried fact may mention only entities and unknowns that `M`'s view declares. An unknown must be declared in `M` exactly as in the strand, marking included, so that its protection crosses with it; a carried fact whose unknown is missing, or declared differently, is rejected with the declaration to add. The same holds for names: a carried fact must denote in `M` what it denotes in its strand, so the `same` statements that bear on the entities it mentions must agree between the two views, or the carry is rejected.
-- A carried fact is the strand's fact, not a copy: if it leaves the strand's view (retracted, quarantined or excluded there), the entry that carried it is quarantined in `M`, as an entry is whose justification is gone. Retiring a strand does not remove its facts: a retired strand is closed to contributions and is no longer checked, but it remains what happened, and what was carried from it stands.
-- `loreproof strands M 'BODY'` answers a rule body in `M` and in each strand, side by side.
-- Creating a merged continuity is the owner's decision (class C): it declares that incompatible branches are jointly the past. Carrying further facts into one needs a steward.
-- What this does not give: `M` cannot hold a fact and its denial. If the setting insists that both are true in the one history, the two stay in their strands and `M` records only what does not conflict.
+- **Narrowing.** Version 1 section 5 item 6 said that the gate computes feasible candidates for a sealed entity-valued unknown and that a contribution eliminating a candidate needs a steward. The later item 4 and section 7 make narrowing a sealed unknown to one candidate settling (class C), reject any narrowing of an `unknowable` unknown, and make narrowing an `undecided` unknown to one candidate settling (class B). 5.4 keeps the later rules, so feasibility is computed for every marked entity-valued unknown, and section 15 says that narrowing is detected for entity-valued unknowns but not numeric ones.
+- **Read commands over choices.** Version 1 section 5 item 3 said that read commands show an answer when it holds for "every choice"; the later item 5 says "every reachable combination". 13.3 keeps the later wording.
+- **Status.** Version 1 listed four statuses in section 2 and introduced `retired` in section 4. Section 2 lists all five.

@@ -204,7 +204,7 @@ class Context:
 
     def stored_witness(self):
         """The stored witness per continuity, read from the head entry's verdict.json (system-spec
-        5.3: no command may print it; the verdict is the audit record). Falls back to `status`."""
+        13.1: no command may print it; the verdict is the audit record). Falls back to `status`."""
         logs = sorted((self.world / "log").glob("[0-9]*/verdict.json"))
         if logs:
             v = json.loads(logs[-1].read_text())
@@ -569,7 +569,7 @@ def find_hyp(d, names, kinds=("singles", "pairs", "hypothesis")):
 
 def assurance_ok(got, want):
     """`proved` and `checked` name the first word (`checked` never `unresolved`); `unresolved` may appear
-    anywhere (section 5 writes it `checked: unresolved`)."""
+    anywhere (section 5.6 writes it `checked: unresolved`)."""
     g = (got or "").lower()
     if want == "unresolved":
         return "unresolved" in g
@@ -644,7 +644,7 @@ def chk_no_pair(ctx, value, code, data, d, decision):
 
 def families_of(d):
     """Every family listed anywhere in the output: under a top-level `families` key, or under the
-    `families` key of each dispute (system-spec 16 reports families per dispute)."""
+    `families` key of each dispute (system-spec 6.4 reports families per dispute)."""
     found = []
     for node in walk(d):
         if isinstance(node, dict) and isinstance(node.get("families"), list):
@@ -682,7 +682,7 @@ def chk_field(ctx, value, code, data, d, decision):
 
 def chk_hyp_marked(ctx, value, code, data, d, decision):
     """Every answer of `suppose --query` is marked as holding under the hypothesis and carries no
-    assurance word that could be read as one about canon (section 16)."""
+    assurance word that could be read as one about canon (section 6.4)."""
     if not d.get("supposed"):
         return False, "the output does not name the claim sets supposed"
     bad = []

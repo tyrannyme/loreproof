@@ -2,7 +2,7 @@ title: Wren's harbour call
 submitter: agent:mira
 role: contributor
 category: choices
-tests: system-spec 5 item 5: every expectation must hold for every value of every choice. Wren learned the Deep Chord in 399; with the call in a chosen year 397-401, knew(wren_vane,s_deep_chord,?t_call) fails for 397 and 398, holds for the rest
+tests: system-spec 5.5: every expectation must hold for every value of every choice. Wren learned the Deep Chord in 399; with the call in a chosen year 397-401, knew(wren_vane,s_deep_chord,?t_call) fails for 397 and 398, holds for the rest
 tests: the choice is the contribution's own, so section 8 (someone else's unknown) is not what rejects it; the failure is reported under ?t_call=397, the first failing assignment
 expect: rejected
 expectation-failure: knew(wren_vane,s_deep_chord,?t_call)

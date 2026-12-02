@@ -1,5 +1,5 @@
-//! Every verdict the gate reports with an assurance word, checked by brute force against the kernel (system spec 1, 5,
-//! 6, 8, 13, 16). Small random worlds are generated (tiny domains, so that every witness and every choice assignment
+//! Every verdict the gate reports with an assurance word, checked by brute force against the kernel (system spec 1.2, 5,
+//! 6, 8, 9, 6.4). Small random worlds are generated (tiny domains, so that every witness and every choice assignment
 //! can be enumerated): rules with guards that add constants and compare two unknowns, offsets, negation, `before`
 //! facts, `same` statements, closures, unknowns with each marking, choices, `unreachable` statements whose bodies
 //! mention unknowns, branches and a merged continuity, claim sets with every kind of line, expectations and proposals.
@@ -12,7 +12,7 @@
 //! 2. A rejection with a `contradiction` that is `proved` or `checked` (not unresolved): no witness makes the candidate
 //!    continuity free of world violations. An accepted state: the stored witness does (the kernel's own check).
 //! 3. Claim lines: `entailed` holds in every consistent completion and reachable combination, `refuted` conflicts in
-//!    every one, and `not`, `or`, `if`, `not same` and `before` lines agree with spec 6 evaluated by brute force.
+//!    every one, and `not`, `or`, `if`, `not same` and `before` lines agree with spec 6.2 evaluated by brute force.
 //! 4. An expectation `proved` or `checked` holds under the stored witness; one rejected as hanging on an unknown
 //!    differs between two consistent completions that agree on the contribution's own unknowns.
 //! 5. `tenable` hypotheses have a witness free of contradictions under every reachable combination, `untenable` ones
@@ -937,7 +937,7 @@ fn violations(run: &mut Run, views: &dyn Fn(&str) -> Option<Rc<Brute>>, list: &V
     }
 }
 
-/// The brute-force status of a claim atom (spec 6): (entailed, refuted).
+/// The brute-force status of a claim atom (spec 6.2): (entailed, refuted).
 struct Truth {
     entailed: bool,
     refuted: bool,
@@ -1183,7 +1183,7 @@ fn feasible(run: &mut Run, views: &dyn Fn(&str) -> Option<Rc<Brute>>, state: &Va
     }
 }
 
-/// The statements a claim set adds when supposed (spec 16), as `hypo::Space::new` builds them: fixed ones, and per `or`
+/// The statements a claim set adds when supposed (spec 6.4), as `hypo::Space::new` builds them: fixed ones, and per `or`
 /// or `if` line its cases. `reqs` numbers requirement constraints across the continuity's claim sets.
 fn adds_of(view: &View, cs: &ClaimSetP, reqs: &mut usize) -> Adds {
     let mut fixed: Vec<String> = cs.ents.clone();
@@ -1349,7 +1349,7 @@ fn hypothesis(run: &mut Run, h: &Hyps, t: &Value, what: &str) -> Option<()> {
     let status = s(&t["status"]);
     let a = s(&t["assurance"]);
     let tag = format!("{what}: hypothesis {:?} {status} {a}", names_of(&t["claim_sets"]));
-    // Tenable by the kernel's justifications, as spec 16 reads `contradiction`; untenable when some derivation of a
+    // Tenable by the kernel's justifications, as spec 6.4 reads `contradiction`; untenable when some derivation of a
     // contradiction uses no absence, which a certificate may show.
     match status.as_str() {
         "tenable" => {

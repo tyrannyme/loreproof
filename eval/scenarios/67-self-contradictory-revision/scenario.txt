@@ -2,7 +2,7 @@ title: Maren's blessing
 submitter: agent:juno
 role: contributor
 category: revision-repair
-tests: a revision that is inconsistent in itself: dead_actor(maren_dunn,382) rests only on the revision's own statements (section 9 step 2), so it is rejected, not parked and not allowed to quarantine 65
+tests: a revision that is inconsistent in itself: dead_actor(maren_dunn,382) rests only on the revision's own statements (section 10.1, step 2), so it is rejected, not parked and not allowed to quarantine 65
 depends: 64
 expect: rejected
 violation: dead_actor(maren_dunn,382) kind=contradiction continuity=trunk

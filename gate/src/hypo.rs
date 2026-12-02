@@ -1,4 +1,4 @@
-//! Hypotheses (system spec 16): what follows if claim sets were true. The hypothesis view of claim sets `S1, ..., Sn`
+//! Hypotheses (system spec 6.4): what follows if claim sets were true. The hypothesis view of claim sets `S1, ..., Sn`
 //! in continuity `C` is `C`'s view (without expectations, which are not world constraints) plus their content read as
 //! if asserted: plain lines over base predicates as facts, with the alleged entities the claim sets declare; identity
 //! lines as `same` statements; a `not atom` line, and a plain line over a derived predicate, as requirements (a
@@ -27,9 +27,9 @@ use loreproof_kernel::{Model, Node, Violation};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// The most case combinations of `or` and `if` lines tried for one hypothesis (spec 16).
+/// The most case combinations of `or` and `if` lines tried for one hypothesis (spec 6.4).
 pub const MAX_CASES: usize = 64;
-/// Families are computed exactly up to this many claim sets (spec 16).
+/// Families are computed exactly up to this many claim sets (spec 6.4).
 pub const MAX_FAMILY: usize = 16;
 /// Without monotonicity (see `Space::monotone`) families are found by trying every subset, up to this many claim sets.
 const MAX_EXHAUSTIVE: usize = 10;
@@ -97,7 +97,7 @@ struct Case {
     note: String,
 }
 
-/// Whether claim sets can be true together, as `suppose` and `accounts` report it (spec 16).
+/// Whether claim sets can be true together, as `suppose` and `accounts` report it (spec 6.4).
 #[derive(Clone, Debug, Serialize)]
 pub struct Tenability {
     pub claim_sets: Vec<String>,
@@ -246,7 +246,7 @@ impl<'c> Space<'c> {
                         adds.fixed.push(Add { text: format!("same {a} = {b}."), line: k });
                     }
                     // A denial of identity is a requirement that the two names are not one: any hypothesis that joins
-                    // them violates it (spec 6).
+                    // them violates it (spec 6.2).
                     Claim::NotSame(a, b) => {
                         let name = format!("{prefix}{}", sp.reqs.len() + 1);
                         sp.reqs.insert(name.clone(), k);
@@ -295,7 +295,7 @@ impl<'c> Space<'c> {
         which.iter().flat_map(|&s| self.sets[s].cases.iter()).collect()
     }
 
-    /// The hypothesis of the claim sets `which` (indices), tenable or not (spec 16). The search starts from `start`, or
+    /// The hypothesis of the claim sets `which` (indices), tenable or not (spec 6.4). The search starts from `start`, or
     /// the space's own; the case combination `prefer` is tried first; without `search`, only the start is checked.
     fn judge(&self, which: &[usize], start: Option<&Witness>, prefer: Option<&[usize]>, search: bool) -> Tenability {
         let mut t = self.blank(which);
@@ -371,7 +371,7 @@ impl<'c> Space<'c> {
         t
     }
 
-    /// One case combination: its view built and judged (spec 16).
+    /// One case combination: its view built and judged (spec 6.4).
     fn case(&self, adds: &[&Add], start: &Witness, search: bool) -> Result<Case, String> {
         self.views.set(self.views.get() + 1);
         let mut built = self.base.clone();
@@ -512,7 +512,7 @@ impl<'c> Space<'c> {
         Ok(c)
     }
 
-    /// A case that the witness search found untenable without covering it (spec 16): every combination of candidates
+    /// A case that the witness search found untenable without covering it (spec 6.4): every combination of candidates
     /// of the entity-valued unknowns its contradictions hang on is tried, each unknown read as that candidate, at most
     /// `MAX_SPLIT` combinations. One that has a witness free of contradictions makes the case tenable. When each ends in
     /// a contradiction that hangs on nothing left open, or has a certificate, the case is untenable, `checked`, and
@@ -761,7 +761,7 @@ impl<'c> Space<'c> {
     }
 }
 
-/// One dispute (spec 16): claim sets connected by the clashes among them, with the families they form.
+/// One dispute (spec 6.4): claim sets connected by the clashes among them, with the families they form.
 #[derive(Debug, Serialize)]
 pub struct Dispute {
     pub claim_sets: Vec<String>,
@@ -772,7 +772,7 @@ pub struct Dispute {
     pub exact: bool,
 }
 
-/// What `accounts` reports for a continuity (spec 16).
+/// What `accounts` reports for a continuity (spec 6.4).
 #[derive(Debug, Serialize)]
 pub struct Accounts {
     pub continuity: String,
@@ -792,7 +792,7 @@ pub struct Accounts {
 const MAX_COMBINATIONS: usize = 4096;
 
 /// `accounts`: each claim set alone, the pairs that cannot be true together, and the families of each dispute
-/// (spec 16).
+/// (spec 6.4).
 pub fn accounts(canon: &Canon, cont: &str) -> Result<Accounts, String> {
     let sp = Space::new(canon, cont)?;
     let n = sp.names.len();
@@ -1139,7 +1139,7 @@ fn extra_of(built: &Built, text: &str, origin: &[usize]) -> Vec<usize> {
         .collect()
 }
 
-/// The most combinations of candidates tried to settle a case by cases (spec 16).
+/// The most combinations of candidates tried to settle a case by cases (spec 6.4).
 const MAX_SPLIT: usize = 4096;
 
 /// A term with each unknown of `fixed` read as its candidate.

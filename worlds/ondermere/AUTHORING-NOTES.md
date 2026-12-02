@@ -24,8 +24,8 @@
 ## Ambiguities and suspected design mistakes
 
 1. **"Missing" swallows contradictions.** Closures cover only base predicates, so every negated derived atom counts as an open absence. Adding `told(anselm, sabeth, s_stair, 297)` reports `in_office(sluicewarden,sabeth_morrow,297)` as open, though the Sluicewarden roll is closed. Most real violations here classify as `missing`, and no claim-set fact can be `refuted` through a rule with negation. The genesis uses the chronicle's error instead, to avoid negation.
-2. **Entailment under the stored witness leaks witness values.** With `?burner = sabeth_morrow`, the rumour would be "entailed (checked)", contrary to section 5. The genesis uses another witness: a dodge, not a fix.
+2. **Entailment under the stored witness leaks witness values.** With `?burner = sabeth_morrow`, the rumour would be "entailed (checked)", contrary to section 13.1. The genesis uses another witness: a dodge, not a fix.
 3. **Alleged entities cannot be refuted.** Adding `bell(bell_ninth)` is a `name` error, not a violation, so a legend about an alleged thing can never be `mistaken`, even against `closed bell(_)`.
 4. **Branch witness.** `@witness C` covers "unknowns this contribution declares in C". The genesis gives only the branch's own unknown and merges it with the trunk witness.
-5. **Inherited claim sets.** Section 4 adds `entity S` only for claim sets "in C", but the branch inherits `wrote(vey_hythe, testimony_of_vey, 303)`. Ancestors' claim sets have to be included; otherwise the result is a `name` error.
+5. **Inherited claim sets.** Section 4.2 adds `entity S` only for claim sets "in C", but the branch inherits `wrote(vey_hythe, testimony_of_vey, 303)`. Ancestors' claim sets have to be included; otherwise the result is a `name` error.
 6. When the genesis was written, the reference implementation lacked `check --json`, so `open_absences` were compared only through `lpk`.

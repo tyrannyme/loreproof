@@ -2,8 +2,8 @@ title: Claim sets declared in a strand, in the base, and in the merged continuit
 submitter: agent:arn
 role: contributor
 category: merged
-tests: section 6: the dirge's line is entailed in sank (canon there states the death), so `accurate` holds there; the ledger's line is entailed in after (238)
-tests: section 6 inheritance and the authoring guide on merged continuities ("in_continuity covers M and its ancestors, not the strands, and so do inherited claim sets"): `accounts --in after` covers after's own claim set and the trunk's (the base), not the strand's dirge; `accounts --in sank` covers the dirge and the trunk's, not after's ledger; the trunk sees neither
+tests: section 6.3: the dirge's line is entailed in sank (canon there states the death), so `accurate` holds there; the ledger's line is entailed in after (238)
+tests: section 6.1 and the authoring guide on merged continuities ("in_continuity covers M and its ancestors, not the strands, and so do inherited claim sets"): `accounts --in after` covers after's own claim set and the trunk's (the base), not the strand's dirge; `accounts --in sank` covers the dirge and the trunk's, not after's ledger; the trunk sees neither
 depends: 238
 corrected: the first version expected reed_letter (a trunk claim set) to be tenable in after and in sank. It is untenable there, and rightly: 214 accepted Kell at the Lamp Fair (after 110) into the trunk, which every continuity inherits, so the letter's death in 110 can no longer be true anywhere. The row now uses wake_notice, which nothing has touched
 expect: accepted

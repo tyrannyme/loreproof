@@ -1,4 +1,4 @@
-//! One writer (system spec 12): concurrent commands on one world are serialised by the world's lock, and readers never
+//! One writer (system spec 15): concurrent commands on one world are serialised by the world's lock, and readers never
 //! see a half-written state.
 mod common;
 use common::*;

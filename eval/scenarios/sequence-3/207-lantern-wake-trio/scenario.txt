@@ -2,7 +2,7 @@ title: Three accounts pairwise compatible and jointly untenable; families
 submitter: agent:bex
 role: contributor
 category: hypotheses
-tests: section 16: canon does not date the Lantern Wake. Any two of the three papers can be true together (an undated wake makes no one active; a wake in 140 without a death is fine; a death in 130 with an undated wake is fine); all three put Wenna at the wake of 140 after a death in 130
+tests: section 6.4: canon does not date the Lantern Wake. Any two of the three papers can be true together (an undated wake makes no one active; a wake in 140 without a death is fine; a death in 130 with an undated wake is fine); all three put Wenna at the wake of 140 after a death in 130
 tests: families are the maximal sets tenable together, reported per dispute (claim sets grouped by the clashes that connect them). Trunk now has 8 claim sets: tenable alone are reed_letter (R), fair_roll (F) and the three papers (N, G, E); almanac_of_orrin, ferry_quarrel and bridge_tale are not. R and F clash (one dispute); N, G, E clash as a trio (another). So the families are {R} and {F} in the first dispute and {N,G} {N,E} {G,E} in the second, five in all, never combined across disputes
 corrected: specification change after this build (system-spec commit d1136fc, 2026-12-01 18:27, after the row was written): the first version expected the six families across both disputes ({R,N,G} ... {F,G,E}), as the text then said; the build reports those six
 depends: 201 202 203 205 206

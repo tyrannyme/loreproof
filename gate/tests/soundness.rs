@@ -1,4 +1,4 @@
-//! Soundness of the read path (system spec 5, item 3): every answer `query` shows without a "hangs on" note is true
+//! Soundness of the read path (system spec 13.3): every answer `query` shows without a "hangs on" note is true
 //! under every valid witness and every reachable choice assignment for which the kernel's check completes without
 //! world violations. Many small random worlds are generated (rules with guards that add constants, that compare two
 //! unknowns and that sum two variables, negation, `before` facts, unknowns and choices with tiny domains, offset terms
@@ -9,7 +9,7 @@
 //! not, and what it says holds (or holds under no values) is checked the same way. A counterexample is a soundness bug
 //! in the read path.
 //!
-//! Completeness in the exact regime (spec 5, item 5): for the predicates whose rules use no negation (`d0`, `d1`), an
+//! Completeness in the exact regime (spec 13.4): for the predicates whose rules use no negation (`d0`, `d1`), an
 //! answer that holds under every reachable choice assignment in the world without its unknown-bearing facts holds
 //! under every reachable assignment and every admissible completion, and its justification is one the bounds decide
 //! (no unknown in it). Each such answer must be shown.
@@ -175,7 +175,7 @@ fn completions(view: &View) -> Vec<BTreeMap<String, String>> {
 
 /// The rows of `d0` and `d1` (whose rules use no negation) that hold under every reachable choice assignment of the world
 /// without its unknown-bearing facts: they hold under every reachable assignment and every completion of the world, by
-/// a justification with no unknown in it, which the exact read must decide (spec 5, item 5).
+/// a justification with no unknown in it, which the exact read must decide (spec 13.4).
 fn decidable(view: &View, trunk: &str) -> BTreeMap<&'static str, Vec<String>> {
     let choices = view.choices();
     let unknowns: Vec<&str> = (0..view.syms.len()).filter(|k| !choices.contains(k)).map(|k| view.syms[k].name.as_str()).collect();

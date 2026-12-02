@@ -2,6 +2,6 @@ title: The owner names the last ringer
 submitter: owner
 role: owner
 category: markings
-tests: section 5 item 4 and 7: settling an `unknowable` unknown is rejected at every class, the owner's included. attended(wren_vane,ev_last_peal) may match attended(?last_ringer,ev_last_peal)
+tests: sections 5.4 and 7.2: settling an `unknowable` unknown is rejected at every class, the owner's included. attended(wren_vane,ev_last_peal) may match attended(?last_ringer,ev_last_peal)
 depends: 124
 expect: rejected

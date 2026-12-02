@@ -1,4 +1,4 @@
-//! Computed status of claim-set content (system spec 6). Claim-set content is never part of a view: each
+//! Computed status of claim-set content (system spec 6.2). Claim-set content is never part of a view: each
 //! status that needs a hypothetical addition is computed on a throwaway view that is checked and discarded.
 use crate::canon::ClaimSet;
 use crate::contrib::{Claim, Standing};
@@ -22,13 +22,13 @@ pub struct FactStatus {
     pub assurance: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hangs_on: Vec<String>,
-    /// Those of `hangs_on` that are choices (spec 5, item 5).
+    /// Those of `hangs_on` that are choices (spec 5.5).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
     pub note: String,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub ill_formed: bool,
-    /// A conditional that is `entailed` only because a condition is refuted: reported `entailed (vacuously)` (spec 6).
+    /// A conditional that is `entailed` only because a condition is refuted: reported `entailed (vacuously)` (spec 6.2).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub vacuously: bool,
     /// The certificates behind `proved`, each accepted by the kernel: against the view (an entailed atom), the view
@@ -63,11 +63,11 @@ pub struct ClaimReport {
     /// Whether the declared standing holds here (enforced only where it was declared).
     pub standing_holds: bool,
     pub facts: Vec<FactStatus>,
-    /// The facts `claim_from(S, T)` and `claim_until(S, T)` of the continuity, as written (spec 6).
+    /// The facts `claim_from(S, T)` and `claim_until(S, T)` of the continuity, as written (spec 6.1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub held: Vec<String>,
     /// Computed only for a claim set declared `mistaken` none of whose lines is refuted: whether the claim set as a
-    /// whole is untenable with a certificate (spec 6, 16), which supports that standing.
+    /// whole is untenable with a certificate (spec 6.3, 6.4), which supports that standing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub untenable: Option<String>,
 }
@@ -142,7 +142,7 @@ fn jointly(cert: &Certifier, j: &just::Just, as_written: bool) -> bool {
 
 /// A fact over a base predicate of the view, resolved: the kernel's static rules for a fact (kernel spec 2.7, items 2
 /// to 4: declared names, arity, column types, base predicate), checked here for one fact so that it can be added to an
-/// already checked view. Its terms may be unknowns and choices the view declares, with offsets (spec 6, dated claims).
+/// already checked view. Its terms may be unknowns and choices the view declares, with offsets (spec 6.2).
 pub fn base_fact(view: &View, a: &Atom) -> Option<RAtom> {
     let ra = just::resolve(view, a)?;
     let pred = &view.preds[ra.pred];
@@ -159,12 +159,12 @@ fn syms_of(a: &Atom) -> Vec<String> {
 }
 
 /// The unknowns and choices a claim atom mentions that the view does not declare: a claim set declares none of its own
-/// (spec 3, 6).
+/// (spec 3.2, 6.2).
 fn undeclared(view: &View, a: &Atom) -> Vec<String> {
     syms_of(a).into_iter().filter(|u| view.sym(u).is_none()).collect()
 }
 
-/// What hypothetical additions share in one continuity (spec 6): a copy of the view that each fact is added to,
+/// What hypothetical additions share in one continuity (spec 6.2): a copy of the view that each fact is added to,
 /// checked with and taken out of, and the facts known to be addable without any world violation (`prescreen`).
 #[derive(Default)]
 pub struct Hyp {
@@ -224,7 +224,7 @@ pub fn prescreen(view: &View, model: &Model, witness: &BTreeMap<String, String>,
 }
 
 /// Statuses of a claim set's lines in a continuity whose view (through its certifier), model and witness are given
-/// (spec 6). Standing is computed over lines. `hyp` holds a copy of the view kept for hypothetical additions: each fact is
+/// (spec 6.2, 6.3). Standing is computed over lines. `hyp` holds a copy of the view kept for hypothetical additions: each fact is
 /// added to it, checked, and removed, so the view is never parsed or resolved again (and claim-set content never stays
 /// in a view). Every status is read from the view, never from the value the stored witness gives an unknown, so the
 /// wording is the same for every candidate.
@@ -241,7 +241,7 @@ pub fn statuses(
             Claim::Atom(a) => {
                 let st = atom_status(cert, model, witness, cs, a, hyp)?;
                 // A plain claim is a base fact, or an atom of a derived predicate, which is entailed or open, never
-                // refuted (spec 6).
+                // refuted (spec 6.2).
                 let derived = cert.view.pred(&a.pred).is_some_and(|p| cert.view.preds[p].derived && !cert.view.preds[p].constraint);
                 if st.status != "alleged" && !derived && base_fact(cert.view, a).is_none() {
                     let mut st = status("", "open", None, vec![], format!("{a}. does not fit the vocabulary as a base fact"));
@@ -252,7 +252,7 @@ pub fn statuses(
                 }
             }
             Claim::Not(a) => not_status(cert, model, witness, cs, a, hyp)?,
-            // An identity line has no status of its own: it takes effect when the claim set is supposed (spec 6, 16).
+            // An identity line has no status of its own: it takes effect when the claim set is supposed (spec 6.2, 6.4).
             Claim::Same(..) => status(
                 "",
                 "identity",
@@ -332,7 +332,7 @@ fn or_status(parts: &[FactStatus], shown: &[String]) -> FactStatus {
 
 /// `atom if conditions`, read as material implication: entailed when the conclusion is entailed, and entailed
 /// (vacuously) when it is not but some condition is refuted; refuted when every condition is entailed and the conclusion
-/// is refuted; otherwise open (spec 6).
+/// is refuted; otherwise open (spec 6.2).
 fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: &[String]) -> FactStatus {
     let all: Vec<&FactStatus> = std::iter::once(concl).chain(conds).collect();
     if all.iter().all(|p| p.status == "alleged") {
@@ -387,7 +387,7 @@ fn if_status(concl: &FactStatus, concl_text: &str, conds: &[FactStatus], shown: 
     status("", "open", None, hangs, note)
 }
 
-/// `not same e1 = e2` (spec 6): `refuted` when canon states the identity, with the kernel-verified certificate of the
+/// `not same e1 = e2` (spec 6.2): `refuted` when canon states the identity, with the kernel-verified certificate of the
 /// guard `e1 = e2` (each name read as its representative); otherwise no status of its own.
 fn not_same_status(view: &View, x: &str, y: &str) -> FactStatus {
     let joined = matches!((view.ent(x), view.ent(y)), (Some(a), Some(b)) if a == b);
@@ -461,7 +461,7 @@ fn derived_unknowns(view: &View, pred: usize) -> Vec<String> {
     out
 }
 
-/// Status of one positive atom (spec 6): `alleged`, `entailed`, `refuted` or `open`.
+/// Status of one positive atom (spec 6.2): `alleged`, `entailed`, `refuted` or `open`.
 fn atom_status(
     cert: &Certifier,
     model: &Model,
@@ -517,7 +517,7 @@ fn atom_status(
         });
     };
     // The unknowns of facts that may match it, read from the view, not the witness: a fact one of whose
-    // completions it is gets the same report whatever value the stored witness holds (spec 5, item 3).
+    // completions it is gets the same report whatever value the stored witness holds (spec 13.1).
     let maybe = unknowns_matching(view, &ra);
     let open_on = |hangs: Vec<String>| status(&atom, "open", None, hangs, OPEN_NOTE);
     Ok(match model.lookup(&a.pred, &refs) {
@@ -549,7 +549,7 @@ fn atom_status(
     })
 }
 
-/// Status of an atom that mentions canon's unknowns or choices, with offsets (spec 6, "Dated and relative claims"):
+/// Status of an atom that mentions canon's unknowns or choices, with offsets (spec 6.2):
 /// `entailed` or `refuted` only when that holds for every admissible value (a certificate, or a justification that does
 /// not hang on them); otherwise `open`, naming the unknowns. A `before` line is entailed when the order it states
 /// follows from the domains and `before` facts. The atom is added only to a throwaway view, so it constrains nothing.
@@ -617,7 +617,7 @@ fn dated_status(cert: &Certifier, witness: &BTreeMap<String, String>, a: &Atom) 
     Ok(open(hangs, "conflicts with canon under some values of the unknowns; not for every admissible value, as far as a certificate shows"))
 }
 
-/// Status of `not atom` (spec 6): entailed when the atom taken as a claim line would be refuted (canon contradicts it)
+/// Status of `not atom` (spec 6.2): entailed when the atom taken as a claim line would be refuted (canon contradicts it)
 /// or when its absence is certain, refuted when the atom is entailed, otherwise open.
 fn not_status(
     cert: &Certifier,
@@ -706,7 +706,7 @@ fn unknowns_matching(view: &View, ra: &RAtom) -> Vec<String> {
     out
 }
 
-/// What adding a ground fact of predicate `pred` can change (spec 6, `refuted`): whether some world constraint or
+/// What adding a ground fact of predicate `pred` can change (spec 6.2, `refuted`): whether some world constraint or
 /// `unreachable` statement depends on `pred` at all (otherwise the addition violates nothing), and whether one
 /// assignment of the choices says as much as all of them (no constraint that depends on it is affected by a choice,
 /// and no `unreachable` statement depends on it).
@@ -722,7 +722,7 @@ fn reach_of(view: &View, pred: usize) -> (bool, bool) {
     (any, one)
 }
 
-/// Status of a fact not in the model, given `hv`: the view with the fact added (spec 6, `refuted`). The addition is
+/// Status of a fact not in the model, given `hv`: the view with the fact added (spec 6.2, `refuted`). The addition is
 /// checked only as far as it can matter: not at all when no world constraint depends on its predicate, under one
 /// choice assignment when no choice can change what those constraints say, otherwise under every assignment.
 fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>, atom: &str, ra: &RAtom) -> Result<FactStatus, Error> {
@@ -794,7 +794,7 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
         .map(|v| just::justify(&model, v.pred, v.row))
         .filter(|j| j.open_absences(hv).is_empty())
         .collect();
-    // A contradiction that persists counts only if it holds under every choice assignment (spec 6). With choices, that
+    // A contradiction that persists counts only if it holds under every choice assignment (spec 6.2). With choices, that
     // no witness serves every assignment does not make the line conflict under each one: under another witness it
     // may conflict under some assignments only, and for the others the belief may be true. So a persisting
     // contradiction counts only in a view without choices.
@@ -809,7 +809,7 @@ fn hypothetical(base: &Certifier, hv: &View, witness: &BTreeMap<String, String>,
     })
 }
 
-/// The facts saying when a claim set began and ceased to be held, as written (spec 4, 6).
+/// The facts saying when a claim set began and ceased to be held, as written (spec 4.2, 6.1).
 pub fn held(view: &View, set: &str) -> Vec<String> {
     let Some(e) = view.ent(set) else { return vec![] };
     let ps: Vec<usize> = ["claim_from", "claim_until"].iter().filter_map(|p| view.pred(p)).collect();
@@ -819,7 +819,7 @@ pub fn held(view: &View, set: &str) -> Vec<String> {
 /// Whether the statuses satisfy a declared standing.
 pub fn standing_holds(s: Standing, facts: &[FactStatus]) -> bool {
     match s {
-        // An identity line has no status, so it neither supports nor breaks a standing (spec 6).
+        // An identity line has no status, so it neither supports nor breaks a standing (spec 6.3).
         Standing::Accurate => facts.iter().all(|f| f.status == "entailed" || f.status == "identity"),
         Standing::Mistaken => facts.iter().any(|f| f.status == "refuted"),
         Standing::Unsettled => true,

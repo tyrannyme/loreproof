@@ -3,7 +3,7 @@ submitter: agent:arn
 role: contributor
 category: hypotheses
 tests: the carts weigh ?w_ore and ?w_salt, each in [60, 5000]; the bridge's limit is 100, so two carts together always exceed it (overloaded). The guard WX + WY > L has two unknowns with coefficient +1, which kernel 4.3 cannot certify, and its negation is not a difference constraint the search can learn; no witness exists, and none of the search's moves can establish that without enumerating about 24 million pairs
-tests: section 16: untenable `unresolved` "when the witness search merely ran out"; never `proved`
+tests: section 6.4: untenable `unresolved` "when the witness search merely ran out"; never `proved`
 note: the line between `checked` and `unresolved` is the search's, which the specification leaves to the implementation; the row requires `unresolved`, and in any case not `proved`
 expect: accepted
 claim: bridge_tale crossed(ore_cart,reed_bridge,140) status=open

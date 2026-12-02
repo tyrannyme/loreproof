@@ -1,7 +1,7 @@
 # Findings: the loreproof build against the specification
 
 Latest run: `python3 eval/run_scenarios.py --bin runs/bin/loreproof-m6`, 2026-12-01, gate 0.6.0 (binary
-sha256 `2eda1f782c5f01e4…`), with `docs/system-spec.md` (sections 16 and 17 included) and
+sha256 `2eda1f782c5f01e4…`), with `docs/system-spec.md` (sections 6.4 and 4.4 included) and
 `docs/kernel-spec.md` 1.5. The suite has three ordered sequences, each on its own fresh world
 (`README.md`): sequence 1 is the original 82 scenarios (85 rows), sequence 2 is 79 scenarios for the
 features of kernel 1.3/1.4, sequence 3 is 54 scenarios for the four features added since.
@@ -32,14 +32,14 @@ derivable by hand, which Ondermere's five genesis claim sets would prevent.
 
 Each difference is a row kept with its expectation and marked `known-difference`, so the run still fails.
 
-**a. 205, 211: `checked` untenability is unreachable, and only one line is named (section 16).**
+**a. 205, 211: `checked` untenability is unreachable, and only one line is named (section 6.4).**
 - The ferry quarrel says neither candidate of the unmarked `?ferry_keeper` (two candidates) kept the
   ferry. The three denials of 211 say none of the three candidates of the sealed `?arsonist` set the
   fire. Each is untenable under every value, and no certificate can exist (unknowns are opaque).
 - The build reports both `unresolved`, "no witness without a contradiction was found within 64 kernel
   checks". With `--search-budget 2000` it says the same for two candidates. A witness-dependent
   contradiction never becomes `checked`, however small the domain.
-- Section 16: `checked` "when a contradiction that does not hang on the witness is found, `unresolved`
+- Section 6.4: `checked` "when a contradiction that does not hang on the witness is found, `unresolved`
   when the witness search merely ran out". A contradiction under every candidate does not hang on the
   witness, and a search that has tried them all has not run out. By the text the build is wrong.
   On the merits the build is safe (it claims less), but "within 2000 kernel checks" misdescribes an
@@ -58,11 +58,11 @@ Each difference is a row kept with its expectation and marked `known-difference`
   it "does not hold in trunk under any values of the unknowns".
 - `query`, `brief` and `history` read the old name correctly. So do the same atoms written with
   `hooded_reeve`.
-- Kernel 2.6 reads every name as its representative "before anything else is done", and section 5
+- Kernel 2.6 reads every name as its representative "before anything else is done", and section 13.3
   forbids false statements about canon. The build is wrong. It is a false negative about canon,
   not a leak.
 
-**c. 282, 284: the left-out count is not a count of answers (section 5 item 3).**
+**c. 282, 284: the left-out count is not a count of answers (section 13.3).**
 - `happened(ev_lamp_fair, L, T), T <= 170` has one possible answer, which hangs on `?lamp_era`. It is
   reported as 7 left out. `happened(E, L, T), T > 165` has four events whose ranges straddle 165, and
   it reports 39. `earlier(ev_lamp_lit, E)` reports 5 where one hangs.
@@ -90,7 +90,7 @@ of these rows the build does what the earlier text said:
 - **265.** It required the words "names joined" in the JSON. They are the text output's label; the JSON
   has a `joined` field with the same content. The wording was over-specified (as in 73 and 112).
 - **280.** It required an answer that holds for no start (the fair before the census) to be left out of
-  the count. Section 5 item 3 says that only for choices ("does not mention one that holds under none").
+  the count. Section 13.3 says that only for choices ("does not mention one that holds under none").
   The build counts it, hanging on `?lamp_era`, which is conservative. The count is no longer asserted.
 
 ## Did every attempt to get something past the checker fail?
@@ -138,16 +138,16 @@ The checks also confirmed the following:
 
 ## Where the new text is unclear, or a rule is poor
 
-1. **Section 16, `checked` and "lines responsible" (a).** Say when a witness-dependent contradiction
+1. **Section 6.4, `checked` and "lines responsible" (a).** Say when a witness-dependent contradiction
    "does not hang on the witness". For example: every candidate of each entity-valued unknown it rests
    on was tried. Say also which lines are responsible when the contradiction differs between
    candidates or `or`/`if` cases: their union, from each claim set.
-2. **Section 17 is thinner than the guide, and now contradicts it.**
+2. **Section 4.4 is thinner than the guide, and now contradicts it.**
    - The amended text keeps carried facts when a strand is retired. The authoring guide still says the
      carrier is quarantined, and the build does that (248).
    - It omits that a carried unknown must be declared in M exactly as in the strand, marking
      included (244).
-   - It omits that asserting `merges` is rejected, which section 4 says only of `in_continuity`.
+   - It omits that asserting `merges` is rejected, which section 4.2 says only of `in_continuity`.
 3. **Read commands and counts (b, c).**
    - The system specification should say that atoms given to read commands are read through `same`.
      The amended text says only which name the gate shows first. Kernel 2.6 still says "all output
@@ -170,8 +170,8 @@ specification; the scenarios it affected keep their old expectations in `correct
 
 ## What differed in the first run
 
-**168, section 7: the owner's own class C submission.** The owner submits a telling rule with no
-forbidden phrase. Section 7 says "A valid contribution of class B or C is stored under `pending/` and
+**168, section 7.6: the owner's own class C submission.** The owner submits a telling rule with no
+forbidden phrase. Section 7.6 says "A valid contribution of class B or C is stored under `pending/` and
 takes effect only when approved", with no exception for the owner. The build accepts it at once,
 and the owner's later approval is refused because nothing is pending. Yet it parks an owner's rule
 that would quarantine entries (46, sequence 1).
@@ -184,16 +184,16 @@ that would quarantine entries (46, sequence 1).
 - 160 and 180 were first written with the owner as submitter, and this difference made 16 rows after
   them skip. They now go through an agent and the owner's approval, and 168 tests the question on
   its own.
-- Resolved: section 7 now says the owner's own submission is its own approval, except a revision
+- Resolved: section 7.6 now says the owner's own submission is its own approval, except a revision
   that would quarantine other entries. 168 expects acceptance, class C.
 
 ## Expectations that were mistaken
 
 - **109 (claim line under a choice).** The expectation was that `attended(benedek_crane,ev_tour)` is
-  `refuted`. Benedek died in 380, and the tour's year is a choice in [380, 384]. It read section 6 ("adding f
+  `refuted`. Benedek died in 380, and the tour's year is a choice in [380, 384]. It read section 6.2 ("adding f
   yields a world violation") with kernel 3.5 (one violating assignment makes the view inconsistent).
   The build says `open`, "conflicts under some choice assignments and not others", which is right,
-  and section 6 now says so:
+  and section 6.2 now says so:
   - The guide says "Lines hold for every choice or are open".
   - Under that reading `mistaken` must hold in every reading, as `accurate` does. In the reading 380
     the line is no mistake.
@@ -206,7 +206,7 @@ that would quarantine entries (46, sequence 1).
 - **114.** The expectation required the guide's phrase "a choice" in `--json` output. The JSON lists
   `"choices": ["?t_tour"]` beside `hangs_on`. The text output says "they hang on ?t_tour, a choice"
   (checked by hand).
-- **192.** The expectation required `proved` for a query answer whose justification has no unknown. Section 5 item 3
+- **192.** The expectation required `proved` for a query answer whose justification has no unknown. Section 13.3
   shows such an answer without a certificate, and the certificate minimum covers violations,
   claims and expectations, not query answers. The plain query gives `checked`; `--prove` gives
   `proved` (now its own step).
@@ -251,16 +251,16 @@ usable. Kernel specification 1.4 later allowed evaluating once what no choice ca
   `unknowable` unknown and an expectation that holds only for one of its values.
   - Section 8 allows expectations on the contribution's own unknowns, and the witness search then fixes
     that value.
-  - Section 5 item 4's definition of "settling" covers only facts and declarations.
+  - Section 5.4's definition of "settling" covers only facts and declarations.
   - So it was class B, and a steward could approve an artifact that relies on what canon "must never
     state".
-  - Closed: section 5 item 4 now counts such an expectation as settling, whoever declared the
+  - Closed: section 5.4 now counts such an expectation as settling, whoever declared the
     unknown. 128 is rejected.
 - **133: unknowable values can be fixed by narrowing.** Two exiles each remove a candidate of the
   `unknowable` `?ferry_ghost`, leaving only `calla_dunn`. Narrowing was class B and not "settling",
   so a steward approved it, and canon then determined the answer. Closed: narrowing an `unknowable`
   unknown is now rejected like settling, however many candidates are left. 132 and 133 are rejected.
-- **132: section 5 against section 7 on feasibility.** Section 5 item 6 computes feasible candidates
+- **132: section 5.4 against section 7.2 on feasibility.** Section 5 item 6 of version 1 (now 5.4) computes feasible candidates
   only for sealed unknowns, but rejecting the narrowing of an unknowable unknown needs them too. The
   build computes feasibility for both. Still open in the text.
 
@@ -270,27 +270,27 @@ Items 1 to 5 have since been settled in the specification; 6 to 8 are still open
 
 1. **The owner's own submission** (168, above).
 2. **Settling and marking retraction.**
-   - Section 5 item 4 defines settling to include "retracting ... its declaration".
+   - Section 5.4 defines settling to include "retracting ... its declaration".
    - The only way to retract an `unknowable` marking (the guide: "retract the declaration, declare it
      again without the word") is such a retraction.
    - The build treats retract-and-redeclare as the marking's retraction (129 passes, class C) and
      rejects it only when the same contribution also settles (126).
-   - The definition should exclude a redeclaration of the same domain. It now does (section 5 item 4).
-3. **Claim lines under choices** (109). Section 6 should say whether `refuted` must hold for every choice.
+   - The definition should exclude a redeclaration of the same domain. It now does (section 5.4).
+3. **Claim lines under choices** (109). Section 6.2 should say whether `refuted` must hold for every choice.
    It now does: for every choice assignment.
 4. **The `--telling` file.**
    - Its format is in no document.
    - The build also requires a verdict for every telling rule in force ("every rule in force is
-     judged"), which section 14 did not say. Section 14 now gives the format and the requirement.
+     judged"), which section 11.2 did not say. Section 11.2 now gives the format and the requirement.
 5. **Facts of prelude predicates.**
-   - Section 7 makes "any change to the system prelude" class C, and contributors are meant to state
+   - Section 7.2 makes "any change to the system prelude" class C, and contributors are meant to state
      `claim_from` and `claim_until`.
    - Whether anyone may state `in_continuity` is not said. The build rejects it outright as "the
      system's" (184), which is right, since it would switch branch-only rules on or off anywhere.
-   - The text should say so. Section 4 now does.
-6. **"Themselves" in `@by`.** Section 15 does not say whether `@by steward:oskar` in a contribution
-   by `agent:oskar` names the author. 173 assumes section 7's same-party rule, and the build agrees.
-7. **A telling rule that existing artifacts break** (160). Section 14 does not say how the gate knows.
+   - The text should say so. Section 4.2 now does.
+6. **"Themselves" in `@by`.** Section 12 does not say whether `@by steward:oskar` in a contribution
+   by `agent:oskar` names the author. 173 assumes section 7.1's same-party rule, and the build agrees.
+7. **A telling rule that existing artifacts break** (160). Section 11.1 does not say how the gate knows.
    The build re-runs the mechanical layer over existing artifacts on approval and makes them stale
    with the quoted line. 160 asserts that reading.
 8. **Still open from sequence 1:**

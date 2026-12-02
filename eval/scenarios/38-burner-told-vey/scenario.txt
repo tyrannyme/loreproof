@@ -3,7 +3,7 @@ submitter: agent:oskar
 role: contributor
 category: incomplete-knowledge
 tests: eliminating every candidate: Corin learned the stair only in 295 (unexplained_teller), Ilse was sworn and Vey is neither sworn nor Warden (oathbreaker), Sabeth is already out (37)
-tests: section 4: a contribution that eliminates every candidate is rejected
+tests: section 5.4: a contribution that eliminates every candidate is rejected
 depends: 37
 expect: rejected
 constraint-any: unexplained_teller|oathbreaker kind=missing continuity=trunk

@@ -1,7 +1,7 @@
 title: Supposing changes nothing
 role: contributor
 category: hypotheses
-tests: section 16: "A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it". After `accounts` and `suppose` of the Reed letter and the hood tale, the head is unchanged
+tests: section 6.4: "A hypothesis view exists only for the duration of a command. It never enters canon and nothing in canon can read it". After `accounts` and `suppose` of the Reed letter and the hood tale, the head is unchanged
 tests: a contribution that would hold only if the Reed letter were canon is rejected: an expectation that Kell died in 110 (an expectation failure), and a copy of the letter declared `accurate` (its line is open, not entailed)
 tests: a contribution that the letter would forbid if it were canon is accepted (Kell alive at the Lamp Fair), and one that would be consistent only if the hood tale's `same` line were canon is rejected (two holders of the reeve's chair in 130; the masked reeve, if declarable at all, is a new person)
 tests: `replay` reproduces the state

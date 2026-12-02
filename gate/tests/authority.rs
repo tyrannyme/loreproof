@@ -1,4 +1,4 @@
-//! Stage 3: authority (system spec 7).
+//! Stage 3: authority (system spec 7.2).
 mod common;
 use common::*;
 

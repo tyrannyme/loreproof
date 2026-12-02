@@ -2,7 +2,7 @@ title: The toll riots (superseded by its author)
 submitter: agent:renna
 role: contributor
 category: revision-repair
-tests: an author superseding their own entry when nothing depends on it: class A (section 7); the further contribution that restores the stale 61
+tests: an author superseding their own entry when nothing depends on it: class A (section 7.2); the further contribution that restores the stale 61
 depends: 62
 expect: accepted
 class: A

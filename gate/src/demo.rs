@@ -3,11 +3,11 @@
 //! completion by the witness-free bounds, or that has a certificate, is settled. Otherwise the unknowns it hangs on are
 //! read from the bounds; if they are all its owner's own and unmarked or undecided, the stored witness decides (those
 //! are the owner's to choose). A sealed or unknowable unknown is never the owner's to choose, even when the owner
-//! declares it: relying on one of its values would settle it (spec 5, item 4). Otherwise the gate looks for a second
+//! declares it: relying on one of its values would settle it (spec 5.4). Otherwise the gate looks for a second
 //! witness, valid and free of world violations, with the owner's other unknowns kept, under which the expectation's
 //! truth differs: for every sealed or unknowable entity-valued unknown, one per other candidate (exhaustive); for the
 //! other unknowns it hangs on, the other candidates, or values across the feasible range, within a budget. Finding one means the expectation hangs on someone else's unknown, whichever
-//! value is stored: at submission that rejects it, and for an accepted entry it is a failure (spec 5, item 3: no
+//! value is stored: at submission that rejects it, and for an accepted entry it is a failure (spec 13.1: no
 //! status may reveal the witness). The unknowns named come from the bounds, which do not depend on the witness.
 //!
 //! Choices take no part here: the kernel's universal check already holds every expectation to every choice

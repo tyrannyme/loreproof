@@ -1,4 +1,4 @@
-//! Stages 1 and 2: the store, replay, and the verification pipeline with its diagnostics (system spec 2 to 5, 10).
+//! Stages 1 and 2: the store, replay, and the verification pipeline with its diagnostics (system spec 2 to 5, 13.5).
 mod common;
 use common::*;
 

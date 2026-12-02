@@ -1,7 +1,7 @@
 title: What follows from an order between two unknowns
 role: reader
 category: reads
-tests: system-spec 5 item 3: "an answer that follows from an unknown's bounds must be shown". Bettany learned the flaw at ?t_warned ([100, 120]) and the Flood's year ?t_flood ([110, 125]) is a moment; that she knew it at the Flood follows only from before(?t_warned, ?t_flood, 1), since the domains overlap. A certificate exists (guard ?t_warned <= ?t_flood, certain with that before fact), so knew(bettany_vane,s_sluice_flaw,?t_flood) is shown, proved, with the unknown itself as the value
+tests: system-spec 13.3: "an answer that follows from an unknown's bounds must be shown". Bettany learned the flaw at ?t_warned ([100, 120]) and the Flood's year ?t_flood ([110, 125]) is a moment; that she knew it at the Flood follows only from before(?t_warned, ?t_flood, 1), since the domains overlap. A certificate exists (guard ?t_warned <= ?t_flood, certain with that before fact), so knew(bettany_vane,s_sluice_flaw,?t_flood) is shown, proved, with the unknown itself as the value
 tests: the same for Aldric, through two before facts (?t_survey <= ?t_warned, ?t_warned + 1 <= ?t_flood)
 depends: 106
 step: run query 'knew(bettany_vane, s_sluice_flaw, T)'
