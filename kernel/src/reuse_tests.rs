@@ -106,7 +106,7 @@ fn rounds(m: &Model) -> Vec<(usize, Vec<Val>, u32)> {
 /// A model as a check under a choices file would report it.
 fn as_checked(m: Model) -> Result<Checked, Error> {
     let all: Vec<usize> = (0..m.view().preds().len()).filter(|&p| m.view().preds()[p].constraint).collect();
-    let mut heads = m.heads(&all);
+    let mut heads = m.heads(&all, &mut { u64::MAX })?;
     heads.sort_by(|a, b| a.atom.cmp(&b.atom));
     let (unreachable, mut violations): (Vec<_>, Vec<_>) = heads.into_iter().partition(|v| m.view().preds()[v.pred].unreachable);
     if !unreachable.is_empty() {
@@ -167,8 +167,8 @@ fn reuse_and_afresh_agree_on_generated_views() {
         let mut prev = None;
         for (vals, file) in assignments(&view, &wit) {
             let mut work = DEFAULT_MAX_WORK;
-            let plain = evaluate(&view, None, &vals, &none, &all, &mut work).and_then(as_checked);
-            let chained = evaluate(&view, prev.take(), &vals, &fixed, &varying, &mut work).and_then(as_checked);
+            let plain = evaluate(&view, None, &vals, &none, &all, &mut work, u64::MAX).and_then(as_checked);
+            let chained = evaluate(&view, prev.take(), &vals, &fixed, &varying, &mut work, u64::MAX).and_then(as_checked);
             assert_eq!(shown(&chained), shown(&plain), "{text}{w}\n{file}");
             prev = chained.ok().map(|c| c.model);
             let one = |s| check_with(&view, Some(("w", w.as_bytes())), Some(("c", file.as_bytes())), DEFAULT_MAX_WORK, s);

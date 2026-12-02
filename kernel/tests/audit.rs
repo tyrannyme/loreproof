@@ -185,3 +185,39 @@ fn assignments_are_counted() {
     assert_eq!((code, out.as_str()), (Some(0), "status consistent\nchoices all\n"));
     assert!(t < Duration::from_secs(20), "{t:?}");
 }
+
+fn cross(n: usize, rest: &str) -> String {
+    let facts: String = (0..n).map(|i| format!("entity e{i} : s. p(e{i}).\n")).collect();
+    format!("sort s. pred p(s). pred r(s, s, s).\n{facts}{rest}")
+}
+
+/// A three-way join over 1,200 entities, a kilobyte of rule or constraint, kept 1.7 billion rows within the default
+/// budget of 2,000,000,000 and allocated until the machine had no memory left. It stands here at a thousandth of that
+/// budget: a million rows, for which a work budget of 2,000,000 suffices, but not the 400,000 that the rows may count
+/// as. The error names the rule or constraint.
+#[test]
+fn what_is_held_is_bounded() {
+    let (rule, constraint) = ("r(X, Y, Z) :- p(X), p(Y), p(Z).\n", "constraint c(X, Y, Z) :- p(X), p(Y), p(Z).\n");
+    for (name, rest) in [("rule", rule), ("constraint", constraint)] {
+        let (code, out, t) = lpk(60_000, &["check", "--max-work", "2000000"], &[file(&format!("held_{name}.lore"), &cross(100, rest))]);
+        assert_eq!((code, out.lines().nth(1).map(|l| l.starts_with("error resource "))), (Some(2), Some(true)), "{name}: {out}");
+        assert!(out.contains(&format!("held_{name}.lore:102: ")), "{out}");
+        assert!(t < Duration::from_secs(5), "{t:?}");
+    }
+    let run = |n, rest: &str| {
+        let view = load(&[("t.lore".into(), cross(n, rest).into_bytes())]).unwrap();
+        check(&view, None, None, 2_000_000).map(|c| c.violations.len()).map_err(|e| (e.code, e.line))
+    };
+    // Just under the bound, and just over: 26 and 27 entities give rows of 11 units, each held twice as it is merged.
+    assert_eq!(run(26, rule), Ok(0));
+    assert_eq!(run(27, rule), Err(("resource", 29)));
+    // Violations are held as text, which counts too.
+    assert_eq!(run(13, constraint), Ok(13 * 13 * 13));
+    assert_eq!(run(18, constraint), Err(("resource", 20)));
+    // Each choice assignment has the whole bound: what the one before held is given back.
+    let choice = "choice ?c : int in [0, 9]. pred q(int). q(?c).\nr(X, Y, Z) :- p(X), p(Y), p(Z), q(_).\n";
+    assert_eq!(run(26, choice), Ok(0));
+    // An index counts: four more on the 17,576 rows of `r` are too many.
+    let probes: String = ["X, _, _", "_, X, _", "_, _, X", "X, _, X"].iter().map(|a| format!("h(X) :- p(X), r({a}).\n")).collect();
+    assert_eq!(run(26, &format!("{rule}pred h(s).\n{probes}")).map_err(|e| e.0), Err("resource"));
+}

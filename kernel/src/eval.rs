@@ -40,6 +40,10 @@ pub(crate) fn spend(work: &mut u64, n: u64) -> Result<(), Error> {
     Ok(())
 }
 
+/// What a value and an index entry of a row count as towards what is held, in units of about 8 bytes (spec 5.2).
+const VALUE: usize = 2;
+const ENTRY: usize = 5;
+
 /// Hash index on some columns: key hash -> newest row; `next[r]` is the next older row with the same hash. Rows are
 /// only appended, so every chain lists rows newest first, in decreasing row number; `Run::exec` relies on this.
 struct Index {
@@ -60,21 +64,30 @@ pub(crate) struct Rel {
 
 impl Rel {
     fn new(arity: usize) -> Rel {
-        let mut r = Rel { arity, n: 0, data: vec![], idx: vec![], round: vec![] };
-        r.index((0..arity).collect());
-        r
+        let all = Index { cols: (0..arity).collect(), head: HashMap::default(), next: vec![] };
+        Rel { arity, n: 0, data: vec![], idx: vec![all], round: vec![] }
     }
-    fn index(&mut self, cols: Vec<usize>) -> usize {
+    /// What a row counts as.
+    fn weight(&self) -> u64 {
+        (VALUE * self.arity + ENTRY * self.idx.len()) as u64
+    }
+    /// What the rows count as.
+    fn held(&self) -> u64 {
+        self.n as u64 * self.weight()
+    }
+    /// The index on some columns, made if there is none, in the `room` left.
+    fn index(&mut self, cols: Vec<usize>, room: &mut u64) -> Result<usize, Error> {
         if let Some(i) = self.idx.iter().position(|x| x.cols == cols) {
-            return i;
+            return Ok(i);
         }
+        spend(room, self.n as u64 * ENTRY as u64)?;
         let mut ix = Index { cols, head: HashMap::default(), next: vec![] };
         for r in 0..self.n {
             let h = mix(ix.cols.iter().map(|&c| self.row(r)[c]));
             ix.next.push(ix.head.insert(h, r).unwrap_or(NONE));
         }
         self.idx.push(ix);
-        self.idx.len() - 1
+        Ok(self.idx.len() - 1)
     }
     fn row(&self, r: u32) -> &[Val] {
         &self.data[r as usize * self.arity..(r as usize + 1) * self.arity]
@@ -91,8 +104,8 @@ impl Rel {
         (r != NONE).then_some(r)
     }
     /// Appends the tuple, first derived in `round` (0 for a base fact, which keeps none), unless present; returns
-    /// whether it was new. Fails with `resource` when the relation is full, long after any budget a machine can serve.
-    fn insert(&mut self, t: &[Val], round: u32) -> Result<bool, Error> {
+    /// whether it was new. Fails with `resource` when there is no `room` left for it (spec 5.2).
+    fn insert(&mut self, t: &[Val], round: u32, room: &mut u64) -> Result<bool, Error> {
         if self.find(t).is_some() {
             return Ok(false);
         }
@@ -100,6 +113,7 @@ impl Rel {
         if r >= NONE - 1 {
             return Err(Error::new("resource", "too many facts in one predicate".into()));
         }
+        spend(room, self.weight())?;
         self.data.extend_from_slice(t);
         if round > 0 {
             self.round.push(round);
@@ -137,7 +151,7 @@ struct Plan {
     negs: Vec<Probe>,
 }
 
-fn probe(atom: usize, a: &RAtom, bound: &mut [bool], rels: &mut [Rel]) -> Probe {
+fn probe(atom: usize, a: &RAtom, bound: &mut [bool], rels: &mut [Rel], room: &mut u64) -> Result<Probe, Error> {
     let (mut cols, mut key, mut acts, mut fresh) = (vec![], vec![], vec![], vec![]);
     for (c, &t) in a.args.iter().enumerate() {
         match t {
@@ -156,12 +170,12 @@ fn probe(atom: usize, a: &RAtom, bound: &mut [bool], rels: &mut [Rel]) -> Probe 
             }
         }
     }
-    Probe { atom, pred: a.pred, ix: rels[a.pred].index(cols), key, acts }
+    Ok(Probe { atom, pred: a.pred, ix: rels[a.pred].index(cols, room)?, key, acts })
 }
 
 /// Plans a rule with its positive atom `delta` first, then repeatedly the atom with the most bound columns (earliest on
 /// ties), kept in a heap so that planning takes time `n log n` in the rule's size `n`. It costs `n` units of work.
-fn plan(rule: &Rule, delta: usize, rels: &mut [Rel], work: &mut u64) -> Result<Plan, Error> {
+fn plan(rule: &Rule, delta: usize, rels: &mut [Rel], work: &mut u64, room: &mut u64) -> Result<Plan, Error> {
     spend(work, rule.body.len() as u64)?;
     let pos: Vec<&RAtom> = rule.body.iter().filter_map(|l| if let RLit::Pos(a) = l { Some(a) } else { None }).collect();
     // For each variable, the atoms in which it occurs, once per occurrence; for each atom, its bound columns.
@@ -181,7 +195,7 @@ fn plan(rule: &Rule, delta: usize, rels: &mut [Rel], work: &mut u64) -> Result<P
     let mut next = (!pos.is_empty()).then_some(delta);
     while let Some(j) = next {
         taken[j] = true;
-        let p = probe(j, pos[j], &mut bound, rels);
+        let p = probe(j, pos[j], &mut bound, rels, room)?;
         for v in p.acts.iter().filter_map(|a| if let Act::Bind(v) = a { Some(*v) } else { None }) {
             for &k in occurs[v].iter().filter(|&&k| !taken[k]) {
                 nbound[k] += 1;
@@ -193,13 +207,13 @@ fn plan(rule: &Rule, delta: usize, rels: &mut [Rel], work: &mut u64) -> Result<P
         next = std::iter::from_fn(|| heap.pop()).find(|&(n, Reverse(k))| !taken[k] && n == nbound[k]).map(|(_, Reverse(k))| k);
     }
     let guards = (0..rule.body.len()).filter(|&i| matches!(rule.body[i], RLit::Guard(..))).collect();
-    let negs = rule.body.iter().filter_map(|l| if let RLit::Neg(a) = l { Some(probe(0, a, &mut bound, rels)) } else { None });
-    Ok(Plan { scans, guards, negs: negs.collect() })
+    let negs = rule.body.iter().filter_map(|l| if let RLit::Neg(a) = l { Some(probe(0, a, &mut bound, rels, room)) } else { None });
+    Ok(Plan { scans, guards, negs: negs.collect::<Result<_, _>>()? })
 }
 
-/// One execution of a plan: the bindings it enumerates, the work left, and the distinct head tuples it found, deduplicated
-/// as they are found. Memory stays proportional to the model, not to the bindings; the tuples are checked against the
-/// model only when merged, while that hash bucket is in cache.
+/// One execution of a plan: the bindings it enumerates, the work and the room left, and the distinct head tuples it
+/// found, deduplicated as they are found. Memory stays proportional to the model, not to the bindings; the tuples are
+/// checked against the model only when merged, while that hash bucket is in cache.
 struct Run<'a> {
     rels: &'a [Rel],
     rule: &'a Rule,
@@ -207,6 +221,7 @@ struct Run<'a> {
     ranges: Vec<(u32, u32)>,
     env: Vec<Val>,
     work: u64,
+    room: u64,
     head: Vec<Val>,
     new: Rel,
 }
@@ -309,7 +324,7 @@ impl Run<'_> {
             let mut head = std::mem::take(&mut self.head);
             head.clear();
             head.extend(self.rule.head.args.iter().map(|&t| self.val(t)));
-            self.new.insert(&head, 0)?;
+            self.new.insert(&head, 0, &mut self.room)?;
             self.head = head;
         }
         Ok(())
@@ -354,11 +369,14 @@ pub struct Model<'v> {
     /// The view's rules and constraints with those values applied, where they are evaluated.
     rules: Vec<Rule>,
     rels: Vec<Rel>,
+    /// What may still be held (spec 5.2).
+    room: u64,
 }
 
 /// The model under `vals`, with the predicates of `vary` computed afresh on `prev`, which must come from this function
 /// for the same view, witness and parts; without it, those of `fixed` are computed first. Every evaluated predicate is
 /// in one part, and `fixed` reads only `fixed`. Each assignment costs the work of setting `vary` up besides evaluation.
+/// The facts of the first model, and of each made from it, may count as `room` in all (spec 5.2).
 //
 // Why reusing `fixed` gives the model of evaluating everything afresh: by induction over the strata, a predicate that
 // no choice affects has the same facts under every assignment, since its facts hold no choice and its rules read only
@@ -373,12 +391,13 @@ pub(crate) fn evaluate<'v>(
     fixed: &Part,
     vary: &Part,
     work: &mut u64,
+    room: u64,
 ) -> Result<Model<'v>, Error> {
     let mut m = match prev {
         Some(m) => m,
         None => {
             let rels = view.preds().iter().map(|p| Rel::new(p.cols.len())).collect();
-            let mut m = Model { view, rules: view.rules().to_vec(), rels, vals: vals.to_vec() };
+            let mut m = Model { view, rules: view.rules().to_vec(), rels, vals: vals.to_vec(), room };
             m.compute(fixed, work)?;
             m
         }
@@ -386,6 +405,7 @@ pub(crate) fn evaluate<'v>(
     spend(work, vary.rules.len() as u64)?;
     m.vals = vals.to_vec();
     for &p in &vary.preds {
+        m.room += m.rels[p].held();
         m.rels[p] = Rel::new(view.preds()[p].cols.len());
     }
     m.compute(vary, work)?;
@@ -406,7 +426,7 @@ impl<'v> Model<'v> {
             let overflow = || Error::new("overflow", format!("an offset term overflows in the fact {}", view.atom(f)));
             let t = ground_atom(f, &self.vals).ok_or_else(overflow)?;
             let t: Vec<Val> = t.args.iter().map(|t| if let T::Const(c) = t { *c } else { unreachable!("facts are ground") }).collect();
-            self.rels[f.pred].insert(&t, 0)?;
+            self.rels[f.pred].insert(&t, 0, &mut self.room)?;
         }
         for &s in &part.strata {
             self.stratum(s, work)?;
@@ -418,7 +438,7 @@ impl<'v> Model<'v> {
     /// positive atom as delta, over all facts. Later rounds see only new facts as delta, which only predicates of this
     /// stratum get: one plan per atom of such a predicate, made when it first has something to do.
     fn stratum(&mut self, s: usize, work: &mut u64) -> Result<(), Error> {
-        let (view, rules, rels) = (self.view, &self.rules, &mut self.rels);
+        let (view, rules, rels, room) = (self.view, &self.rules, &mut self.rels, &mut self.room);
         let heads = &view.heads()[s];
         let slot = |p: usize| view.place(p).filter(|x| x.0 == s).map(|x| x.1);
         let mut cands: Vec<(usize, usize, Option<Plan>)> = vec![];
@@ -432,6 +452,7 @@ impl<'v> Model<'v> {
             let end: Vec<u32> = heads.iter().map(|&p| rels[p].n).collect();
             for (ri, d, plan) in &mut cands {
                 let rule = &rules[*ri];
+                let at = |e: Error| if e.line > 0 { e } else { Error::at(e.code, &rule.at.file, rule.at.line, e.msg) };
                 // Atoms before the delta atom see old facts, the delta atom new ones, later atoms all. A predicate of a
                 // lower stratum is complete: all its facts are new in the first round and old after.
                 let ranges: Vec<(u32, u32)> = (rule.body.iter().filter_map(|l| if let RLit::Pos(a) = l { Some(a.pred) } else { None }))
@@ -453,17 +474,19 @@ impl<'v> Model<'v> {
                 }
                 let plan: &Plan = match plan {
                     Some(p) => p,
-                    None => plan.insert(self::plan(rule, *d, rels, work)?),
+                    None => plan.insert(self::plan(rule, *d, rels, work, room).map_err(at)?),
                 };
                 let new = Rel::new(rule.head.args.len());
-                let mut run = Run { rels: &*rels, rule, plan, ranges, env: vec![0; rule.vars.len()], work: *work, head: vec![], new };
-                run.exec()?;
-                *work = run.work;
+                let env = vec![0; rule.vars.len()];
+                let mut run = Run { rels: &*rels, rule, plan, ranges, env, work: *work, room: *room, head: vec![], new };
+                run.exec().map_err(at)?;
+                (*work, *room) = (run.work, run.room);
                 let new = run.new;
                 let rel = &mut rels[rule.head.pred];
                 for i in 0..new.n {
-                    rel.insert(new.row(i), round)?;
+                    rel.insert(new.row(i), round, room).map_err(at)?;
                 }
+                *room += new.held();
             }
             let grew = heads.iter().zip(&end).any(|(&p, &e)| rels[p].n > e);
             ds = end;
@@ -513,8 +536,13 @@ impl<'v> Model<'v> {
     pub fn ground(&self, a: &RAtom) -> Option<RAtom> {
         a.args.iter().all(|t| !matches!(t, T::Sym(u, _) if *u >= self.vals.len())).then(|| ground_atom(a, &self.vals))?
     }
-    /// The rows of the given constraints or `unreachable` statements, as violations, unsorted.
-    pub(crate) fn heads(&self, preds: &[usize]) -> Vec<Violation> {
+    /// What may still be held (spec 5.2).
+    pub(crate) fn room(&self) -> u64 {
+        self.room
+    }
+    /// The rows of the given constraints or `unreachable` statements, as violations, unsorted, in the `room` left: each
+    /// counts 8 for each character of its atom (spec 5.2).
+    pub(crate) fn heads(&self, preds: &[usize], room: &mut u64) -> Result<Vec<Violation>, Error> {
         let view = self.view;
         let mut out = vec![];
         for &c in preds {
@@ -523,10 +551,14 @@ impl<'v> Model<'v> {
                 let vals = self.rels[c].row(row);
                 let args = vals.iter().zip(&p.cols).map(|(v, ty)| view.val(*ty, *v)).collect();
                 let atom = view.atom(&RAtom { pred: c, args: vals.iter().map(|&v| T::Const(v)).collect() });
+                spend(room, 8 * atom.len() as u64).map_err(|e| match self.rules.iter().find(|r| r.head.pred == c) {
+                    Some(r) => Error::at(e.code, &r.at.file, r.at.line, e.msg),
+                    None => e,
+                })?;
                 out.push(Violation { constraint: p.name.clone(), args, atom, pred: c, row });
             }
         }
-        out
+        Ok(out)
     }
     /// Every fact of the model (not constraints), canonical, sorted bytewise.
     pub fn dump(&self) -> Vec<String> {
@@ -546,7 +578,7 @@ mod tests {
 
     /// Everything evaluated afresh.
     fn afresh(v: &View) -> Result<Model<'_>, Error> {
-        evaluate(v, None, &[], &Part::new(v, |_| false), &Part::new(v, |_| true), &mut { crate::DEFAULT_MAX_WORK })
+        evaluate(v, None, &[], &Part::new(v, |_| false), &Part::new(v, |_| true), &mut { crate::DEFAULT_MAX_WORK }, u64::MAX)
     }
 
     fn model_of(src: &str) -> Vec<String> {
