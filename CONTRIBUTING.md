@@ -29,7 +29,7 @@ You need a Rust toolchain ([rustup](https://rustup.rs) installs the version pinn
 ```sh
 git clone https://github.com/tyrannyme/loreproof.git
 cd loreproof
-cargo build --release    # target/release/loreproof and target/release/lpk (.exe on Windows)
+cargo build --release    # target/release/loreproof, lpk and lpx (.exe on Windows)
 ```
 
 The repository's `.gitattributes` checks every file out byte for byte, whatever `core.autocrlf` says: the trial world's hash chain and the test cases about carriage returns depend on it. Keep it that way.
@@ -45,11 +45,11 @@ cargo fmt --all --check
 cargo clippy --all-targets --locked -- -D warnings
 cargo test --locked
 cargo build --release --locked
-python3 oracle/run_cases.py target/release/lpk oracle/tests/cases
+python3 oracle/run_cases.py target/release/lpk oracle/tests/cases --explainer target/release/lpx
 python3 eval/run_scenarios.py --bin target/release/loreproof
 ```
 
-`run_cases.py` runs the reference implementation's hand-worked cases against the kernel; on Windows it skips, and names, the one case whose file name Windows does not allow. `run_scenarios.py` runs the scenario suite's three sequences (218 rows), each on its own fresh world, checks every verdict against its expectation, replays each world's log, and runs a concurrency test; it writes its results under `runs/` and takes about seven minutes with a release build. Every command it runs has a 120-second time limit and a 4 GB address-space limit where the platform allows one (Linux; not macOS or Windows), and its output says which limits are in force. To run one sequence alone, without the concurrency test, pass `--sequence 1`, `2` or `3` and `--concurrency no`; `--help` lists the rest. Both scripts use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
+`cargo test` covers the whole workspace: the kernel, the explainer and the gate. Its recipes test runs SETUP.md, the recipes and the contributor skill as written, with `bash`; on Windows it is ignored, with that reason in the output, because the documents' commands are for a Unix shell. `run_cases.py` runs the reference implementation's 301 hand-worked cases against the kernel, and validates the explainer's JSON output on the 37 that have a JSON fixture; on Windows it skips, and names, the one case whose file name Windows does not allow. `run_scenarios.py` runs the scenario suite's three sequences (218 rows), each on its own fresh world, checks every verdict against its expectation, replays each world's log, and runs a concurrency test; it writes its results under `runs/` and takes about seven minutes with a release build. Every command it runs has a 120-second time limit and a 4 GB address-space limit where the platform allows one (Linux; not macOS or Windows), and its output says which limits are in force. To run one sequence alone, without the concurrency test, pass `--sequence 1`, `2` or `3` and `--concurrency no`; `--help` lists the rest. Both scripts use the Python standard library only, and both exit non-zero on any mismatch. `cargo fmt --all` fixes formatting.
 
 ## Slow and optional suites
 
@@ -57,7 +57,7 @@ These are not in CI. Run each under a memory cap, as shown, so that a runaway ca
 
 ```sh
 # Kernel against the reference implementation on generated inputs, checks and proofs.
-( ulimit -v 4000000; timeout 300 python3 oracle/fuzz.py target/release/lpk "python3 oracle/ref_lpk.py" --cases 1000 --validate-json )
+( ulimit -v 4000000; timeout 300 python3 oracle/fuzz.py target/release/lpk "python3 oracle/ref_lpk.py" --cases 1000 --explainer 1 target/release/lpx --explainer 2 "python3 oracle/ref_lpk.py" )
 
 # Every accepted certificate, tested under every witness and under random extensions of the view.
 ( ulimit -v 4000000; timeout 300 python3 oracle/proof_soundness.py --cases 1000 --save-to runs/soundness )

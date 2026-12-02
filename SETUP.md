@@ -2,7 +2,7 @@
 
 You are an AI agent, and the person asked you to set up Loreproof for a project. Follow the steps in order, run every command yourself, change nothing outside what a step names, and end with the report in the last step.
 
-Loreproof keeps a shared fictional world consistent while many contributors, usually agents, write into it. One program, `loreproof`, does everything: it keeps a world in a directory, checks each contribution against the world's rules, and accepts it, holds it for review, or rejects it with a diagnostic. A second, `lpk`, is the trusted kernel on its own; nothing here needs it directly. Set up means: the program is built and on hand, a world exists for the project, it is in version control, everyone who will write to it has an identity, and a check has shown it working.
+Loreproof keeps a shared fictional world consistent while many contributors, usually agents, write into it. One program, `loreproof`, does everything: it keeps a world in a directory, checks each contribution against the world's rules, and accepts it, holds it for review, or rejects it with a diagnostic. A second, `lpk`, is the trusted kernel on its own, and a third, `lpx`, explains the kernel's findings; nothing here needs either directly. Set up means: the program is built and on hand, a world exists for the project, it is in version control, everyone who will write to it has an identity, and a check has shown it working.
 
 ## Before you start
 
@@ -10,9 +10,9 @@ Tell the person, in one or two lines: "I will build Loreproof from source (it ne
 
 ## 1. Get the binaries
 
-**From a release.** Each tagged release will have `loreproof` and `lpk` for x86_64 Linux, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases). There is no tagged release yet, so build from source.
+**From a release.** Each tagged release will have `loreproof`, `lpk` and `lpx` for Linux, macOS and Windows, with a `checksums.txt`, on the [releases page](https://github.com/tyrannyme/loreproof/releases); the README's [Install](README.md#install) section lists the archives and how to check and unpack them. There is no tagged release yet, so build from source.
 
-**From source.** You need git and a Rust toolchain ([rustup](https://rustup.rs) installs the version the repository pins; rustup is the person's to install, so ask first if `cargo` is missing). Clone outside the project, for instance next to it:
+**From source.** On Linux, macOS or Windows, you need git and a Rust toolchain ([rustup](https://rustup.rs) installs the version the repository pins; rustup is the person's to install, so ask first if `cargo` is missing). Clone outside the project, for instance next to it:
 
 <!-- not run -->
 ```sh
@@ -21,10 +21,10 @@ cd loreproof
 cargo build --release
 ```
 
-It takes a few minutes and ends with `Finished`. The programs are `target/release/loreproof` and `target/release/lpk`. Make `loreproof` reachable in one of two ways, and say which in your report:
+These commands are the same in a Unix shell and in PowerShell. The build takes a few minutes and ends with `Finished`. The programs are `target/release/loreproof`, `target/release/lpk` and `target/release/lpx` (`.exe` on Windows). Make `loreproof` reachable in one of two ways, and say which in your report:
 
-- for this shell only: `export PATH="$PWD/target/release:$PATH"`, run in the clone;
-- or copy both programs into a directory already on `PATH`, such as `~/.local/bin`.
+- for this shell only: `export PATH="$PWD/target/release:$PATH"`, run in the clone (in PowerShell on Windows, the line in the README's [PowerShell section](README.md#windows-powershell));
+- or copy the programs into a directory already on `PATH`, such as `~/.local/bin`.
 
 Do not edit shell startup files; if the person wants it permanent, give them the line. If neither is possible, use the full path to `loreproof` in every command below.
 

@@ -10,7 +10,7 @@
 //!   than `...` must be a line of the output, in the same order.
 //!
 //! Run it with `cargo test --release -p loreproof --test recipes`; `RECIPES_ONLY=owner` runs only the documents whose
-//! path contains `owner`.
+//! path contains `owner`. It runs on Linux and macOS; on Windows it is ignored, with the reason in the test output.
 mod common;
 use common::*;
 use std::path::{Path, PathBuf};
@@ -129,7 +129,10 @@ fn run_doc(doc: &Path, dir: &Path, path_var: &str, counts: &mut (usize, usize)) 
     }
 }
 
+// The documents' commands are written for a Unix shell (here-documents, `sed`, `grep`, `cp -R`), which Windows does
+// not provide; the README's PowerShell section covers the quick start there instead.
 #[test]
+#[cfg_attr(windows, ignore = "the recipes are commands for a Unix shell, which Windows does not provide")]
 fn the_setup_guide_recipes_and_skill_run_as_written() {
     let bin = Path::new(env!("CARGO_BIN_EXE_loreproof")).parent().unwrap().to_path_buf();
     let path_var = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
