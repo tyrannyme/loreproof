@@ -1,14 +1,14 @@
 # Writing for a Loreproof world
 
-For agents adding to a fictional world kept by `loreproof`: canon is a set of logical statements, and a gate checks every contribution with a small trusted kernel. Every example runs against the Ondermere world in a directory `ondermere`.
+For agents adding to a fictional world kept by `loreproof`: canon is a set of logical statements, and a gate checks every contribution with a small kernel. Every example runs against the Ondermere world in a directory `ondermere`.
 
 ## The four assurance words
 
-Every statement the tools make about a claim carries exactly one of these words.
+Every claim carries exactly one of these words.
 
 | Word | Means |
 |---|---|
-| `proved` | Holds for every value of the unknowns and choices, and no later addition can break it: the kernel accepted a certificate. |
+| `proved` | Holds for every value of the unknowns and choices: the kernel accepted a certificate. An added fact breaks it only by matching an absence it rests on; a later `same`, retraction, exclusion or quarantine can too. |
 | `checked` | Holds in canon now. A later addition may change it. |
 | `attested` | A reviewer judged it. It is not a formal result. |
 | `unreviewed` | Nobody and nothing has examined it. |
@@ -60,11 +60,11 @@ happened(ev_tide_flood, saltgate, ?tides + 40).
 attended(anselm_crane, ev_tide_flood).
 ```
 
-Accepted: Anselm died in 301, and a reckoning begun by 261 keeps him alive for the flood, so canon stays consistent; reads leave `active(anselm_crane, ?tides+40)` out as hanging on `?tides`. With `oriel_morrow`, born in 360, it is rejected, `proved`: the flood falls between 290 and 310 whatever the start.
+Accepted: Anselm died in 301, and a reckoning begun by 261 keeps him alive for the flood, so canon stays consistent; reads show `T = ?tides+40` in `active(anselm_crane, T)`, `proved`. With `oriel_morrow`, born in 360, it is rejected, `proved`: the flood falls between 290 and 310 whatever the start.
 
 ### One being, two names: `same`
 
-`same e1 = e2.` says two declared names of one sort are one being; every fact about either is about both. It changes what existing facts mean, so it needs a steward (class B).
+`same e1 = e2.` says two declared names of one sort are one being; every fact about either is about both. It changes what facts mean, so it needs a steward (class B).
 
 <!-- example cantor.lore: check 1 -->
 ```lore
@@ -84,7 +84,7 @@ Rejected: the report shows `dead_actor(anselm_crane,371)`, the fact `written att
 
 ### Moments: why a state at an in-between year is not found
 
-Rules cannot invent values, so a persisting state such as `in_office(O, P, T)` is evaluated only at years some fact mentions: Ondermere's *moments*, `moment(T) :- active(_, T)`. No fact dates anything to 305, so no office is held "in 305", though nobody left one:
+Rules cannot invent values, so a persisting state such as `in_office(O, P, T)` is evaluated only at years some fact mentions: Ondermere's *moments*, `moment(T) :- active(_, T)`. Nothing is surely dated to 305, so no office is shown as held "in 305", though nobody left one:
 
 ```sh
 loreproof query ondermere 'in_office(O, P, 305)'
@@ -110,7 +110,7 @@ loreproof proposals ondermere
 loreproof telling ondermere
 ```
 
-- `vocab` lists sorts and predicates with column types, markings and comments; `vocab NAME` shows what NAME is and the rules and constraints mentioning it. Never guess a predicate's name or column order.
+- `vocab` lists sorts and predicates with column types, markings and comments; `vocab NAME` shows what NAME is and the rules and constraints mentioning it. Never guess a name or column order.
 - `unknowns` lists each unknown and choice with its range (and the narrower one `before` facts entail) or candidates, marking, feasible candidates, and the facts that mention it.
 - `blind N`: entry N's artifacts, declared names and the vocabulary, for a blind reviewer.
 - `brief ENTITY`: everything recorded and derived about an entity (`--at T`, `--in C`, `--claims`).
@@ -158,9 +158,9 @@ knew(wren_vane, s_deep_chord, 412).
 | `@proof C` | Proof certificates. |
 | `@artifact PATH stance narration` | Your story, in `artifacts/PATH`; `stance in-world S` for a document whose content is claim set `S`. |
 
-Put into `@in` and `@expect` everything your story asserts as fact. If a later contribution breaks an expectation, your entry becomes `stale`. Restating a fact already in canon adds nothing.
+Put into `@in` and `@expect` everything your story asserts as fact. If a later contribution breaks an expectation, your entry becomes `stale`.
 
-An event you can only date roughly:
+An event dated roughly:
 
 <!-- example fair.lore: check 0 -->
 ```lore
@@ -189,7 +189,7 @@ loreproof check ondermere vigil.lore
 
 ## Reading a rejection
 
-Every world violation and failed expectation is reported, in every branch, with constraint and message, kind, assurance word, justification, your facts and canon's, open absences, and any bound your number would need. A justification that would reveal the witness is withheld.
+Every world violation and failed expectation is reported, in every branch: constraint and message, kind, assurance word, justification, your facts and canon's, open absences, and any bound your number would need. A justification that would reveal the witness is withheld.
 
 <!-- example masque.lore: check 1 -->
 ```lore
@@ -289,7 +289,7 @@ The gate also searches for certificates; it always finds one when the reasoning 
 ## Unknowns, choices, branches
 
 - An **unknown** has one true value canon does not record: one value that breaks nothing suffices.
-- A **choice** is decided by the reader or player, such as a route or the order of two chapters: every constraint and expectation must hold for *every* value, under one witness. The gate never picks a value. Each assignment is checked, so domains multiply; past 1,000,000 assignments the check is refused.
+- A **choice** is decided by the reader or player, such as a route or the order of two chapters: every constraint and expectation must hold for *every* value, under one witness. The gate never picks a value. Domains multiply; past 1,000,000 assignments the check is refused.
 - A **branch** (`@continuity`) suits alternatives that differ in many facts, or an unknown whose value depends on what is chosen.
 
 <!-- example road.lore: check 1 -->
@@ -307,9 +307,9 @@ happened(ev_road, saltgate, ?t_road).
 attended(anselm_crane, ev_road).
 ```
 
-Anselm died in 301, so this is rejected `under 1 of 4 reachable choice combinations: ?t_road=302`, `proved under ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are not secret and are always shown; reads say `hangs on ?t_road, a choice`.
+Anselm died in 301, so this is rejected `under 1 of 4 reachable choice combinations: ?t_road=302`, `proved under ?t_road=302`; with `unknown` instead of `choice` it is accepted. Choice values are always shown; reads say `hangs on ?t_road, a choice`.
 
-Choices may depend on each other: the year of a visit means nothing if the visit is not made. An `unreachable` statement names combinations that cannot occur, and nothing needs to hold under them. It removes combinations from checking, so adding, changing or removing one is the owner's (class C). Every verdict then says how many combinations are reachable, here 7 of 12; one that leaves none is rejected. Reads show what holds under every reachable combination, leave out and count what holds under some, and do not mention what holds under none.
+Choices may depend on each other: the year of a visit means nothing if the visit is not made. An `unreachable` statement names combinations that cannot occur, and nothing needs to hold under them. It removes combinations from checking, so adding, changing or removing one is the owner's (class C). Verdicts then say how many combinations are reachable, or, as here, that the number depends on unknowns; one that leaves none is rejected. Reads show what holds under every reachable combination, leave out and count what holds under some, and do not mention what holds under none.
 
 <!-- example visit.lore: check 3 -->
 ```lore
@@ -349,7 +349,7 @@ attended(?last_ringer, ev_last_peal).
 
 ## Branches that come back together
 
-Some stories hold that exclusive courses of events all happened, and one history continues after them. Written into the base, what came after is inherited by every branch and contradicts most of them. A *merged continuity* keeps it apart. A miniature world, separate from Ondermere, with three exclusive outcomes of one night:
+In some stories exclusive courses of events all happened, and one history continues. Written into the base, what came after is inherited by every branch and contradicts most of them. A *merged continuity* keeps it apart. A miniature world, separate from Ondermere, with three exclusive outcomes of one night:
 
 <!-- file crossing.lore -->
 ```lore
@@ -501,7 +501,7 @@ A claim line may mention canon's unknowns and choices, with offsets (a claim set
 
 ## Supposing an account true
 
-Line by line, a world of conflicting sources is mostly `open`. The better questions are whether an account can be true at all, and which accounts can be true together:
+Line by line, a world of conflicting sources is mostly `open`. Better questions: can an account be true at all, and which can be true together?
 
 ```sh
 loreproof accounts ondermere
@@ -509,13 +509,13 @@ loreproof suppose ondermere testimony_of_vey chronicle_of_aumery
 loreproof suppose ondermere lantern_whisper --query 'culprit(ev_burning, P)'
 ```
 
-A *hypothesis* is the view with the claim sets' lines added as if asserted: facts, `same` lines, `not` lines and derived lines as requirements, `or` and `if` lines by trying their cases (at most 64). It lasts one command and never enters canon. `tenable` means some witness leaves no contradiction under every reachable choice combination; `missing` violations are listed as unsupported. `untenable` is `proved under the hypothesis` with a certificate; `checked` when a contradiction holds whatever the witness, or every combination of candidates of the entity-valued unknowns it hangs on (at most 4,096) ends in one; `unresolved` only when the search ran out first. The lines responsible are those in any contradiction, across all cases tried. Here the chronicle cannot be true even alone: it puts Anselm at an installation in 309, after he died; supposed with the testimony it clashes with the testimony's own `died(anselm_crane,301)` too, while the testimony can be true with every other account. `accounts` lists each claim set, the pairs that cannot be true together, and the *families*, the largest sets that can, per *dispute*: claim sets grouped by the clashes that connect them, each dispute's families apart; claim sets that clash with nothing are listed once. Families are exact while a dispute has at most 16 claim sets (10 with identity lines). The grouping depends on how sources were divided into claim sets: one document per claim set reads best. Every line of `suppose` says it holds under the hypothesis; nothing says which tenable account is true.
+A *hypothesis* is the view with the claim sets' lines added as if asserted: facts, `same` lines, `not` lines and derived lines as requirements, `or` and `if` lines by trying their cases (at most 64). It never enters canon. `tenable` means some witness leaves no contradiction under every reachable choice combination; `missing` violations are listed as unsupported. `untenable` is `proved under the hypothesis` with a certificate; `checked` when a contradiction holds whatever the witness, or every combination of candidates of the entity-valued unknowns it hangs on (at most 4,096) ends in one; `unresolved` only when the search ran out first. The lines responsible are those in any contradiction, across all cases tried. Here the chronicle cannot be true even alone: it puts Anselm at an installation in 309, after he died; supposed with the testimony it clashes with the testimony's own `died(anselm_crane,301)` too, while the testimony can be true with every other account. `accounts` lists each claim set, the pairs that cannot be true together, and the *families*, the largest sets that can, per *dispute*: claim sets grouped by the clashes that connect them, each dispute's families apart; claim sets that clash with nothing are listed once. Families are exact while a dispute has at most 16 claim sets, or 10 with an `unreachable` statement, or when any claim set has a `same` line or adds a fact of a predicate with a closure. The grouping depends on how sources were divided into claim sets: one document per claim set reads best. Every line of `suppose` says it holds under the hypothesis; nothing says which tenable account is true.
 
 `mistaken` is also supported by a claim set untenable as a whole with a certificate, even when no line alone is refuted.
 
 ## Proposals, telling rules, and who decided what
 
-A proposal is on record and not canon: nothing reads it. The gate says whether adopting it now would be accepted, `adoptable`, `conflicts`, or `not decided` (the search ran out), and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it. To propose removing statements, write `@proposed-retract C`: nothing is removed until the proposal is adopted, and adopting it is a revision. A `@retract` beside `@proposed` is a real retraction, applied at once.
+A proposal is on record, not canon: nothing reads it. The gate says whether adopting it would be accepted, `adoptable`, `conflicts`, or `not decided` (the search ran out), and recomputes it whenever canon changes (`loreproof proposals`). `@adopts N` makes it canon (a steward at least); `@supersedes N` withdraws it. To propose removing statements, write `@proposed-retract C`: nothing is removed until the proposal is adopted, and adopting it is a revision. A `@retract` beside `@proposed` is a real retraction, applied at once.
 
 <!-- example doubt.lore: check 0 -->
 ```lore
@@ -603,4 +603,4 @@ A revision retracts or supersedes, or, at class C, adds a rule that earlier entr
 loreproof coverage ondermere
 ```
 
-The gate guarantees only that no stated constraint is violated; what no constraint reaches is accepted unquestioned. `coverage` lists the constraints that can fire on each predicate and column, then predicates nothing reaches, free exemptions, unrelated time and entity columns, columns no uniqueness rule protects, and unconstrained unknowns. It is a list of questions, not a licence: a story that duplicates a person under a new name passes every check and is still wrong.
+The gate guarantees only that no stated constraint is violated; what no constraint reaches is accepted unquestioned. `coverage` lists the constraints that can fire on each predicate and column, then predicates nothing reaches, free exemptions, unrelated time and entity columns, columns no uniqueness rule protects, and unconstrained unknowns. It is a list of questions: a story that duplicates a person under a new name passes every check and is still wrong.

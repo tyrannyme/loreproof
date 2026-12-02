@@ -128,7 +128,7 @@ p1  class C  by owner  "One death per person; masters older than apprentices"  (
 ...
 ```
 
-It is parked because it would quarantine an entry. The hint names a steward; for class C, only the owner releases it:
+It is parked because it would quarantine an entry. The hint says `--as owner`, since class C waits for the owner:
 
 ```sh
 loreproof review thornwick p1 --as owner approve --note "a person dies once"

@@ -109,7 +109,7 @@ ACCEPTED "Cass at the harvest" as entry 4 (class A)
 ...
 ```
 
-Every read command takes `--in BRANCH`; without it, it reads the trunk.
+`query`, `explain`, `why-not`, `prove`, `brief`, `unknowns`, `accounts` and `suppose` take `--in BRANCH`; without it, they read the trunk.
 
 ## 3. A player's decision: choices
 
