@@ -16,13 +16,16 @@
 use crate::bounds::{self, Bounds};
 use crate::canon::Canon;
 use crate::just;
-use crate::pipeline::{ContEval, Searched, SEALED_BUDGET};
+use crate::pipeline::{ContEval, Searched};
 use crate::search::{self, Search};
 use crate::text::Text;
 use loreproof_kernel::syntax::Term;
 use loreproof_kernel::Dom;
 use loreproof_kernel::Violation;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// Kernel checks per alternative witness searched for.
+const DEMO_BUDGET: usize = 12;
 
 /// Alternative witnesses tried per group of expectations, beyond the exhaustive sealed candidates.
 const MAX_ALTS: usize = 40;
@@ -109,20 +112,32 @@ pub fn demonstrate(
         .map(|u| u.name.as_str())
         .collect();
     sealed.sort();
-    let others_of = |name: &str| -> Vec<String> {
+    // The values tried for an unknown: each other candidate of an entity-valued one; for a numeric one, the values that
+    // can matter (the integers written in the expectation and in the facts and rules it depends on, each with its
+    // neighbours, as the bounds' points are chosen) and the ends of its feasible range, inside that range. None of them
+    // depends on the stored witness.
+    let others_of = |name: &str, i: usize| -> Vec<String> {
         let Some(k) = view.sym(name) else { return vec![] };
         let cur = w.get(name);
         let vals: Vec<String> = match &view.syms()[k].dom {
             Dom::Set(c) => c.iter().map(|&e| view.entities()[e as usize].0.clone()).collect(),
-            // The ends of the feasible range by domains and `before` facts; then, since other constraints may rule
-            // the ends out, the neighbours of the current value and the midpoints towards each end.
-            Dom::Range(..) => match (search::range(view, k), cur.and_then(|c| c.parse::<i64>().ok())) {
-                (Some((lo, hi)), Some(c)) => {
-                    let mid = |e: i64| c + (e - c) / 2;
-                    [lo, hi, c - 1, c + 1, mid(lo), mid(hi)].into_iter().filter(|v| (lo..=hi).contains(v)).map(|v| v.to_string()).collect()
+            Dom::Range(..) => match search::range(view, k) {
+                Some((lo, hi)) => {
+                    let mut vs: BTreeSet<i64> = BTreeSet::from([lo, hi]);
+                    for n in mattering(view, &canon.expects[i].item.atom) {
+                        vs.extend([n.saturating_sub(1), n, n.saturating_add(1)]);
+                        // A written integer may be compared with the unknown through an offset.
+                        for off in offsets_of(view, k) {
+                            vs.extend([
+                                n.saturating_sub(off).saturating_sub(1),
+                                n.saturating_sub(off),
+                                n.saturating_sub(off).saturating_add(1),
+                            ]);
+                        }
+                    }
+                    vs.into_iter().filter(|v| (lo..=hi).contains(v)).map(|v| v.to_string()).collect()
                 }
-                (Some((lo, hi)), None) => [lo, hi].iter().map(|v| v.to_string()).collect(),
-                _ => vec![],
+                None => vec![],
             },
         };
         let mut out: Vec<String> = vec![];
@@ -138,12 +153,21 @@ pub fn demonstrate(
         let named: BTreeSet<&str> =
             targets.iter().flat_map(|t| t.1.iter()).map(String::as_str).filter(|n| !keep.contains(*n) && !sealed.contains(n)).collect();
         let mut alts: Vec<(String, String)> = vec![];
+        let first = targets[0].0;
         for u in sealed.iter().filter(|u| !keep.contains(**u)) {
-            alts.extend(others_of(u).into_iter().map(|v| (u.to_string(), v)));
+            alts.extend(others_of(u, first).into_iter().map(|v| (u.to_string(), v)));
         }
         let exhaustive = alts.len();
         for u in &named {
-            alts.extend(others_of(u).into_iter().map(|v| (u.to_string(), v)));
+            let mut vals: Vec<String> = vec![];
+            for (i, _) in &targets {
+                for v in others_of(u, *i) {
+                    if !vals.contains(&v) {
+                        vals.push(v);
+                    }
+                }
+            }
+            alts.extend(vals.into_iter().map(|v| (u.to_string(), v)));
         }
         alts.truncate(exhaustive + MAX_ALTS);
         let tried: BTreeSet<&str> = alts.iter().map(|a| a.0.as_str()).collect();
@@ -155,7 +179,7 @@ pub fn demonstrate(
             }
             let mut fixed = pins.clone();
             fixed.insert(u.clone(), v.clone());
-            let Ok(f) = (Search { view, start: w, fixed: &fixed, hard: &just::world, soft: &none, budget: SEALED_BUDGET }).run() else {
+            let Ok(f) = (Search { view, start: w, fixed: &fixed, hard: &just::is_world, soft: &none, budget: DEMO_BUDGET }).run() else {
                 continue;
             };
             let Some(checked) = f.universal.as_ref().filter(|_| f.found) else { continue };
@@ -179,4 +203,60 @@ pub fn demonstrate(
         }
     }
     Ok(out)
+}
+
+/// The integers that can matter for an expectation's atom: those written in it, and those written in the facts, rules
+/// and closures of what its predicate depends on.
+fn mattering(view: &loreproof_kernel::View, a: &loreproof_kernel::syntax::Atom) -> BTreeSet<i64> {
+    use loreproof_kernel::syntax::{Lit, Stmt};
+    let mut out: BTreeSet<i64> = a.args.iter().filter_map(|t| if let Term::Int(n) = t { Some(*n) } else { None }).collect();
+    let Some(p) = view.pred(&a.pred) else { return out };
+    let mut preds: BTreeSet<String> = just::base_deps(view, p).into_iter().map(|q| view.preds()[q].name.clone()).collect();
+    // The derived predicates in between, whose rules hold the guards.
+    let mut todo = vec![a.pred.clone()];
+    while let Some(q) = todo.pop() {
+        for l in view.statements() {
+            if let Stmt::Rule(h, b) = &l.stmt {
+                if h.pred == q {
+                    for x in b {
+                        if let Lit::Pos(y) | Lit::Neg(y) = x {
+                            if preds.insert(y.pred.clone()) {
+                                todo.push(y.pred.clone());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    preds.insert(a.pred.clone());
+    let ints =
+        |args: &[Term], out: &mut BTreeSet<i64>| out.extend(args.iter().filter_map(|t| if let Term::Int(n) = t { Some(*n) } else { None }));
+    for l in view.statements() {
+        match &l.stmt {
+            Stmt::Fact(f) | Stmt::Closed(f) if preds.contains(&f.pred) => ints(&f.args, &mut out),
+            Stmt::Rule(h, b) if preds.contains(&h.pred) => {
+                ints(&h.args, &mut out);
+                for x in b {
+                    match x {
+                        Lit::Pos(y) | Lit::Neg(y) => ints(&y.args, &mut out),
+                        Lit::Guard(l, _, r) => {
+                            out.extend(l.iter().chain(r).filter_map(|t| if let Term::Int(n) = t.1 { Some(n) } else { None }))
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// The offsets with which an unknown is written in the facts of a view (`?u + n`).
+fn offsets_of(view: &loreproof_kernel::View, k: usize) -> BTreeSet<i64> {
+    view.facts()
+        .iter()
+        .flat_map(|f| f.args.iter())
+        .filter_map(|t| if let loreproof_kernel::T::Sym(u, n) = t { (*u == k && *n != 0).then_some(*n) } else { None })
+        .collect()
 }

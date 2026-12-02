@@ -141,7 +141,7 @@ pub struct Occurs {
     pub reachable: Option<u64>,
     /// The first combinations it occurs under (at most `LISTED`), in the kernel's order.
     pub under: Vec<BTreeMap<String, String>>,
-    /// More than `just::EXACT` combinations: decided by the kernel's `choice_dependent` flag, and a violation that
+    /// More than `just::exact()` combinations: decided by the kernel's `choice_dependent` flag, and a violation that
     /// depends on the choices is listed under the one combination it was found under.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub approximate: bool,
@@ -186,7 +186,7 @@ impl Occurs {
             (false, ..) => format!(
                 "under the choices {} (approximate: more than {} combinations, so the gate does not list every combination it occurs under)",
                 list(&self.under),
-                crate::just::EXACT
+                crate::just::exact()
             ),
         }
     }
@@ -233,12 +233,14 @@ fn arises_everywhere(model: &Model, cert: &Certifier, v: &Violation, root: &str)
         crate::open::unknowns(view).map(|k| (view.syms()[k].name.clone(), view.val(view.syms()[k].ty, model.values()[k]))).collect();
     let mut all = true;
     let r = crate::just::each(view, &w, &mut |_, m, _| {
+        let m = &m;
+        let m = &m;
         if all {
             let found = crate::just::violations(m).into_iter().find(|x| x.atom == v.atom);
             all = found.is_some_and(|x| {
                 !crate::just::flags(m, x.pred, x.row).witness_dependent || {
                     let j = justify(m, x.pred, x.row);
-                    j.root(view) == root && cert.everywhere(&j)
+                    j.root(view) == root && crate::every::everywhere(cert, &j)
                 }
             });
         }
@@ -304,10 +306,11 @@ pub fn stated(canon: &Canon, built: &Built, atom: &str, me: u32) -> (Vec<String>
         out.push(match o {
             Origin::Stmt(i) => {
                 mine |= canon.stmts[*i].owner == me;
-                // Under `same`, a fact is found by its text with representatives: say how it was written.
+                // Under `same`, a fact is found by its text with representatives and shown under the names first
+                // declared: say how it was written when that differs from how it is shown.
                 let written = canon.stmts[*i].src.text.trim_end_matches('.');
                 let p = stmt_place(canon, *i, me);
-                if written == atom {
+                if written == built.shown(atom) {
                     p
                 } else {
                     format!("{p}, written {written}")
@@ -713,7 +716,8 @@ pub fn diagnose(canon: &Canon, cont: &str, built: &Built, model: &Model, cert: &
     };
     // The kernel's flag is coarse: a justification that holds as written for every completion does not hang on the
     // witness, even when an open absence leaves it without a certificate (spec 5.7).
-    let wd = (j.flags.witness_dependent && (certificate.is_some() || !cert.everywhere(&j))) || (!reach.is_empty() && certificate.is_none());
+    let wd = (j.flags.witness_dependent && (certificate.is_some() || !crate::every::everywhere(cert, &j)))
+        || (!reach.is_empty() && certificate.is_none());
     let hangs_on: Vec<String> = if wd {
         let mut h: Vec<String> =
             j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();

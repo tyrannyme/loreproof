@@ -84,6 +84,9 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
     let canon = &world.canon;
     let r = rules_of(canon);
     let (built, view) = open_plain(world, "trunk", &[])?;
+    if let Some(name) = name {
+        return Ok(mentions_of(world, &r, name));
+    }
     let free = authority::free_exemptions(r.stmts().iter());
     let mut s = String::new();
     let mut sorts = vec![];
@@ -141,33 +144,107 @@ pub fn vocab(world: &World, store: &Store, name: Option<&str>) -> Result<(String
             aka.push(json!({"entity": r, "also_known_as": others, "by": by}));
         }
     }
+    s += "predicates are open: a fact that is not stated is unknown, not false. Constraint messages: loreproof vocab WORLD CONSTRAINT\n";
+    Ok((s, json!({"sorts": sorts, "predicates": preds, "aliases": aka})))
+}
+
+/// `vocab NAME`: what NAME is (a predicate's columns and markings, a sort), and the rules and constraints that mention
+/// it, each with its message; not the whole vocabulary.
+fn mentions_of(world: &World, r: &Rules, name: &str) -> (String, Value) {
+    let canon = &world.canon;
+    let mut s = String::new();
+    let mut what = Value::Null;
+    if let Some((cols, guarded)) = r.preds.get(name) {
+        let kind = if r.derived(name) { "derived" } else { "base" };
+        let closed: Vec<String> = r.closures.iter().filter(|c| c.pred == name).map(|c| format!("closed {}", c.text())).collect();
+        let free = authority::free_exemptions(r.stmts().iter());
+        let exempt = free.get(name).map(|cs| format!("; free exemption: only switches off {}", cs.join(", "))).unwrap_or_default();
+        s += &format!(
+            "{name}({}): {kind}{}{}{exempt}\n",
+            cols.join(", "),
+            if *guarded { ", guarded" } else { "" },
+            closed.iter().map(|c| format!("; {c}")).collect::<String>()
+        );
+        what = json!({"predicate": name, "columns": cols, "derived": r.derived(name), "guarded": guarded, "closures": closed, "free_exemption": free.get(name)});
+    } else if r.sorts.iter().any(|x| x == name) {
+        s += &format!("{name}: a sort\n");
+        what = json!({"sort": name});
+    }
+    s += &format!("rules and constraints that mention {name}:\n");
     let mut about = vec![];
-    if let Some(name) = name {
-        s += &format!("rules and constraints that mention {name}:\n");
-        for i in canon.stmts_in("trunk") {
-            let st = &canon.stmts[i];
-            let hit = match &st.src.stmt {
-                Stmt::Rule(h, b) => h.pred == name || mentions(b, name),
-                Stmt::Constraint(n, _, b) | Stmt::Unreachable(n, _, b) => n == name || mentions(b, name),
-                _ => false,
+    for i in canon.stmts_in("trunk") {
+        let st = &canon.stmts[i];
+        let hit = match &st.src.stmt {
+            Stmt::Rule(h, b) => h.pred == name || mentions(b, name),
+            Stmt::Constraint(n, _, b) | Stmt::Unreachable(n, _, b) => n == name || mentions(b, name),
+            _ => false,
+        };
+        if hit {
+            let at = format!("entry {} line {}", st.owner, st.src.line);
+            let msg = match &st.src.stmt {
+                Stmt::Constraint(n, ..) => canon.entry(st.owner).contrib.messages.get(n).cloned(),
+                _ => None,
             };
-            if hit {
-                let at = format!("entry {} line {}", st.owner, st.src.line);
-                let msg = match &st.src.stmt {
-                    Stmt::Constraint(n, ..) => canon.entry(st.owner).contrib.messages.get(n).cloned(),
-                    _ => None,
-                };
-                s += &format!("  {}    [{at}]{}\n", st.src.text, msg.as_ref().map(|m| format!("\n      message: {m}")).unwrap_or_default());
-                about.push(json!({"statement": st.src.text, "at": at, "message": msg}));
+            s += &format!("  {}    [{at}]{}\n", st.src.text, msg.as_ref().map(|m| format!("\n      message: {m}")).unwrap_or_default());
+            about.push(json!({"statement": st.src.text, "at": at, "message": msg}));
+        }
+    }
+    if about.is_empty() {
+        s += "  none\n";
+    }
+    (s, json!({"name": name, "is": what, "mentions": about}))
+}
+
+/// `blind N` (spec 11.2): what a blind reviewer of entry N's artifacts needs and nothing more: each artifact's path and
+/// stance, the entity names and sorts the entry declares, and the vocabulary (sorts, and predicates with their column
+/// types). No fact, expectation, claim line or proposal of the entry is shown.
+pub fn blind(world: &World, store: &Store, n: u32) -> Result<(String, Value), String> {
+    let canon = &world.canon;
+    if n == 0 || n > canon.head() {
+        return Err(format!("entry {n} does not exist"));
+    }
+    let (_, verdict) = store.read_entry(n)?;
+    let e = canon.entry(n);
+    let mut s = format!(
+        "blind review of entry {n} \"{}\": what a reviewer needs before reading its artifacts, and nothing of its content\n",
+        e.contrib.title
+    );
+    s += "artifacts:\n";
+    let arts: Vec<Value> = verdict.artifacts.iter().map(|a| json!({"path": a.path, "stance": a.stance})).collect();
+    for a in &verdict.artifacts {
+        s += &format!("  {}    [{}]\n", a.path, a.stance);
+    }
+    if arts.is_empty() {
+        s += "  none\n";
+    }
+    s += "entities it declares:\n";
+    let mut ents = vec![];
+    for sec in &e.contrib.sections {
+        if let crate::contrib::Section::In { cont, stmts, .. } = sec {
+            for src in stmts {
+                if let Stmt::Entity(x, sort) = &src.stmt {
+                    s += &format!("  {x} : {sort}    [in {cont}]\n");
+                    ents.push(json!({"entity": x, "sort": sort, "continuity": cont}));
+                }
             }
         }
-        if about.is_empty() {
-            s += "  none\n";
-        }
-        let _ = &built;
     }
-    s += "predicates are open: a fact that is not stated is unknown, not false. Constraint messages: loreproof vocab WORLD CONSTRAINT\n";
-    Ok((s, json!({"sorts": sorts, "predicates": preds, "mentions": about, "aliases": aka})))
+    if ents.is_empty() {
+        s += "  none\n";
+    }
+    let r = rules_of(canon);
+    s += "vocabulary:\n";
+    let mut preds = vec![];
+    for so in &r.sorts {
+        s += &format!("  sort {so}\n");
+    }
+    for (p, (cols, _)) in &r.preds {
+        let derived = r.derived(p);
+        s += &format!("  {p}({}){}\n", cols.join(", "), if derived { "    (derived: not stated as a fact)" } else { "" });
+        preds.push(json!({"predicate": p, "columns": cols, "derived": derived}));
+    }
+    s += "write the facts the artifact asserts as ground facts over this vocabulary, one per line, without reading the entry's own sections; then: loreproof attest WORLD N --artifact PATH --claims FILE --as reviewer:NAME\n";
+    Ok((s, json!({"entry": n, "artifacts": arts, "entities": ents, "sorts": r.sorts, "predicates": preds})))
 }
 
 /// `unknowns [--in C]`: every unknown and choice with its domain, marking, and the facts that mention it; never a
@@ -199,14 +276,37 @@ pub fn unknowns(world: &World, cont: &str) -> Result<(String, Value), String> {
         let text = if m.is_choice() { &mut chosen } else { &mut s };
         let mark = if m.is_choice() { "" } else { m.word() };
         *text += &format!("  {} : {ty} in {dom}{}{mark}    [{at}]\n", u.name, if mark.is_empty() { "" } else { " " });
+        // The range the domains and `before` facts of the view entail, beside the declared one: computed from the
+        // declarations and facts, never from the witness.
+        let entailed = match u.dom {
+            Dom::Range(lo, hi) if !m.is_choice() => crate::search::range(&view, k).filter(|r| *r != (lo, hi)),
+            _ => None,
+        };
+        if let Some((lo, hi)) = entailed {
+            *text += &format!("    by the domains and before facts: in [{lo}, {hi}]\n");
+        }
+        let open = world.derived.undecided.get(cont).and_then(|m| m.get(&u.name)).cloned().unwrap_or_default();
         if let Some(f) = &feasible {
-            *text += &format!("    candidates still feasible: {}\n", f.join(", "));
+            let shown: Vec<&String> = f.iter().filter(|c| !open.contains(c)).collect();
+            *text += &format!(
+                "    candidates still feasible: {}\n",
+                if shown.is_empty() { "none shown".into() } else { shown.iter().map(|c| c.as_str()).collect::<Vec<_>>().join(", ") }
+            );
+            if !open.is_empty() {
+                *text += &format!("    not decided (counted as feasible): {}\n", open.join(", "));
+            }
         }
         for f in &facts {
             let (st, _) = report::stated(canon, &built, f, 0);
             *text += &format!("    {f}    [{}]\n", st.join("; "));
         }
         let mut j = json!({"type": ty, "domain": dom, "declared": at, "feasible": feasible, "facts": facts});
+        if let Some((lo, hi)) = entailed {
+            j["entailed_range"] = json!([lo, hi]);
+        }
+        if !open.is_empty() {
+            j["not_decided"] = json!(open);
+        }
         if m.is_choice() {
             j["choice"] = json!(u.name);
             choices.push(j);
@@ -269,7 +369,7 @@ pub fn proposals(world: &World) -> (String, Value) {
             stmts.push(json!({"statement": p.src.text, "continuity": p.cont, "line": p.src.line, "attributed_to": name, "date": date, "retract": p.retract}));
         }
         let mut diags = vec![];
-        if st.status == "conflicts" {
+        if st.status == "conflicts" || st.status == "not decided" {
             let (_, ds) = crate::statuses::proposal_status(canon, &world.derived.feasible, entry);
             for d in &ds {
                 s += &report::render(d, &mut shared);

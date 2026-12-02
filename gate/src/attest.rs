@@ -2,9 +2,7 @@
 //! the comparison with what the contribution declared is mechanical.
 use crate::canon::ClaimSet;
 use crate::contrib::{Claim, ClaimLine, Section, Src, Stance, Standing};
-use crate::just;
-use crate::pipeline::{check_view, open_view, World};
-use crate::prover::Certifier;
+use crate::pipeline::World;
 use crate::store::{self, Store};
 use crate::text::Text;
 use loreproof_kernel::syntax::{self, Stmt, Term};
@@ -160,15 +158,10 @@ fn compare(
             (a, cont.map(str::to_string).or(first).unwrap_or_else(|| "trunk".into()))
         }
     };
-    let (built, view, witness) = open_view(world, &cont, false)?;
-    let (model, _) = check_view(world, &built, &view, &witness)?;
-    let cert = Certifier::new(&view);
-    // Base facts: their status as claim-set content would have it (entailed, refuted, open or alleged).
-    let base: Vec<Src> = facts
-        .iter()
-        .filter(|f| matches!(&f.stmt, Stmt::Fact(a) if view.pred(&a.pred).is_some_and(|p| !view.preds()[p].derived)))
-        .cloned()
-        .collect();
+    let (built, view) = crate::query::open_plain(world, &cont, &[])?;
+    // Every fact: its status as claim-set content would have it (entailed, refuted, open or alleged), computed as claim
+    // statuses are, never under the stored witness (spec 13.1).
+    let base: Vec<Src> = facts.iter().filter(|f| matches!(&f.stmt, Stmt::Fact(a) if view.pred(&a.pred).is_some())).cloned().collect();
     let probe = ClaimSet {
         owner: n,
         name: "attestation".into(),
@@ -183,8 +176,11 @@ fn compare(
             })
             .collect(),
     };
-    let statuses = crate::claims::statuses(&cert, &model, &witness, &probe, &mut crate::claims::Hyp::default())
-        .map_err(|e| format!("{} error: {}", e.code, e.msg))?;
+    let space = crate::hypo::Space::new(&world.canon, &cont).ok();
+    let statuses = crate::claims::with_view(&view, &[&probe], &mut |every| {
+        let ctx = crate::claims::Ctx::new(every, space.as_ref());
+        crate::claims::statuses(&ctx, &probe)
+    })?;
     let mut results = vec![];
     let mut s = format!("claims extracted by the reviewer, compared with {cont}:\n");
     for f in &facts {
@@ -202,7 +198,7 @@ fn compare(
                 ("entailed", Some(x)) => (Some(if x == "proved" { "proved" } else { "checked" }), st.note.clone()),
                 _ => (None, st.note.clone()),
             },
-            None => derived_status(&cert, &model, a),
+            None => (None, format!("{} does not fit the vocabulary", a.text())),
         };
         let conflicting = st.is_some_and(|st| st.status == "refuted");
         let verdict = if conflicting {
@@ -233,26 +229,4 @@ fn compare(
     }
     s += "assurance: attested. The extraction is the reviewer's judgement; only this comparison is mechanical.\n";
     Ok((s, results, cont))
-}
-
-/// Whether a fact of a derived predicate is derivable in the current canon: `proved` with a certificate, `checked`
-/// when it holds and does not hang on a witness value or a choice assignment, otherwise not (and the note says why).
-fn derived_status(cert: &Certifier, model: &loreproof_kernel::Model, a: &syntax::Atom) -> (Option<&'static str>, String) {
-    let view = cert.view;
-    let Some(goal) = just::resolve(view, a) else { return (None, format!("{a} does not fit the vocabulary", a = a.text())) };
-    let args: Vec<String> = a.args.iter().map(|t| t.text()).collect();
-    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
-    match loreproof_explain::text::lookup(model, &a.pred, &refs) {
-        Some((p, row)) => {
-            let j = just::justify(model, p, row);
-            if cert.for_just(&j, &goal, false, "attested").or_else(|| cert.search(&goal, false, "attested")).is_some() {
-                (Some("proved"), "derived in canon, with a certificate".into())
-            } else if !j.flags.witness_dependent && !j.flags.choice_dependent {
-                (Some("checked"), "derived in canon".into())
-            } else {
-                (None, "may hold or not depending on values canon leaves open".into())
-            }
-        }
-        None => (None, "not derived in canon".into()),
-    }
 }

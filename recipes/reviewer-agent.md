@@ -50,17 +50,28 @@ ACCEPTED "The first frost" as entry 3 (class A)
 
 ## 2. Prepare the packet
 
-The packet is the story, every entity name declared in the world (names only, no facts), the vocabulary, and the telling rules:
+The packet is the story, every entity name declared in the world (names only, no facts), what `loreproof blind` prints for the entry, and the telling rules:
 
 ```sh
 mkdir -p review/3
 cp thornwick/log/000003/artifacts/first-frost.md review/3/
 grep -h '^entity ' thornwick/log/*/contribution.lore > review/3/names.txt
-loreproof vocab thornwick | sed -E 's/, [0-9]+ fact\(s\)//' > review/3/vocab.txt
+loreproof blind thornwick 3 > review/3/blind.txt
 loreproof telling thornwick > review/3/telling.txt
+cat review/3/blind.txt
 ```
 
-The names list includes the entry's own new names (here `ev_first_frost`): without them the reviewer cannot name what the story introduces. It reveals that the entry declared them, not what it says about them. The `sed` removes the fact counts `vocab` prints beside each predicate, which would show which predicates the entry used. What is left still says a little: a free exemption is marked as one, which hints at a rule the story may be testing.
+```text
+blind review of entry 3 "The first frost": what a reviewer needs before reading its artifacts, and nothing of its content
+artifacts:
+  first-frost.md    [narration]
+entities it declares:
+  ev_first_frost : event    [in trunk]
+vocabulary:
+...
+```
+
+`blind` prints what a blind review needs and nothing more: the path and stance of each artifact, the entity names and sorts the entry declares (here `ev_first_frost`: without it the reviewer cannot name what the story introduces), and the vocabulary, sorts and predicates with their columns. It shows no fact, expectation, claim line or proposal of the entry, and no fact counts, which would show which predicates the entry used: in the terms of `attest`, it is everything the reviewer may see before extracting the facts. The names list adds the names the world already had.
 
 ## 3. The instructions to give it
 
@@ -70,13 +81,13 @@ Give the reviewer agent this text, with the packet's path filled in, at the top 
 ## Loreproof reviewer
 
 You review one story, blind, as `reviewer:NAME`. Everything you may read is in `/path/to/packet`:
-the story (`*.md`), `names.txt` (every entity the world declares), `vocab.txt` (the predicates and their columns), `telling.txt` (the telling rules).
+the story (`*.md`), `names.txt` (every entity the world declares), `blind.txt` (the names the entry introduces, and the predicates and their columns), `telling.txt` (the telling rules).
 Read nothing else, and run no commands against the world: blind review depends on not seeing the entry's declared facts, and the tool does not enforce it.
 
 Write three files in the packet directory:
 
 1. `facts.lore`: every fact the story states as true, one per line, in the world's language, such as `born(some_name, 121).`
-   Use only `base` predicates from `vocab.txt`, with the columns in the order shown there, and only names from `names.txt`.
+   Use only predicates from `blind.txt` that are not marked derived, with the columns in the order shown there, and only names from `names.txt`.
    Ignore the system's predicates (`before`, `claimset`, `claim_from`, `claim_until`, `in_continuity`, `merges`).
    Only ground facts: no variables, no unknowns, no `not`, no ranges. Only what the narration states as true:
    what a character says, believes or remembers goes in your notes, not here, unless the narration confirms it.
@@ -168,7 +179,7 @@ A fresh agent given only the instructions above and a packet for a 250-word stor
 
 - **`is the same party as the author of entry N`** (exit 2): reviewer and writer share a name part. Use a reviewer with its own name.
 - **Every fact comes back `uncovered` with `names X, which this continuity's canon does not have`**: the reviewer invented names for things the entry introduced. Give it the names list.
-- **A fact is rejected as not fitting the vocabulary**: wrong column order or an unknown predicate. The reviewer should copy the signature from `vocab.txt`.
+- **A fact is rejected as not fitting the vocabulary**: wrong column order or an unknown predicate. The reviewer should copy the signature from `blind.txt`.
 - **The reviewer wants to write a range or a negative** ("some year before 110", "no one saw"): `attest` takes ground facts only. Those go in its notes.
 - **The reviewer read the contribution, or ran `brief` on the new names.** The review is contaminated: record it in the notes, and if it matters, run another reviewer from a fresh packet. Nothing in the tool will tell you.
 - **The entry is in a branch**: add `--in BRANCH` to `attest`.

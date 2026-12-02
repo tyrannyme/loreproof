@@ -8,11 +8,11 @@ use crate::canon::{Canon, Status};
 use crate::changes::{self, Changes};
 use crate::claims::{self, ClaimReport};
 use crate::contrib::{Claim, Contribution, Section};
-use crate::just::{self, is_world};
+use crate::just::{self, is_world, settings};
 use crate::open::Marking;
 use crate::pipeline::{
-    kernel_message, load_cont, search_cont, violations_of, Affected, Applied, Checked, ContEval, Derived, EntryReasons, ExpState, Fail,
-    Input, Narrowing, Outcome, ProofRec, ProposalState, Statuses, TellingRec, World, NO_MARKS, SEALED_BUDGET,
+    load_cont, search_cont, violations_of, Affected, Applied, Checked, ContEval, Derived, EntryReasons, ExpState, Fail, Input, Narrowing,
+    Outcome, ProofRec, ProposalState, Statuses, TellingRec, World, NO_MARKS,
 };
 use crate::prover::Certifier;
 use crate::report::{self, VDiag};
@@ -56,7 +56,7 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
     let prior_in = |c: &str| priors.get(c).unwrap_or(&NO_MARKS);
     let (evals, searched, certs) = ck.parts();
     cand.witness = evals.iter().zip(searched).map(|(e, s)| (e.name.clone(), s.witness.clone())).collect();
-    let changes = Changes::new(&world.canon, cand, &cand.witness);
+    let changes = Changes::new(&world.canon, cand);
     // In replay between entries, what no verdict reads is left out, to be computed once at the end: the report of a
     // claim set that is not this contribution's, where its standing cannot make its entry stale (another continuity than
     // the one it was declared in, or the standing `unsettled`), and the status of another entry's proposal.
@@ -85,15 +85,20 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
         d
     };
     // Certificates of the positive expectations, from their justifications in each continuity's model.
+    // Found from a witness found from nothing, never from the stored one, so that `proved` or `checked` does not depend
+    // on it (spec 13.1).
     let mut exp_certs: BTreeMap<(usize, usize), Option<String>> = BTreeMap::new();
     for (k, ((ev, s), cert)) in evals.iter().zip(searched).zip(certs).enumerate() {
         let u = &s.u;
+        let mut canonical: Option<Option<Model>> = None;
         for &i in &ev.built.expects {
             let e = &cand.expects[i];
             if e.item.neg || u.fails(&e.name()).is_some() {
                 continue;
             }
-            let model = &u.model;
+            let model = canonical
+                .get_or_insert_with(|| crate::search::canonical(&ev.view, false).and_then(|w| just::check(&ev.view, &w).ok()).map(|x| x.0))
+                .as_ref();
             let c = just::resolve(&ev.view, &e.item.atom).and_then(|g| expectation_certificate(cert, model, &g, &e.name()));
             exp_certs.insert((k, i), c);
         }
@@ -101,7 +106,7 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
     let mut found: BTreeMap<usize, crate::demo::Found> = BTreeMap::new();
     for (k, (ev, s)) in evals.iter().zip(searched).enumerate() {
         let certified = |i: usize| exp_certs.get(&(k, i)).is_some_and(|c| c.is_some());
-        match crate::demo::demonstrate(cand, ev, s, &certified, &|o| declared(o, &ev.name)) {
+        match just::timed("demonstration", || crate::demo::demonstrate(cand, ev, s, &certified, &|o| declared(o, &ev.name))) {
             Ok(d) => {
                 for (i, f) in d {
                     let e = &cand.expects[i];
@@ -268,8 +273,6 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
         // Claim sets, inherited ones included; the declared standing is enforced where it was declared (spec 6.3). A
         // claim set the submission cannot affect keeps its report (spec 5.6).
         let mut reports: Vec<(usize, ClaimReport)> = vec![];
-        let mut hyp = claims::Hyp::default();
-        let mut spaces: BTreeMap<String, Option<crate::hypo::Space>> = BTreeMap::new();
         let mut todo: Vec<usize> = vec![];
         for i in cand.claimsets_in(&ev.name) {
             let cs = &cand.claimsets[i];
@@ -283,30 +286,43 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             }
         }
         let sets: Vec<&crate::canon::ClaimSet> = todo.iter().map(|&i| &cand.claimsets[i]).collect();
-        if !sets.is_empty() {
-            if let Err(e) = claims::prescreen(&ev.view, model, witness, &sets, &mut hyp) {
-                out.notes.push(format!("in {}: the claim lines were not checked together ({}); each is checked alone", ev.name, e.msg));
+        // Claim statuses never read the stored witness: where each atom stands is decided from the view and from
+        // witnesses found from nothing, and `refuted` by the hypothesis of the fact alone (spec 6.2, 13.1).
+        // The view without expectations and a witness found from nothing for it, shared by the hypotheses of claim lines
+        // and the feasibility searches below; computed when first needed.
+        let fresh: std::cell::OnceCell<Option<crate::hypo::Fresh>> = std::cell::OnceCell::new();
+        let space = if sets.is_empty() {
+            None
+        } else {
+            let w = fresh.get_or_init(|| crate::hypo::fresh(cand, &ev.name)).as_ref().map(|x| &x.1);
+            crate::hypo::Space::with_start(cand, &ev.name, w).ok()
+        };
+        let computed: Result<Vec<Vec<claims::FactStatus>>, String> = if sets.is_empty() {
+            Ok(vec![])
+        } else {
+            just::timed("claim statuses", || {
+                claims::with_view(&ev.view, &sets, &mut |every| {
+                    let mut ctx = claims::Ctx::new(every, space.as_ref());
+                    ctx.prescreen(&sets);
+                    sets.iter().map(|cs| claims::statuses(&ctx, cs)).collect::<Vec<_>>()
+                })
+            })
+        };
+        let computed = match computed {
+            Ok(c) => c,
+            Err(e) => {
+                out.problems.push(Problem { line: 0, message: format!("in {}: the claim sets could not be evaluated: {e}", ev.name) });
+                vec![]
             }
-        }
-        for i in todo {
+        };
+        for (&i, facts) in todo.iter().zip(computed) {
             let cs = &cand.claimsets[i];
-            let facts = match claims::statuses(cert, model, witness, cs, &mut hyp) {
-                Ok(f) => f,
-                Err(e) => {
-                    out.problems.push(Problem {
-                        line: 0,
-                        message: format!("claim set {} in {}: {}", cs.name, ev.name, kernel_message(cand, &ev.built, &e, me)),
-                    });
-                    continue;
-                }
-            };
             let mut holds = claims::standing_holds(cs.standing, &facts);
             // `mistaken` is also supported by the claim set as a whole being untenable with a certificate (spec 6.3, 6.4).
             let mut untenable = None;
             if cs.standing == crate::contrib::Standing::Mistaken && !holds {
-                let sp = spaces.entry(ev.name.clone()).or_insert_with(|| crate::hypo::Space::new(cand, &ev.name).ok());
-                if let Some((sp, k)) = sp.as_ref().and_then(|sp| Some((sp, sp.index(&cs.name)?))) {
-                    let t = sp.suppose(&[k]);
+                if let Some((sp, k)) = space.as_ref().and_then(|sp| Some((sp, sp.index(&cs.name)?))) {
+                    let t = just::timed("mistaken standing", || sp.suppose(&[k]));
                     if t.assurance.as_deref() == Some("proved under the hypothesis") {
                         holds = true;
                         let lines: Vec<String> = t.lines.iter().map(|l| format!("line {}: {}", l.line, l.text)).collect();
@@ -327,6 +343,7 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             };
             reports.push((i, rep));
         }
+        drop(space);
         reports.sort_by_key(|r| r.0);
         for (i, rep) in reports.drain(..) {
             let cs = &cand.claimsets[i];
@@ -357,6 +374,8 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             }
             derived.claims.push(rep);
         }
+        // The witness feasibility searches start from in this continuity, found from nothing when first needed.
+
         // Marked entity-valued unknowns: which candidates remain feasible (spec 5.4). The marking that
         // counts is the stricter of the one before this contribution and the one after it, so that a contribution that
         // changes the marking cannot also narrow the unknown under the weaker one.
@@ -374,10 +393,15 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             }
             // Candidates the submission cannot affect keep what was found for them (spec 5.6).
             let kept = world.derived.feasible.get(&ev.name).and_then(|f| f.get(&u.name));
-            let after: Vec<String> = match kept.filter(|_| !changes.affects(&ev.name, Some(std::slice::from_ref(&u.name)))) {
-                Some(k) => k.clone(),
-                None => feasible(&ev.view, witness, u),
-            };
+            let kept_open = world.derived.undecided.get(&ev.name).and_then(|f| f.get(&u.name)).cloned().unwrap_or_default();
+            let (after, open): (Vec<String>, Vec<String>) =
+                match kept.filter(|_| !changes.affects(&ev.name, Some(std::slice::from_ref(&u.name)))) {
+                    Some(k) => (k.clone(), kept_open),
+                    None => match fresh.get_or_init(|| crate::hypo::fresh(cand, &ev.name)) {
+                        Some((v, w, ok)) => feasible(v, w, *ok, u),
+                        None => feasible(&ev.view, &feasibility_start(&ev.view), false, u),
+                    },
+                };
             if after.is_empty() {
                 rule_problems.push(Problem {
                     line: 0,
@@ -393,7 +417,8 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
                 strands.into_iter().find_map(|e| world.derived.feasible.get(&e).and_then(|f| f.get(&u.name)))
             };
             let before = world.derived.feasible.get(base).and_then(|f| f.get(&u.name)).or_else(from_strands);
-            if let Some(nw) = narrowing(&ev.name, &u.name, m, before, &after) {
+            let before_open = world.derived.undecided.get(base).and_then(|f| f.get(&u.name)).cloned().unwrap_or_default();
+            if let Some(nw) = narrowing(&ev.name, &u.name, m, before, &after, &before_open, &open) {
                 if let Some(message) = nw.forbidden().filter(|_| !after.is_empty()) {
                     rule_problems.push(Problem { line: 0, message });
                 }
@@ -403,6 +428,9 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
             // under its old marking, and not tracked from now on (so a rebuild from the log records the same).
             if now.protected() || now == Marking::Undecided {
                 derived.feasible.entry(ev.name.clone()).or_default().insert(u.name.clone(), after);
+                if !open.is_empty() {
+                    derived.undecided.entry(ev.name.clone()).or_default().insert(u.name.clone(), open);
+                }
             }
         }
     }
@@ -514,8 +542,9 @@ fn hangs_note(names: &[String], view: &View, prior: &BTreeMap<String, Marking>, 
 
 /// A certificate of an expectation's atom (unknowns and choices kept), from its row in the model, else by the fallback
 /// search.
-fn expectation_certificate(cert: &Certifier, model: &Model, goal: &RAtom, name: &str) -> Option<String> {
+fn expectation_certificate(cert: &Certifier, model: Option<&Model>, goal: &RAtom, name: &str) -> Option<String> {
     let view = cert.view;
+    let Some(model) = model else { return cert.search(goal, false, name) };
     let args: Vec<String> = goal
         .args
         .iter()
@@ -552,13 +581,13 @@ fn narrowing_forbidden(cand: &Canon, feasible_now: &Feasible, ev: &ContEval, wit
         if !(m.protected() || m == Marking::Undecided) || !matches!(u.dom, Dom::Set(_)) {
             continue;
         }
-        let after = feasible(&ev.view, witness, u);
+        let (after, open) = feasible(&ev.view, witness, true, u);
         if after.is_empty() {
             out.push(format!("in {}: no candidate of the {} unknown {} would remain feasible", ev.name, m.word(), u.name));
             continue;
         }
         let before = base.as_ref().and_then(|b| feasible_now.get(b)).and_then(|f| f.get(&u.name));
-        if let Some(nw) = narrowing(&ev.name, &u.name, m, before, &after).filter(|nw| nw.forbidden().is_some()) {
+        if let Some(nw) = narrowing(&ev.name, &u.name, m, before, &after, &[], &open).filter(|nw| nw.forbidden().is_some()) {
             out.push(format!(
                 "in {}: adopting it would rule out {} as {}, which is unknowable: narrowing it is rejected at every class",
                 ev.name,
@@ -570,36 +599,121 @@ fn narrowing_forbidden(cand: &Canon, feasible_now: &Feasible, ev: &ContEval, wit
     out
 }
 
-/// The candidates of a marked entity-valued unknown that remain feasible in a view (spec 5.4): those under which,
-/// with the unknown fixed to it, a witness without world violations is found. The one place feasibility is decided, for
-/// a submission's narrowing and for a proposal's status alike.
-pub(crate) fn feasible(view: &View, witness: &BTreeMap<String, String>, u: &loreproof_kernel::Symbol) -> Vec<String> {
-    let Dom::Set(cands) = &u.dom else { return vec![] };
+/// The candidates of a marked entity-valued unknown that remain feasible in a view (spec 5.4), decided for each
+/// candidate separately: the unknown is fixed to it and a witness without world violations is searched for from a
+/// witness found from nothing (`start`, `search::from_nothing`), never from the stored one. Returns the candidates that
+/// are feasible or `not decided` (the search ran out; such a candidate counts as feasible for every rule that restricts
+/// what a contribution may do), and those not decided among them. A candidate is ruled out only when the search showed
+/// that no witness exists with it. The one place feasibility is decided: for `unknowns`, `brief`, narrowing and the class
+/// rules of a submission and of a proposal alike.
+pub(crate) fn feasible(
+    view: &View,
+    start: &BTreeMap<String, String>,
+    start_ok: bool,
+    u: &loreproof_kernel::Symbol,
+) -> (Vec<String>, Vec<String>) {
+    just::timed("feasibility", || feasible_(view, start, start_ok, u))
+}
+
+fn feasible_(view: &View, start: &BTreeMap<String, String>, start_ok: bool, u: &loreproof_kernel::Symbol) -> (Vec<String>, Vec<String>) {
+    let Dom::Set(cands) = &u.dom else { return (vec![], vec![]) };
     let none = |_: &Violation| false;
-    cands
-        .iter()
-        .map(|&cid| view.entities()[cid as usize].0.clone())
-        .filter(|cn| {
-            witness.get(&u.name) == Some(cn) || {
-                let fixed = BTreeMap::from([(u.name.clone(), cn.clone())]);
-                let s = Search { view, start: witness, fixed: &fixed, hard: &just::world, soft: &none, budget: SEALED_BUDGET };
-                s.run().is_ok_and(|f| f.found)
+    let (mut out, mut undecided) = (vec![], vec![]);
+    for cn in cands.iter().map(|&cid| view.entities()[cid as usize].0.clone()) {
+        // The start, when it is a witness, shows its own candidate feasible.
+        if start_ok && start.get(&u.name) == Some(&cn) {
+            out.push(cn);
+            continue;
+        }
+        let mut from = start.clone();
+        from.insert(u.name.clone(), cn.clone());
+        // A witness with the unknown at this candidate, searched for in the view itself; only when none is found is the
+        // view with the unknown read as the candidate built, to see whether none exists.
+        let fixed = BTreeMap::from([(u.name.clone(), cn.clone())]);
+        if just::check_hard(view, &from, &is_world)
+            .is_ok_and(|x| !x.violations.iter().any(is_world) && (x.counts.is_some() || view.choices().is_empty()))
+        {
+            out.push(cn);
+            continue;
+        }
+        let quick = just::timed("feasibility: search", || {
+            Search { view, start: &from, fixed: &fixed, hard: &is_world, soft: &none, budget: settings::search_budget() }.run()
+        });
+        if quick.is_ok_and(|f| f.found) {
+            out.push(cn);
+            continue;
+        }
+        // The unknown read as the candidate in every statement, so that a violation that no witness removes is seen as
+        // such (the explainer's flags then no longer count the fixed unknown as something a witness could change).
+        let stmts = view
+            .statements()
+            .iter()
+            .map(|l| loreproof_kernel::syntax::Located { stmt: crate::hypo::fix_stmt(&l.stmt, &fixed), at: l.at.clone() });
+        let Ok(fv) = just::timed("feasibility: fixed views", || View::new(stmts.collect())) else {
+            out.push(cn.clone());
+            undecided.push(cn);
+            continue;
+        };
+        let s = Search { view: &fv, start: &from, fixed: &fixed, hard: &is_world, soft: &none, budget: 4 };
+        match s.run() {
+            Ok(f) if f.found => out.push(cn),
+            Ok(f) if f.definite || just::timed("feasibility: certificates", || proved_violated(&fv, f.universal.as_ref())) => {}
+            _ => {
+                out.push(cn.clone());
+                undecided.push(cn);
             }
-        })
-        .collect()
+        }
+    }
+    (out, undecided)
+}
+
+/// Whether a world violation the search ended on has a certificate the kernel accepts, with the choices left opaque: it
+/// then occurs under every witness and every choice combination, so no witness exists (spec 5.7).
+fn proved_violated(view: &View, u: Option<&just::Universal>) -> bool {
+    let Some(u) = u else { return false };
+    let cert = Certifier::new(view);
+    u.violations.iter().filter(|v| is_world(v)).any(|v| {
+        let j = just::justify(&u.model, v.pred, v.row);
+        let crate::just::Sym::Atom(goal) = &j.sym[0] else { return false };
+        cert.for_just(&j, goal, true, "infeasible").or_else(|| cert.search(goal, true, "infeasible")).is_some()
+    })
+}
+
+/// The witness feasibility searches start from in a view: one found from nothing.
+pub(crate) fn feasibility_start(view: &View) -> BTreeMap<String, String> {
+    crate::search::from_nothing(view, &BTreeMap::new(), &is_world, settings::search_budget())
+        .map(|f| f.witness)
+        .ok()
+        .filter(|w| !w.is_empty())
+        .or_else(|| crate::search::canonical(view, false))
+        .unwrap_or_default()
 }
 
 /// The narrowing of a marked unknown from the candidates feasible `before` to those `after` (spec 5.4), when it is one:
 /// a sealed or unknowable unknown losing any candidate, or an undecided one left with a single one (which settles it).
-pub(crate) fn narrowing(cont: &str, u: &str, m: Marking, before: Option<&Vec<String>>, after: &[String]) -> Option<Narrowing> {
+pub(crate) fn narrowing(
+    cont: &str,
+    u: &str,
+    m: Marking,
+    before: Option<&Vec<String>>,
+    after: &[String],
+    before_open: &[String],
+    after_open: &[String],
+) -> Option<Narrowing> {
     let before = before?;
+    // A candidate shown feasible before whose feasibility is not decided now may have been ruled out: the class rules
+    // treat that as narrowing (the stricter class), and no rejection rests on it.
+    let unsure: Vec<String> = after_open.iter().filter(|c| before.contains(c) && !before_open.contains(c)).cloned().collect();
+    let gone = before.iter().any(|b| !after.contains(b));
     let counts = m.protected() || (after.len() == 1 && before.len() > 1);
-    (counts && before.iter().any(|b| !after.contains(b))).then(|| Narrowing {
+    ((counts && gone) || (m.protected() && !unsure.is_empty())).then(|| Narrowing {
         continuity: cont.to_string(),
         unknown: u.to_string(),
         before: before.clone(),
         after: after.to_vec(),
         marking: if m == Marking::Sealed { String::new() } else { m.word().into() },
+        not_decided: after_open.to_vec(),
+        unsure,
     })
 }
 
@@ -629,6 +743,9 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
     let touched: BTreeSet<String> =
         canon.proposals.iter().filter(|p| p.owner == entry && p.adopted.is_none()).flat_map(|p| cand.descendants(&p.cont)).collect();
     let (mut lines, mut diags) = (vec![], vec![]);
+    // Whether adopting it is shown to fail whatever witness is tried: a problem, a negative cycle, or a violation that is
+    // proved or holds whatever the witness. A search that merely ran out decides nothing.
+    let mut definite = false;
     // A proposed removal that takes a carried fact out of its strand would quarantine the entry that carried it (spec 4.4).
     for (i, _) in cand.broken_carries() {
         let st = &cand.stmts[i];
@@ -648,21 +765,33 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
     }
     if lines.is_empty() {
         for ev in evals.iter().filter(|e| touched.contains(&e.name)) {
-            let parent = cand.cont(&ev.name).and_then(|x| x.parent.clone());
-            let start =
-                cand.witness.get(&ev.name).cloned().or_else(|| parent.and_then(|p| cand.witness.get(&p).cloned())).unwrap_or_default();
+            // From a witness found from nothing, never from the stored one: the status is the same whichever witness is
+            // stored (spec 13.1), and a submission that adopts it tries the same search when its own search from the
+            // stored witness finds nothing.
+            let start = canon
+                .cont(&ev.name)
+                .and_then(|_| crate::hypo::fresh(canon, &ev.name))
+                .map(|x| x.1)
+                .or_else(|| crate::search::canonical(&ev.view, false))
+                .unwrap_or_default();
             match search_cont(&cand, ev, n, &start, None) {
                 Err(m) => lines.push(format!("in {}: {m}", ev.name)),
-                Ok(s) if s.found => lines.extend(narrowing_forbidden(&cand, feasible, ev, &s.witness)),
+                Ok(s) if s.found => {
+                    let nl = narrowing_forbidden(&cand, feasible, ev, &s.witness);
+                    definite |= !nl.is_empty();
+                    lines.extend(nl);
+                }
                 Ok(s) => {
+                    definite |= s.definite || s.cycle.is_some();
                     let cert = Certifier::new(&ev.view);
                     for d in violations_of(&cand, ev, &s, &cert, n, &is_world).0 {
+                        definite |= !d.unresolved;
+                        let assurance = if d.unresolved { "checked: unresolved".to_string() } else { d.assurance.clone() };
                         lines.push(format!(
-                            "in {}: {} ({}, {}): {}{}",
+                            "in {}: {} ({}, {assurance}): {}{}",
                             d.continuity,
                             d.violation,
                             d.kind,
-                            d.assurance,
                             d.message,
                             d.under_text()
                         ));
@@ -677,6 +806,8 @@ pub fn proposal_status(canon: &Canon, feasible: &Feasible, entry: u32) -> (Propo
     }
     if lines.is_empty() {
         (ProposalState { entry, status: "adoptable".into(), conflicts: vec![] }, vec![])
+    } else if !definite && !diags.is_empty() {
+        (ProposalState { entry, status: "not decided".into(), conflicts: lines }, diags)
     } else {
         conflict(lines, diags)
     }

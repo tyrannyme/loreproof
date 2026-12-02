@@ -42,11 +42,11 @@ loreproof submit thornwick accounts.lore --as agent:moth
 ```text
 ACCEPTED "Three accounts of Ivo's end" as entry 3 (class A)
 claim set parish_roll in trunk (declared unsettled in trunk):
-  died(ivo_teague,101)  open    [may hold or not depending on values canon leaves open; hangs on ?d_ivo]
+  died(ivo_teague,101)  open    [holds under some values canon leaves open and not others; hangs on ?d_ivo]
   attended(ivo_teague,ev_swarming)  entailed (proved)    [stated in canon]
 claim set cass_letter in trunk (declared unsettled in trunk):
-  apprenticed(cass_merrin,ivo_teague,109)  open    [conflicts under some values of the unknowns and not others; another completion admits it; hangs on ?d_ivo]
-  not died(ivo_teague,101)  open    [may hold or not depending on values canon leaves open; hangs on ?d_ivo]
+  apprenticed(cass_merrin,ivo_teague,109)  open    [neither stated nor contradicted by canon]
+  not died(ivo_teague,101)  open    [holds under some values canon leaves open and not others; hangs on ?d_ivo]
 claim set combe_song in trunk (declared unsettled in trunk):
   attended(tam_rook,ev_swarming)  refuted (proved)    [adding it violates unborn_actor(tam_rook,100)]
   attended(ivo_teague,ev_swarming)  entailed (proved)    [stated in canon]

@@ -17,9 +17,6 @@ use loreproof_kernel::{Error, Model, View, Violation};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Kernel checks per sealed candidate.
-pub const SEALED_BUDGET: usize = 12;
-
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ExpState {
     pub entry: u32,
@@ -40,7 +37,11 @@ pub struct ExpState {
 /// Everything computed from the canon that is cached in `state.json`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Derived {
+    /// The candidates of each marked entity-valued unknown that are feasible or not decided, by continuity (spec 5.4).
     pub feasible: BTreeMap<String, BTreeMap<String, Vec<String>>>,
+    /// Those of `feasible` whose feasibility the search did not decide.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub undecided: BTreeMap<String, BTreeMap<String, Vec<String>>>,
     pub expectations: Vec<ExpState>,
     pub claims: Vec<ClaimReport>,
     /// Why each stale entry is stale.
@@ -120,8 +121,17 @@ pub struct ContRec {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Combinations {
     pub continuity: String,
-    pub reachable: u64,
+    /// How many are reachable under the stored witness: recorded in the verdict for replay, and shown only when no
+    /// witness could make it another number (spec 13.1).
+    #[serde(skip)]
+    pub count: u64,
     pub of: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reachable: Option<u64>,
+    /// The unknowns which combinations are reachable may depend on (an `unreachable` statement depends on them): then
+    /// the number is not shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hangs_on: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -136,8 +146,16 @@ pub struct Affected {
 pub struct Narrowing {
     pub continuity: String,
     pub unknown: String,
+    /// The candidates feasible, or not decided, before and after (spec 5.4: one not decided counts as feasible).
     pub before: Vec<String>,
     pub after: Vec<String>,
+    /// Those of `after` whose feasibility the search did not decide.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_decided: Vec<String>,
+    /// Those of `not_decided` that were shown feasible before: the contribution may have ruled them out, which the class
+    /// rules count as narrowing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unsure: Vec<String>,
     /// The unknown's marking when it is not `sealed` (`unknowable`).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub marking: String,
@@ -161,7 +179,22 @@ impl Narrowing {
         self.before.iter().filter(|b| !self.after.contains(b)).map(String::as_str).collect()
     }
     pub fn reason(&self) -> Reason {
-        let gone = format!("eliminates the candidate(s) {}", self.gone().join(", "));
+        let mut gone = format!("eliminates the candidate(s) {}", self.gone().join(", "));
+        if self.gone().is_empty() {
+            // Only candidates whose feasibility is no longer decided: counted as narrowing for the class (the stricter
+            // class), never as settling and never as a rejection.
+            let u = &self.unknown;
+            let why = format!(
+                "may rule out {}: the search did not decide whether {} still feasible, so this is classed as narrowing",
+                self.unsure.join(", "),
+                if self.unsure.len() == 1 { "it is" } else { "they are" }
+            );
+            let class = if self.marking() == "unknowable" { Class::C } else { Class::B };
+            return Reason { class, line: 0, statement: format!("may narrow {} {u} in {}", self.marking(), self.continuity), reason: why };
+        }
+        if !self.unsure.is_empty() {
+            gone += &format!(" (and may rule out {}, not decided)", self.unsure.join(", "));
+        }
         let left = self.after.join(", ");
         let u = &self.unknown;
         let (class, reason) = match (self.marking(), self.after.len()) {
@@ -179,7 +212,7 @@ impl Narrowing {
     }
     /// The rejection of narrowing an unknowable unknown (spec 5.4), which names the way out; `None` otherwise.
     pub fn forbidden(&self) -> Option<String> {
-        (self.marking() == "unknowable").then(|| {
+        (self.marking() == "unknowable" && !self.gone().is_empty()).then(|| {
             let gone = self.gone();
             format!(
                 "in {}: this rules out {} as {} (feasible before: {}; after: {}). {} is unknowable: canon must never state it, and each candidate ruled out is part of stating it, so narrowing it is rejected at every class, the owner's included. The only way out is to retract the marking first (retract the declaration and declare it again without unknowable), in a contribution of its own that the owner approves (class C)",
@@ -361,6 +394,8 @@ pub struct Searched<'v> {
     pub witness: BTreeMap<String, String>,
     /// Whether the witness leaves no hard violation (no world violation, no failed expectation of this contribution).
     pub found: bool,
+    /// Whether the search showed that no witness exists (`search::Found::definite`).
+    pub definite: bool,
     pub cycle: Option<Vec<String>>,
     /// The check under `witness`, in which this contribution's expectations count.
     pub u: just::Universal<'v>,
@@ -430,6 +465,17 @@ fn load(canon: &Canon, cont: &str, me: u32) -> Result<Loaded, Fail> {
             }
             Some(Origin::Stmt(i)) if other(canon.stmts[i].owner) => return Err(Fail::Other(canon.stmts[i].owner, msg)),
             Some(Origin::Claim(i)) if other(canon.claimsets[i].owner) => return Err(Fail::Other(canon.claimsets[i].owner, msg)),
+            // Every undeclared name of the contribution is reported at once, not only the first the kernel found.
+            _ if e.code == "name" => {
+                let all = canon.build(cont, true, &skip);
+                let mine: Vec<String> = all
+                    .undeclared()
+                    .into_iter()
+                    .filter(|(at, _)| !matches!(all.locate(&at.file, at.line), Some(Origin::Expect(i)) if canon.expects[i].owner != me))
+                    .map(|(at, what)| format!("{what} at {}", report::place(canon, &all, &at.file, at.line, me)))
+                    .collect();
+                return Err(Fail::Own(if mine.len() > 1 { format!("name errors: {}", mine.join("; ")) } else { msg }));
+            }
             _ => return Err(Fail::Own(msg)),
         }
     }
@@ -454,28 +500,21 @@ pub(crate) fn search_cont<'v>(
     let hard = |v: &Violation| is_world(v) || v.constraint.starts_with(&own);
     let soft = |v: &Violation| !hard(v);
     let kerr = |e: Error| view_message(canon, &ev.built, &ev.view, &e, me);
-    let (witness, cycle, u) = match recorded {
-        Some(w) => (w.clone(), None, just::check_hard(&ev.view, w, &hard).map_err(kerr)?),
+    let (witness, cycle, u, definite) = match recorded {
+        Some(w) => (w.clone(), None, just::check_hard(&ev.view, w, &hard).map_err(kerr)?, false),
         None => {
-            let f = Search {
-                view: &ev.view,
-                start,
-                fixed: &BTreeMap::new(),
-                hard: &|_, v| hard(v),
-                soft: &soft,
-                budget: settings::search_budget(),
-            }
-            .run()
-            .map_err(kerr)?;
+            let f = Search { view: &ev.view, start, fixed: &BTreeMap::new(), hard: &hard, soft: &soft, budget: settings::search_budget() }
+                .run()
+                .map_err(kerr)?;
             let u = match f.universal {
                 Some(u) => u,
                 None => just::check_hard(&ev.view, &f.witness, &hard).map_err(kerr)?,
             };
-            (f.witness, f.cycle, u)
+            (f.witness, f.cycle, u, f.definite)
         }
     };
     let found = cycle.is_none() && !u.violations.iter().any(hard);
-    Ok(Searched { witness, found, cycle, u })
+    Ok(Searched { witness, found, definite, cycle, u })
 }
 
 /// Searches every loaded continuity in order, parents first: each starts from its stored witness, else its parent's,
@@ -500,13 +539,22 @@ fn search_all<'v>(canon: &Canon, evals: &'v [ContEval], me: u32, c: &Contributio
                 start.entry(u.clone()).or_insert_with(|| v.clone());
             }
         }
-        out.push(search_cont(canon, ev, me, &start, None).map_err(|m| format!("in {}: {m}", ev.name))?);
+        let mut s = search_cont(canon, ev, me, &start, None).map_err(|m| format!("in {}: {m}", ev.name))?;
+        // When nothing is found from the stored witness, the search is made again from nothing (spec 5.6 adds a start;
+        // the kernel's check of what is found is what counts). Then what a rejection reports does not depend on the
+        // stored witness, and a proposal found adoptable from nothing (`statuses::proposal_status`) is accepted.
+        if !s.found && s.cycle.is_none() {
+            let mut fresh = crate::search::canonical(&ev.view, false).unwrap_or_default();
+            fresh.extend(c.witness_for(&ev.name));
+            s = search_cont(canon, ev, me, &fresh, None).map_err(|m| format!("in {}: {m}", ev.name))?;
+        }
+        out.push(s);
     }
     Ok(out)
 }
 
 /// Every violation that counts (`hard`) in one continuity, diagnosed (spec 13.5). In a view with choices and at most
-/// `just::EXACT` combinations, every reachable combination is evaluated: each violation is reported with the
+/// `just::exact()` combinations, every reachable combination is evaluated: each violation is reported with the
 /// combinations it occurs under, every reachable one or the list, including violations that only combinations after
 /// the kernel's first violating one have (spec 13.4). Above that number, the kernel's `choice_dependent` flag
 /// decides and the report says that it is approximate. Returns the diagnoses and, when they were counted, the
@@ -530,7 +578,7 @@ pub(crate) fn violations_of(
             d.occurs = Some(report::Occurs::flagged(d));
         }
     };
-    if just::combinations(view) > just::EXACT {
+    if just::combinations(view) > just::exact() {
         approximate(&mut out);
         let counts = if just::has_unreachable(view) { just::each(view, &s.witness, &mut |_, _, _| Ok(())).ok() } else { None };
         return (out, counts);
@@ -546,6 +594,7 @@ pub(crate) fn violations_of(
     type Seen = (String, bool, bool, Vec<String>);
     let mut seen: BTreeMap<String, Vec<Seen>> = BTreeMap::new();
     let counts = just::each(view, &s.witness, &mut |a, m, reachable| {
+        let m = &m;
         if reachable {
             let mut flags = just::justifier(m);
             for v in crate::just::violations(m).iter().filter(|v| hard(v)) {
@@ -558,7 +607,12 @@ pub(crate) fn violations_of(
                 let j = justify(m, v.pred, v.row);
                 let names =
                     j.hangs_on(view).into_iter().filter(|n| view.sym(n).is_some_and(|k| !crate::open::is_choice(view, k))).collect();
-                seen.entry(v.atom.clone()).or_default().push((ev.built.shown(&j.root(view)), free, cert.everywhere(&j), names));
+                seen.entry(v.atom.clone()).or_default().push((
+                    ev.built.shown(&j.root(view)),
+                    free,
+                    crate::every::everywhere(cert, &j),
+                    names,
+                ));
             }
         }
         Ok(())
@@ -635,7 +689,7 @@ pub fn run(world: &World, input: Input) -> Outcome {
     let Some(mut ap) = apply(world, &input, &mut out) else { return out };
     let Some((evals, ended)) = revise(&mut ap, &input, &mut out) else { return out };
     let Some(ck) = final_check(&ap, &evals, ended, &input, &mut out) else { return out };
-    let Some(st) = crate::statuses::derive(world, &mut ap, &ck, &input, &mut out) else { return out };
+    let Some(st) = just::timed("statuses", || crate::statuses::derive(world, &mut ap, &ck, &input, &mut out)) else { return out };
     decide(world, ap, ck, st, &input, out)
 }
 
@@ -941,7 +995,7 @@ fn final_check<'v>(
                 let u = just::check_hard(&ev.view, &witness, &hard)
                     .map_err(|e| format!("in {}: {}", ev.name, view_message(cand, &ev.built, &ev.view, &e, me)))?;
                 let found = cycle.is_none() && !u.violations.iter().any(hard);
-                Ok(Searched { witness, found, cycle, u })
+                Ok(Searched { witness, found, definite: false, cycle, u })
             })
             .collect(),
     };
@@ -963,7 +1017,9 @@ fn final_check<'v>(
             out.violations.push(d);
         }
         if let Some((reachable, of)) = counts.or(s.u.counts).filter(|_| just::has_unreachable(&ev.view)) {
-            out.combinations.push(Combinations { continuity: ev.name.clone(), reachable, of });
+            let hangs_on: Vec<String> = just::reach_unknowns(&ev.view).into_iter().map(|k| ev.view.syms()[k].name.clone()).collect();
+            let shown = hangs_on.is_empty().then_some(reachable);
+            out.combinations.push(Combinations { continuity: ev.name.clone(), count: reachable, of, reachable: shown, hangs_on });
         }
         if let Some(cyc) = &s.cycle {
             out.notes.push(format!(
@@ -1081,7 +1137,7 @@ fn decide(world: &World, ap: Applied, ck: Checked, st: Statuses, input: &Input, 
                 continuity: e.name.clone(),
                 parent: cand.cont(&e.name).and_then(|x| x.parent.clone()),
                 witness: s.witness.clone(),
-                reachable: out.combinations.iter().find(|x| x.continuity == e.name).map(|x| just::reachable_text(x.reachable, x.of)),
+                reachable: out.combinations.iter().find(|x| x.continuity == e.name).map(|x| just::reachable_text(x.count, x.of)),
             })
             .collect(),
         expectations: own_exp.clone(),

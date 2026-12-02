@@ -24,7 +24,7 @@
 //! statements keep their original positions, so places and statements are reported as written; nothing is rendered
 //! as text and parsed again.
 //!
-//! Choices (kernel 1.3) are read exactly while the view has at most `just::EXACT` combinations of their values (spec
+//! Choices (kernel 1.3) are read exactly while the view has at most `just::exact()` combinations of their values (spec
 //! 13.4): they stay choices in the rewritten view, which is evaluated once per combination (what no choice can
 //! affect only once, `just::each`), and every value of a numeric choice's domain counts as written, so that the gap
 //! argument below still holds under each combination. `unreachable` statements are kept in the certain copy (negations
@@ -71,7 +71,7 @@ pub struct Bounds {
     gaps: BTreeSet<i64>,
     /// Choices are read exactly: they stay choices here, and each reachable combination is evaluated.
     pub exact: bool,
-    /// The view has more than `just::EXACT` combinations of choice values, so they are read as unknowns are, and
+    /// The view has more than `just::exact()` combinations of choice values, so they are read as unknowns are, and
     /// what holds under every reachable combination may be left out.
     pub approximate: bool,
     /// The unknowns and choices (by name) of the facts of each base predicate of the original view, by its name.
@@ -81,13 +81,11 @@ pub struct Bounds {
     markers: Markers,
     /// For each fact of the possible copy expanded from one fact with open terms: what each term took there.
     taken: HashMap<String, Taken>,
-    /// The ranged values (gap values and markers) with their ranges.
-    ranges: BTreeMap<i64, (i64, i64)>,
 }
 
 /// What the bounds say over every combination of choice values that is not ruled out (spec 13.4): per row of the
 /// predicates read, how many combinations it is certain and possible under, and a model of the first combination for
-/// justifications. Without choices, or above `just::EXACT` combinations, there is one model and one "combination".
+/// justifications. Without choices, or above `just::exact()` combinations, there is one model and one "combination".
 /// Per row (argument texts), how many combinations it is certain under, and possible under, by predicate.
 type Counts = HashMap<String, (BTreeMap<Vec<String>, u64>, BTreeMap<Vec<String>, u64>)>;
 
@@ -150,8 +148,9 @@ type Points = HashMap<(usize, i64), Vec<Term>>;
 /// What each open term of a fact took in one expansion: (symbol, offset, value).
 type Taken = Vec<(String, i64, String)>;
 
-/// The markers of `points`: value -> (the term as written, the low and high ends of its feasible range, its symbol).
-type Markers = BTreeMap<i64, (String, i64, i64, i64)>;
+/// The markers of `points`: value -> (the term as written, the low and high ends of its feasible range, its symbol, its
+/// offset).
+type Markers = BTreeMap<i64, (String, i64, i64, i64, i64)>;
 
 /// The integers written in the view (facts, rules, constraints, closures, domains).
 fn written(view: &View) -> BTreeSet<i64> {
@@ -241,7 +240,7 @@ fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
                     let mut v: Vec<Term> = pts.range(lo..=hi).chain(gaps.range(lo..=hi).map(|g| g.0)).map(|&v| Term::Int(v)).collect();
                     if let Some(m) = base(u).and_then(|b| b.checked_add(n)) {
                         let term = if n == 0 { view.syms()[u].name.clone() } else { view.term(view.syms()[u].ty, T::Sym(u, n)) };
-                        markers.insert(m, (term, lo, hi, u as i64));
+                        markers.insert(m, (term, lo, hi, u as i64, n));
                         v.push(Term::Int(m));
                     }
                     v
@@ -256,7 +255,7 @@ fn points(view: &View, exact: bool) -> (Points, BTreeMap<i64, i64>, Markers) {
 
 impl Bounds {
     /// Builds the bounds of a view for reading `preds`, rows for which `relevant` holds: with the choices read
-    /// exactly when there are at most `just::EXACT` combinations of them and the reading needs it.
+    /// exactly when there are at most `just::exact()` combinations of them and the reading needs it.
     pub fn build(
         view: &View,
         keep: &dyn Fn(&str) -> bool,
@@ -265,7 +264,7 @@ impl Bounds {
         relevant: &dyn Fn(&[String]) -> bool,
     ) -> Result<Bounds, String> {
         let choices = !view.choices().is_empty();
-        let many = just::combinations(view) > just::EXACT;
+        let many = just::combinations(view) > just::exact();
         let mut b = Self::build_with(view, keep, expand, false)?;
         b.approximate = choices && many;
         if !choices || many {
@@ -334,7 +333,7 @@ impl Bounds {
         extra.push(Stmt::Pred(u("before"), vec!["time".into(), "time".into(), "int".into()], false));
         // The ranged values, for guards (`variants`): each gap value with the ends of its gap, and each marker with
         // its term's range and symbol (a gap value's symbol is -1).
-        let mut ranged: BTreeMap<i64, (i64, i64, i64)> = markers.iter().map(|(&m, (_, lo, hi, u))| (m, (*lo, *hi, *u))).collect();
+        let mut ranged: BTreeMap<i64, (i64, i64, i64)> = markers.iter().map(|(&m, (_, lo, hi, u, _))| (m, (*lo, *hi, *u))).collect();
         ranged.extend(gaps.iter().map(|(&g, &end)| (g, (g, end, -1))));
         let gaps: BTreeSet<i64> = gaps.into_keys().collect();
         for ty in ["int", "time"] {
@@ -528,9 +527,8 @@ impl Bounds {
             }
         }
         let view = View::new(kept_stmts).map_err(|e| format!("{} error while bounding the view: {}", e.code, e.msg))?;
-        let ranges: BTreeMap<i64, (i64, i64)> = ranged.iter().map(|(&v, &(lo, hi, _))| (v, (lo, hi))).collect();
         let taken = taken.into_iter().filter_map(|(k, v)| Some((k, v?))).collect();
-        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken, ranges })
+        Ok(Bounds { view, pre, origins, back, gaps, exact, approximate: false, fact_syms, markers, taken })
     }
 
     /// Reads the predicates `preds` (and their possible copies) over every combination of choice values that the
@@ -544,6 +542,7 @@ impl Bounds {
         let mut rows: Counts = HashMap::new();
         let (mut first, mut combinations) = (None, 0u64);
         just::each(&self.view, &BTreeMap::new(), &mut |a, m, reachable| {
+            let m = &m;
             if !reachable {
                 return Ok(());
             }
@@ -666,15 +665,29 @@ impl Bounds {
         src.iter().filter_map(|r| r.get(col)?.parse().ok()).filter(|v| !self.gaps.contains(v) && !self.markers.contains_key(v)).collect()
     }
 
-    /// Whether a value is a gap value (it stands for a gap between written integers) or a marker (it stands for a
-    /// term with an unknown): never a value to show.
-    pub fn is_gap(&self, v: &str) -> bool {
-        v.parse::<i64>().is_ok_and(|v| self.gaps.contains(&v) || self.markers.contains_key(&v))
+    /// The term a marker stands for, as written (`?e+12`), its range and its symbol.
+    pub fn marker(&self, v: &str) -> Option<&(String, i64, i64, i64, i64)> {
+        v.parse::<i64>().ok().and_then(|v| self.markers.get(&v))
     }
 
-    /// The term a marker stands for, as written (`?e+12`), its range and its symbol.
-    pub fn marker(&self, v: &str) -> Option<&(String, i64, i64, i64)> {
-        v.parse::<i64>().ok().and_then(|v| self.markers.get(&v))
+    /// A possible row as an answer of the original view: a marker is read as the term it stands for, any other value as
+    /// the constant it is; `None` when the row holds a gap value (a value of some term that it does not name).
+    pub fn answer(&self, view: &View, pred: usize, row: &[String]) -> Option<loreproof_kernel::RAtom> {
+        let cols = &view.preds()[pred].cols;
+        let args = row
+            .iter()
+            .zip(cols)
+            .map(|(v, ty)| {
+                if let Some((_, _, _, u, n)) = self.marker(v) {
+                    return Some(T::Sym(*u as usize, *n));
+                }
+                match ty {
+                    Ty::Sort(_) => view.ent(v).map(|e| T::Const(e as i64)),
+                    _ => v.parse::<i64>().ok().filter(|x| !self.gaps.contains(x)).map(T::Const),
+                }
+            })
+            .collect::<Option<Vec<T>>>()?;
+        Some(loreproof_kernel::RAtom { pred, args })
     }
 
     /// The distinct answers among rows of the possible copy that hold in some completion (spec 13.3: the number
@@ -684,26 +697,22 @@ impl Bounds {
     pub fn distinct<'r>(&self, r: &Reading, pred: &str, rows: &[&'r Vec<String>]) -> Vec<&'r Vec<String>> {
         let marked: Vec<&Vec<String>> = rows.iter().copied().filter(|r| r.iter().any(|v| self.marker(v).is_some())).collect();
         let within = |m: &str, v: &str| match (self.marker(m), v.parse::<i64>()) {
-            (Some((_, lo, hi, _)), Ok(x)) => *lo <= x && x <= *hi,
+            (Some((_, lo, hi, _, _)), Ok(x)) => *lo <= x && x <= *hi,
             _ => false,
         };
         let subsumed = |r: &Vec<String>| marked.iter().any(|m| m.iter().zip(r).all(|(a, b)| a == b || within(a, b)));
         let reading = r;
+        // No row is dropped here as holding in no completion: one derivation that gives an unknown two values says
+        // nothing of another derivation of the same row, so whether it holds is decided by the caller (`every.rs`).
         let mut out: Vec<&Vec<String>> = marked.clone();
         let mut keys: BTreeSet<Vec<String>> = BTreeSet::new();
-        out.retain(|m| self.derivation(reading, pred, m).1);
         for r in rows.iter().copied().filter(|x| !x.iter().any(|v| self.marker(v).is_some())) {
             if subsumed(r) {
                 continue;
             }
             // A number that no fact without unknowns in its derivation gives is a value of unknown terms: one binding
-            // however many values they may take. A derivation that gives one unknown two values that cannot both
-            // be its value (read apart, see `points`) holds in no completion.
-            let (pinned, consistent) =
-                if keys.len() < PINNED_ROWS { self.derivation(reading, pred, r) } else { (r.iter().cloned().collect(), true) };
-            if !consistent {
-                continue;
-            }
+            // however many values they may take.
+            let pinned = if keys.len() < PINNED_ROWS { self.derivation(reading, pred, r) } else { r.iter().cloned().collect() };
             let key: Vec<String> = r
                 .iter()
                 .map(|v| match v.parse::<i64>() {
@@ -718,19 +727,40 @@ impl Bounds {
         out
     }
 
-    /// What the derivation of a possible row (in the reading's model) says: the numbers that facts without unknowns
-    /// give in it, and whether the values it gives each unknown can all be that unknown's one value.
-    fn derivation(&self, r: &Reading, pred: &str, row: &[String]) -> (BTreeSet<String>, bool) {
+    /// The values the derivation of a possible row (in the reading's model) gives the unknowns, by name: a gap value is a
+    /// value of its gap, so each is a real value (a marker is no value and is left out). `None` when the row is not in
+    /// the possible copy.
+    pub fn taken_values(&self, r: &Reading, pred: &str, row: &[String]) -> Option<BTreeMap<String, String>> {
+        let m = &r.model;
+        let refs: Vec<&str> = row.iter().map(String::as_str).collect();
+        let (pi, k) = loreproof_explain::text::lookup(m, &self.upred(pred), &refs)?;
+        let mut out = BTreeMap::new();
+        for n in &just::tree(m, pi, k).nodes {
+            let Node::Fact { sources, .. } = n else { continue };
+            for src in sources {
+                for (u, off, v) in self.taken.get(&m.view().atom(src)).into_iter().flatten() {
+                    let value = match v.parse::<i64>() {
+                        Ok(x) if self.markers.contains_key(&x) => continue,
+                        Ok(x) => x.checked_sub(*off).map(|x| x.to_string()),
+                        Err(_) => Some(v.clone()),
+                    };
+                    if let Some(value) = value {
+                        out.entry(u.clone()).or_insert(value);
+                    }
+                }
+            }
+        }
+        Some(out)
+    }
+
+    /// The numbers that facts without unknowns give in the derivation of a possible row (in the reading's model).
+    fn derivation(&self, r: &Reading, pred: &str, row: &[String]) -> BTreeSet<String> {
         let m = &r.model;
         let refs: Vec<&str> = row.iter().map(String::as_str).collect();
         let Some((pi, k)) = loreproof_explain::text::lookup(m, &self.upred(pred), &refs) else {
-            return (row.iter().cloned().collect(), true);
+            return row.iter().cloned().collect();
         };
         let mut out = BTreeSet::new();
-        // Each unknown's possible values, as an interval for a numeric one and a value for an entity-valued one.
-        let mut num: BTreeMap<&str, (i128, i128)> = BTreeMap::new();
-        let mut ent: BTreeMap<&str, &str> = BTreeMap::new();
-        let mut consistent = true;
         for n in &just::tree(m, pi, k).nodes {
             let Node::Fact { sources, .. } = n else { continue };
             for src in sources {
@@ -738,22 +768,9 @@ impl Bounds {
                 if self.origins.get(&text).is_none_or(|o| o.0) {
                     out.extend(text.split_once('(').map_or("", |x| x.1).trim_end_matches(')').split(',').map(str::to_string));
                 }
-                for (u, off, v) in self.taken.get(&text).into_iter().flatten() {
-                    match v.parse::<i64>() {
-                        Ok(x) if self.markers.contains_key(&x) => {}
-                        Ok(x) => {
-                            let (lo, hi) = self.ranges.get(&x).copied().unwrap_or((x, x));
-                            let (lo, hi) = (lo as i128 - *off as i128, hi as i128 - *off as i128);
-                            let e = num.entry(u.as_str()).or_insert((lo, hi));
-                            *e = (e.0.max(lo), e.1.min(hi));
-                            consistent &= e.0 <= e.1;
-                        }
-                        Err(_) => consistent &= *ent.entry(u.as_str()).or_insert(v.as_str()) == v.as_str(),
-                    }
-                }
             }
         }
-        (out, consistent)
+        out
     }
 }
 
