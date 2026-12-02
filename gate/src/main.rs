@@ -68,6 +68,8 @@ options:
                        exceeds it has no verdict
   --search-budget N    kernel checks per witness search of a continuity (default 64)
   --lock-wait SECONDS  how long a command that changes a world waits for another one to finish (default 120)
+  --threads N          threads for independent checks (default: the cores available, at most 8, and at most one per
+                       200,000 statements of the largest view, at least 1); results do not depend on it
   --limit N            justification nodes shown by explain (default 200; 0 shows all)";
 
 /// A command's printed result and exit status.
@@ -108,6 +110,7 @@ fn parse_args(raw: &[String]) -> Result<Args, Done> {
         "--max-work",
         "--search-budget",
         "--lock-wait",
+        "--threads",
         "--limit",
         "--query",
     ];
@@ -414,6 +417,10 @@ fn run(raw: &[String]) -> Result<Done, Done> {
     just::settings::set(num(&a, "--max-work")?, num(&a, "--search-budget")?, num(&a, "--lock-wait")?);
     // For tests only: the limits above which the gate falls back are made tiny, so that the fallbacks run on small worlds.
     just::settings::set_small(a.flags.contains_key("--small-limits"));
+    match num(&a, "--threads")? {
+        Some(0) => return Err(usage("--threads needs at least 1")),
+        n => just::settings::set_threads(n),
+    }
     let cmd = a.pos.first().cloned().unwrap_or_default();
     let need = |k: usize| if a.pos.len() == k { Ok(()) } else { Err(usage(&format!("{cmd} takes {} argument(s)", k - 1))) };
     let store = Store::new(&PathBuf::from(a.pos.get(1).cloned().unwrap_or_default()));

@@ -105,23 +105,38 @@ pub(crate) fn derive(world: &World, ap: &mut Applied, ck: &Checked, input: &Inpu
     }
     // The demonstrations of every continuity's expectations, and the costly parts of each continuity's statuses that
     // depend on nothing computed after them (claim reports, feasible candidates of marked unknowns): independent across
-    // continuities and unknowns, so found side by side. Their results are used below in order, as a serial run would.
+    // continuities and unknowns, so found side by side, in one pool of threads (two calls side by side would race for
+    // the threads, and the one that lost would run alone). Their results are used below in order, as a serial run would.
     let (demos, prepared) = {
         let cand: &Canon = cand;
         let changes = &changes;
-        let ks: Vec<usize> = (0..evals.len()).collect();
-        let demo = |&k: &usize| {
-            let certified = |i: usize| exp_certs.get(&(k, i)).is_some_and(|c| c.is_some());
-            just::timed("demonstration", || {
-                crate::demo::demonstrate(cand, &evals[k], &searched[k], &certified, &|o| declared(o, &evals[k].name))
-            })
-        };
-        let prepare = |ev: &ContEval| prepare(world, cand, ev, changes, me, defer, prior_in(&ev.name));
-        std::thread::scope(|sc| {
-            let h = sc.spawn(|| just::par_map(&ks, demo));
-            let prepared: Vec<Prepared> = just::par_map(evals, prepare);
-            (h.join().unwrap_or_else(|e| std::panic::resume_unwind(e)), prepared)
-        })
+        enum Job {
+            Prepare(usize),
+            Demo(usize),
+        }
+        enum Done {
+            Prepared(Box<Prepared>),
+            Demo(Result<BTreeMap<usize, crate::demo::Found>, String>),
+        }
+        // The costlier jobs first, so that they start first.
+        let jobs: Vec<Job> = (0..evals.len()).map(Job::Prepare).chain((0..evals.len()).map(Job::Demo)).collect();
+        let done = just::par_map(&jobs, |j| match *j {
+            Job::Prepare(k) => Done::Prepared(Box::new(prepare(world, cand, &evals[k], changes, me, defer, prior_in(&evals[k].name)))),
+            Job::Demo(k) => {
+                let certified = |i: usize| exp_certs.get(&(k, i)).is_some_and(|c| c.is_some());
+                Done::Demo(just::timed("demonstration", || {
+                    crate::demo::demonstrate(cand, &evals[k], &searched[k], &certified, &|o| declared(o, &evals[k].name))
+                }))
+            }
+        });
+        let (mut demos, mut prepared) = (vec![], vec![]);
+        for d in done {
+            match d {
+                Done::Prepared(p) => prepared.push(*p),
+                Done::Demo(d) => demos.push(d),
+            }
+        }
+        (demos, prepared)
     };
     let mut found: BTreeMap<usize, crate::demo::Found> = BTreeMap::new();
     for (ev, d) in evals.iter().zip(demos) {
@@ -502,14 +517,14 @@ fn prepare(
         tasks.push(Task::Claims);
     }
     tasks.extend(marked.iter().filter(|x| x.3.is_none()).map(|x| Task::Feasible(x.0)));
-    let fresh = if tasks.is_empty() { None } else { crate::hypo::fresh(cand, &ev.name) };
+    let fresh = if tasks.is_empty() { None } else { crate::hypo::fresh_in(&ev.view) };
     let sets: Vec<&crate::canon::ClaimSet> = todo.iter().map(|&i| &cand.claimsets[i]).collect();
     let done = just::par_map(&tasks, |t| match t {
         Task::Claims => (Some(claim_reports(cand, ev, &sets, fresh.as_ref())), None),
         Task::Feasible(u) => (
             None,
             Some(match &fresh {
-                Some((v, w, ok)) => feasible(v, w, *ok, u),
+                Some((w, ok)) => feasible(&ev.view, w, *ok, u),
                 None => feasible(&ev.view, &feasibility_start(&ev.view), false, u),
             }),
         ),
@@ -537,9 +552,9 @@ fn claim_reports(
     cand: &Canon,
     ev: &ContEval,
     sets: &[&crate::canon::ClaimSet],
-    fresh: Option<&crate::hypo::Fresh>,
+    fresh: Option<&(crate::hypo::Witness, bool)>,
 ) -> Result<Vec<ClaimReport>, String> {
-    let space = crate::hypo::Space::with_start(cand, &ev.name, fresh.map(|x| &x.1)).ok();
+    let space = crate::hypo::Space::with_start(cand, &ev.name, fresh.map(|x| &x.0), Some(&ev.view)).ok();
     let computed = just::timed("claim statuses", || {
         claims::with_view(&ev.view, sets, &mut |every| {
             let mut ctx = claims::Ctx::new(every, space.as_ref());

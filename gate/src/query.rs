@@ -161,7 +161,12 @@ const FIND: &str = "lp_find_atom";
 type Split = (Vec<Vec<String>>, Vec<Vec<String>>);
 
 fn split(r: &Reading, name: &str) -> Split {
-    let (c, u) = r.rows(name);
+    split_where(r, name, &|_| true)
+}
+
+/// `split`, only the rows for which `keep` holds (read one at a time, so that only those are held).
+fn split_where(r: &Reading, name: &str, keep: &dyn Fn(&[String]) -> bool) -> Split {
+    let (c, u) = r.rows_where(name, keep);
     let cs: BTreeSet<&Vec<String>> = c.iter().collect();
     let left = u.iter().filter(|r| !cs.contains(r)).cloned().collect();
     (c, left)
@@ -302,9 +307,8 @@ fn max_tried() -> usize {
 /// for answers that name unknowns.
 pub fn beyond_certain(e: &Every, pred: &str, pats: &[RAtom], prove: bool, keep: &dyn Fn(&[String]) -> bool) -> Beyond {
     let (view, b, r) = (e.view, e.bounds, e.reading);
-    let (certain, left) = split(r, pred);
-    let certain: BTreeSet<Vec<String>> = certain.into_iter().filter(|x| keep(x)).collect();
-    let left: Vec<Vec<String>> = left.into_iter().filter(|x| keep(x)).collect();
+    let (certain, left) = split_where(r, pred, keep);
+    let certain: BTreeSet<Vec<String>> = certain.into_iter().collect();
     let mut out = Beyond { shown: vec![], left: 0, open: 0, symbolic: false, hangs: BTreeSet::new() };
     let Some(p) = view.pred(pred) else { return out };
     let cols = &view.preds()[p].cols;
@@ -968,7 +972,6 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
     let mut left: BTreeMap<String, Beyond> = BTreeMap::new();
     for pred in view.preds().iter().filter(|p| p.derived && !p.constraint) {
         let tcol = pred.cols.iter().rposition(|t| *t == Ty::Time);
-        let certain = split(&r, &pred.name).0;
         let keep = |args: &Vec<String>| {
             mentions(args)
                 && match (at, tcol) {
@@ -976,7 +979,8 @@ pub fn brief(world: &World, cont: &str, entity: &str, at: Option<&str>, with_cla
                     _ => true,
                 }
         };
-        for args in certain.iter().filter(|a| keep(a)) {
+        let certain = split_where(&r, &pred.name, &|a: &[String]| keep(&a.to_vec())).0;
+        for args in &certain {
             let key = match tcol {
                 Some(c) if at.is_none() => {
                     let mut k = args.clone();

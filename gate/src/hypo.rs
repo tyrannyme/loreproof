@@ -46,7 +46,7 @@ fn max_exhaustive() -> usize {
     settings::limit(10, 3)
 }
 
-type Witness = BTreeMap<String, String>;
+pub(crate) type Witness = BTreeMap<String, String>;
 
 /// A claim line as reports name it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -81,6 +81,9 @@ pub struct Space<'c> {
     canon: &'c Canon,
     pub cont: String,
     base: Built,
+    /// The continuity's view as loaded with its expectations, when the caller has it: what is read from the view, and
+    /// the kind view, come from it (less the expectations) instead of from a view built again.
+    src: Option<&'c View>,
     /// The kind view of the continuity's view (`kind`), built when first needed: a single fact added to it is the kind
     /// view of that fact's hypothesis, since facts take no part in the rewriting.
     base_kinds: std::cell::OnceCell<Option<crate::kind::Kinds>>,
@@ -206,17 +209,25 @@ impl<'c> Space<'c> {
     /// The claim sets of `cont` (`Canon::claimsets_in`), and the witness every search starts from: one found for the
     /// view itself from nothing, so that nothing depends on the stored witness.
     pub fn new(canon: &'c Canon, cont: &str) -> Result<Space<'c>, String> {
-        Self::with_start(canon, cont, None)
+        Self::with_start(canon, cont, None, None)
     }
 
-    /// `new`, with the witness found from nothing for the continuity's view given (`fresh`).
-    pub fn with_start(canon: &'c Canon, cont: &str, start: Option<&Witness>) -> Result<Space<'c>, String> {
+    /// `new`, with the witness found from nothing for the continuity's view given (`fresh`), and the continuity's view as
+    /// loaded with its expectations (`ContEval::view`), which is read instead of building the view again.
+    pub fn with_start(canon: &'c Canon, cont: &str, start: Option<&Witness>, src: Option<&'c View>) -> Result<Space<'c>, String> {
         if canon.cont(cont).is_none() {
             return Err(format!("continuity {cont} does not exist"));
         }
         let base = canon.build(cont, false, &BTreeSet::new());
-        let mut b = base.clone();
-        let view = b.view().map_err(|e| crate::pipeline::kernel_message(canon, &b, &e, 0))?;
+        let own: View;
+        let view: &View = match src {
+            Some(v) => v,
+            None => {
+                let mut b = base.clone();
+                own = b.view().map_err(|e| crate::pipeline::kernel_message(canon, &b, &e, 0))?;
+                &own
+            }
+        };
         let mut prefix = "lp_hyp_".to_string();
         while view.preds().iter().any(|p| p.name.starts_with(&prefix)) {
             prefix.insert(3, 'h');
@@ -226,12 +237,13 @@ impl<'c> Space<'c> {
             canon,
             cont: cont.to_string(),
             base,
+            src,
             names: vec![],
             sets: vec![],
             lines: vec![],
             reqs: BTreeMap::new(),
             start: Witness::new(),
-            monotone: !just::has_unreachable(&view),
+            monotone: !just::has_unreachable(view),
             base_kinds: std::cell::OnceCell::new(),
             views: std::cell::Cell::new(0),
             judged: std::cell::Cell::new(0),
@@ -311,8 +323,8 @@ impl<'c> Space<'c> {
         sp.start = match start {
             Some(w) => w.clone(),
             None => {
-                crate::search::from_nothing(&view, &Witness::new(), &just::is_world, settings::search_budget())
-                    .map_err(|e| crate::pipeline::kernel_message(canon, &b, &e, 0))?
+                crate::search::from_nothing(view, &Witness::new(), &just::is_world, settings::search_budget())
+                    .map_err(|e| crate::pipeline::kernel_message(canon, &sp.base, &e, 0))?
                     .witness
             }
         };
@@ -808,9 +820,20 @@ impl<'c> Space<'c> {
         let quick = self
             .base_kinds
             .get_or_init(|| {
-                let mut b = self.base.clone();
-                let v = b.view().ok()?;
-                (just::combinations(&v) <= just::exact()).then(|| crate::kind::kinds(&v).ok()).flatten().filter(|k| k.exact)
+                let own: View;
+                let v: &View = match self.src {
+                    Some(v) => v,
+                    None => {
+                        let mut b = self.base.clone();
+                        own = b.view().ok()?;
+                        &own
+                    }
+                };
+                // The view without its expectations: an expectation is a constraint `expect_N_M`, a reserved name.
+                let world = |s: &loreproof_kernel::syntax::Stmt| {
+                    !matches!(s, loreproof_kernel::syntax::Stmt::Constraint(n, ..) if n.starts_with("expect_"))
+                };
+                (just::combinations(v) <= just::exact()).then(|| crate::kind::kinds_where(v, &world).ok()).flatten().filter(|k| k.exact)
             })
             .as_ref()
             .and_then(|k| {
@@ -956,6 +979,16 @@ pub fn fresh(canon: &Canon, cont: &str) -> Option<Fresh> {
 
 /// What `fresh` gives: the view, the witness, and whether it is free of world violations.
 pub type Fresh = (View, Witness, bool);
+
+/// `fresh` for a continuity's view as loaded (with its expectations, which no world constraint reads and which the
+/// search, counting world violations only, does not count): the witness, and whether it is free of world violations.
+pub fn fresh_in(view: &View) -> Option<(Witness, bool)> {
+    just::timed("fresh witnesses", || {
+        let f = crate::search::from_nothing(view, &Witness::new(), &just::is_world, settings::search_budget()).ok()?;
+        let w = if f.witness.is_empty() { crate::search::canonical(view, false).unwrap_or_default() } else { f.witness };
+        Some((w, f.found))
+    })
+}
 
 fn fresh_(canon: &Canon, cont: &str) -> Option<Fresh> {
     let mut b = canon.build(cont, false, &BTreeSet::new());

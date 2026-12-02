@@ -291,7 +291,7 @@ Limits of the features:
 - Choices are enumerated, so their domains must be small, and one witness must serve every combination. Above 4,096 combinations, reports about choices are approximate and say so.
 - Telling rules are a word filter and a review record. A paraphrase passes the filter.
 - There is one clock per world, no counting or other aggregates, and integers are 64-bit, so a span of 10^24 years does not fit.
-- Families are exact only within a dispute of at most 16 claim sets (10 when identity lines are involved), and depend on how sources were divided into claim sets.
+- Families are exact only within a dispute of at most 16 claim sets, and only up to 10 when adding a claim set may remove a contradiction: when some claim set of the continuity (not only of the dispute) has an identity line (`same`), or a claim line, or a case of an `or` or `if` line, that adds a fact of a base predicate that a closure covers (whatever the closure's pattern), or when the continuity's view has an `unreachable` statement. Then every subset is tried. System specification 6.4 states 16 without this exception. Families depend on how sources were divided into claim sets.
 - An identity can be asserted or denied, not left graded: there are no aspects, and no rebirth.
 - Nothing records that one statement was added to explain another, so an explanation that loses its object looks like any other stale entry.
 - Above all, everything here checks the rules that were written (4.1).
